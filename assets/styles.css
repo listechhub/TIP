@@ -36,3 +36,12 @@
 .empty-history{color:var(--muted);font-size:12px;margin:10px 0}
 @media(max-width:650px){.dashboard-grid{grid-template-columns:repeat(2,1fr)}.history-panel{padding:15px}.history-item{align-items:flex-start;flex-direction:column;gap:5px}.history-risk{text-align:left}}
 @media print{body{background:#fff;color:#111}.topbar,.hero,.dashboard,.message,.info-grid,footer,.history-panel,.report-actions{display:none!important}.shell{max-width:none;padding:0}.results{display:block!important;background:#fff;color:#111;border:0;margin:0;padding:0}.risk-panel,.summary-card{background:#fff;color:#111;border:1px solid #bbb}.source p,.risk-note,.summary-card span{color:#444}.source{border-color:#ccc}.risk-pill{color:#111}}
+
+
+/* Phase 3 saved indicator management */
+.saved-panel{margin-top:38px}
+.saved-toolbar{display:flex;gap:9px;align-items:center;margin-bottom:12px}
+.saved-toolbar input{flex:1;min-width:0;background:#0a1424;border:1px solid #34455f;border-radius:8px;color:var(--text);padding:10px 12px;font:inherit;font-size:12px}
+.saved-actions{display:flex;align-items:center;gap:12px}
+.saved-actions .history-risk{margin:0}
+@media(max-width:650px){.saved-toolbar{flex-wrap:wrap}.saved-toolbar input{flex-basis:100%}.saved-actions{width:100%;justify-content:space-between}}

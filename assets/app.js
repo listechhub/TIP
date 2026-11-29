@@ -7,8 +7,15 @@
   const apiBase = (window.TIP_CONFIG?.API_BASE || "").replace(/\/$/, "");
   const HISTORY_KEY = "tip-phase2-history-v1";
   const MAX_HISTORY = 20;
+  const SAVED_KEY = "tip-phase3-saved-v1";
+  const MAX_SAVED = 100;
+  let currentIndicator = null;
 
   document.querySelector("#print-report").addEventListener("click", () => window.print());
+  document.querySelector("#save-indicator").addEventListener("click", saveCurrentIndicator);
+  document.querySelector("#saved-filter").addEventListener("input", renderSavedIndicators);
+  document.querySelector("#export-json").addEventListener("click", () => exportSaved("json"));
+  document.querySelector("#export-csv").addEventListener("click", () => exportSaved("csv"));
   document.querySelector("#clear-history").addEventListener("click", () => {
     if (!window.confirm("Clear the investigation history saved in this browser?")) return;
     saveHistory([]);
@@ -139,6 +146,9 @@
       list.append(row);
     });
 
+    currentIndicator = { indicator: data.indicator, type: data.type, score: risk.score, level: risk.level, checkedAt: data.checkedAt || new Date().toISOString(), sources };
+    updateSaveButton();
+
     addHistory({
       indicator: data.indicator,
       type: data.type,
@@ -195,10 +205,7 @@
       indicator.type = "button";
       indicator.className = "history-indicator";
       indicator.textContent = item.indicator;
-      indicator.addEventListener("click", () => {
-        input.value = item.indicator;
-        form.requestSubmit();
-      });
+      indicator.addEventListener("click", () => runIndicator(item.indicator));
       const meta = document.createElement("span");
       meta.textContent = (item.type || "indicator").toUpperCase() + " · " + new Date(item.checkedAt).toLocaleString();
       details.append(indicator, meta);
@@ -210,5 +217,88 @@
     });
   }
 
+
+  function readSaved() {
+    try { const value = JSON.parse(localStorage.getItem(SAVED_KEY) || "[]"); return Array.isArray(value) ? value : []; }
+    catch { return []; }
+  }
+  function writeSaved(items) {
+    try { localStorage.setItem(SAVED_KEY, JSON.stringify(items.slice(0, MAX_SAVED))); }
+    catch { message.textContent = "Browser storage is unavailable; saved indicators cannot be stored on this device."; }
+  }
+  function saveCurrentIndicator() {
+    if (!currentIndicator) return;
+    const items = readSaved().filter(item => item.indicator !== currentIndicator.indicator);
+    items.unshift(currentIndicator);
+    writeSaved(items);
+    renderSavedIndicators();
+    updateSaveButton();
+  }
+  function updateSaveButton() {
+    const exists = currentIndicator && readSaved().some(item => item.indicator === currentIndicator.indicator);
+    document.querySelector("#save-indicator").textContent = exists ? "★ Update saved indicator" : "☆ Save indicator";
+  }
+  function renderSavedIndicators() {
+    const all = readSaved();
+    const query = document.querySelector("#saved-filter").value.trim().toLowerCase();
+    const items = all.filter(item => [item.indicator, item.type, item.level].join(" ").toLowerCase().includes(query));
+    document.querySelector("#saved-count").textContent = all.length + " saved";
+    const list = document.querySelector("#saved-list");
+    list.replaceChildren();
+    if (!items.length) {
+      const empty = document.createElement("p");
+      empty.className = "empty-history";
+      empty.textContent = all.length ? "No saved indicators match this search." : "No saved indicators yet. Analyze an indicator and select Save indicator.";
+      list.append(empty); return;
+    }
+    items.forEach(item => {
+      const row = document.createElement("div"); row.className = "history-item";
+      const details = document.createElement("div");
+      const indicator = document.createElement("button");
+      indicator.type = "button"; indicator.className = "history-indicator"; indicator.textContent = item.indicator;
+      indicator.addEventListener("click", () => runIndicator(item.indicator));
+      const meta = document.createElement("span");
+      meta.textContent = (item.type || "indicator").toUpperCase() + " · Saved in this browser";
+      details.append(indicator, meta);
+      const actions = document.createElement("div"); actions.className = "saved-actions";
+      const risk = document.createElement("span"); risk.className = "history-risk";
+      risk.textContent = item.score === null ? "Insufficient data" : item.level + " · " + item.score + "/100";
+      const remove = document.createElement("button"); remove.type = "button"; remove.className = "text-button"; remove.textContent = "Remove";
+      remove.addEventListener("click", () => {
+        writeSaved(readSaved().filter(saved => saved.indicator !== item.indicator));
+        renderSavedIndicators(); updateSaveButton();
+      });
+      actions.append(risk, remove); row.append(details, actions); list.append(row);
+    });
+  }
+  function runIndicator(value) {
+    input.value = value; form.requestSubmit(); window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+  function csvCell(value) {
+    let textValue = String(value ?? "");
+    if (/^[=+@-]/.test(textValue)) textValue = "'" + textValue;
+    return '"' + textValue.replace(/"/g, '""') + '"';
+  }
+  function exportSaved(format) {
+    const items = readSaved();
+    if (!items.length) { message.textContent = "There are no saved indicators to export yet."; return; }
+    let content, type, extension;
+    if (format === "json") {
+      content = JSON.stringify({ exportedAt: new Date().toISOString(), items }, null, 2);
+      type = "application/json"; extension = "json";
+    } else {
+      const columns = ["indicator","type","risk_score","risk_level","checked_at","source_count"];
+      const rows = items.map(item => [item.indicator,item.type,item.score ?? "",item.level,item.checkedAt,(item.sources || []).length]);
+      content = [columns,...rows].map(row => row.map(csvCell).join(",")).join(String.fromCharCode(13, 10));
+      type = "text/csv;charset=utf-8"; extension = "csv";
+    }
+    const blob = new Blob([content], {type});
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url; link.download = "tip-saved-indicators-" + new Date().toISOString().slice(0,10) + "." + extension;
+    document.body.append(link); link.click(); link.remove(); URL.revokeObjectURL(url);
+  }
+
   renderDashboard();
+  renderSavedIndicators();
 })();
