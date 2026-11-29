@@ -289,7 +289,7 @@
     } else {
       const columns = ["indicator","type","risk_score","risk_level","checked_at","source_count"];
       const rows = items.map(item => [item.indicator,item.type,item.score ?? "",item.level,item.checkedAt,(item.sources || []).length]);
-      content = [columns,...rows].map(row => row.map(csvCell).join(",")).join("\\r\\n");
+      content = [columns,...rows].map(row => row.map(csvCell).join(",")).join(String.fromCharCode(13, 10));
       type = "text/csv;charset=utf-8"; extension = "csv";
     }
     const blob = new Blob([content], {type});
