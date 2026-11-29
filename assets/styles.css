@@ -253,3 +253,7 @@ button.geo-path:hover,.geo-path.active{border-color:var(--signal)}
   .geo-path{grid-template-columns:1fr;gap:4px}.geo-link{width:2px;height:12px;margin-left:16px;background:var(--signal)}.geo-link::after{display:none}
 }
 @media print{.geo-map{display:none}}
+
+/* keyless vector map */
+.geo-chip{display:inline-grid;place-items:center;min-width:44px;height:30px;padding:0 8px;border-radius:4px;border:1px solid var(--signal);color:var(--signal);font:600 14px var(--mono);align-self:flex-start}
+.geo-map .leaflet-control-attribution{font-size:10px}
