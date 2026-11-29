@@ -145,6 +145,51 @@
         ? (source.status === "not_configured" ? "Not configured" : (source.error ? "Error" : (source.status || "No score")))
         : "Score: " + source.score;
       row.append(left, right);
+      if (source.name === "AbuseIPDB" && source.details) {
+        const extra = document.createElement("div");
+        extra.className = "abuse-report-details";
+        const facts = [
+          ["Country", [source.details.countryName, source.details.countryCode].filter(Boolean).join(" (") + (source.details.countryCode && source.details.countryName ? ")" : "")],
+          ["ISP", source.details.isp],
+          ["Domain", source.details.domain],
+          ["Usage type", source.details.usageType],
+          ["Distinct reporters", source.details.numDistinctUsers],
+          ["Last reported", source.details.lastReportedAt ? new Date(source.details.lastReportedAt).toLocaleString() : null],
+          ["Tor exit node", source.details.isTor === null ? null : (source.details.isTor ? "Yes" : "No")]
+        ];
+        facts.forEach(([labelText, valueText]) => {
+          if (valueText === null || valueText === undefined || valueText === "") return;
+          const line = document.createElement("p");
+          const label = document.createElement("b");
+          label.textContent = labelText + ": ";
+          const value = document.createElement("span");
+          value.textContent = String(valueText);
+          line.append(label, value);
+          extra.append(line);
+        });
+        const reports = Array.isArray(source.reports) ? source.reports : [];
+        const heading = document.createElement("b");
+        heading.textContent = "Recent community reports (" + reports.length + " shown)";
+        extra.append(heading);
+        if (!reports.length) {
+          const empty = document.createElement("p");
+          empty.textContent = "No individual reports were returned in the selected 90-day period.";
+          extra.append(empty);
+        } else {
+          reports.forEach(report => {
+            const item = document.createElement("p");
+            const date = report.reportedAt ? new Date(report.reportedAt).toLocaleString() : "Date unavailable";
+            const categories = Array.isArray(report.categories) && report.categories.length
+              ? " · Categories: " + report.categories.join(", ")
+              : "";
+            const country = report.reporterCountryName || report.reporterCountryCode || "";
+            item.textContent = date + (country ? " · Reporter country: " + country : "") + categories +
+              (report.comment ? " · " + report.comment : "");
+            extra.append(item);
+          });
+        }
+        row.append(extra);
+      }
       list.append(row);
     });
 
