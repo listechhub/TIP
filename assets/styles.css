@@ -45,3 +45,14 @@
 .saved-actions{display:flex;align-items:center;gap:12px}
 .saved-actions .history-risk{margin:0}
 @media(max-width:650px){.saved-toolbar{flex-wrap:wrap}.saved-toolbar input{flex-basis:100%}.saved-actions{width:100%;justify-content:space-between}}
+
+/* DNS and RDAP enrichment */
+.enrichment-panel{margin:20px 0;padding:18px;background:#0b1525;border:1px solid #263951;border-radius:12px}
+.enrichment-panel h3{font-size:16px;margin:0}
+.enrichment-panel .dashboard-heading{align-items:center}
+.enrichment-content{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.enrichment-group{min-width:0;background:#101b2c;border:1px solid #26364d;border-radius:9px;padding:13px}
+.enrichment-group h4{font-size:12px;margin:0 0 8px;color:var(--cyan)}
+.enrichment-group p{font-size:11px;color:var(--muted);margin:7px 0;overflow-wrap:anywhere}
+.enrichment-group p b{color:#dce8f7}
+@media(max-width:650px){.enrichment-panel{padding:13px}}
