@@ -6,7 +6,10 @@
   <meta name="description" content="Threat Intelligence — investigate IP addresses, domains and URLs with multiple threat intelligence sources.">
   <meta name="theme-color" content="#0b1220">
   <title>Threat Intelligence Platform</title>
-  <link rel="stylesheet" href="assets/styles.css?v=soc-20261129-1">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/styles.css?v=soc-20261129-2">
   <script src="config.js"></script>
   <script defer src="assets/app.js?v=5"></script>
 </head>
@@ -17,20 +20,20 @@
   </header>
   <main class="shell">
     <section class="hero">
-      <p class="eyebrow">THREAT INTELLIGENCE PLATFORM</p>
-      <h1>Investigate suspicious<br><span>indicators of compromise.</span></h1>
+      <p class="eyebrow">Threat intelligence platform</p>
+      <h1>Investigate suspicious<br>indicators of compromise.</h1>
       <p class="hero-copy">Check IP addresses, domains and URLs against connected threat intelligence sources.</p>
       <form id="lookup-form" class="search-panel">
         <label for="indicator">IP address, domain or URL</label>
         <div class="search-row">
           <input id="indicator" name="indicator" autocomplete="off" placeholder="e.g. 8.8.8.8 or example.com" required>
-          <button id="lookup-button" type="submit">Analyze indicator <span>→</span></button>
+          <button id="lookup-button" type="submit">Analyze indicator</button>
         </div>
         <p class="hint">Only submit indicators you are authorized to investigate. Submitted URLs are checked as indicators; this service does not visit them.</p>
       </form>
     </section>
     <section class="dashboard" aria-label="Local dashboard statistics">
-      <div class="dashboard-heading"><div><p class="eyebrow">OVERVIEW</p><h2>Investigation dashboard</h2></div><span class="local-note">This browser only</span></div>
+      <div class="dashboard-heading"><div><p class="eyebrow">Overview</p><h2>Investigation dashboard</h2></div><span class="local-note">This browser only</span></div>
       <div class="dashboard-grid">
         <article class="dashboard-card"><span>Total scans</span><strong id="stat-scans">0</strong></article>
         <article class="dashboard-card"><span>High-risk findings</span><strong id="stat-high">0</strong></article>
@@ -40,21 +43,21 @@
     </section>
     <section id="message" class="message" role="status" aria-live="polite"></section>
     <section id="results" class="results" hidden>
-      <div class="results-heading"><div><p class="eyebrow">ANALYSIS REPORT</p><h2 id="result-title">Indicator</h2></div><span id="result-kind" class="pill"></span></div>
+      <div class="results-heading"><div><p class="eyebrow">Analysis report</p><h2 id="result-title">Indicator</h2></div><span id="result-kind" class="pill"></span></div>
       <div class="risk-panel">
-        <div><p class="eyebrow">PROVISIONAL RISK INDICATOR</p><div class="risk-line"><strong id="risk-score">—</strong><span id="risk-level" class="risk-pill">Insufficient data</span></div><p id="risk-note" class="risk-note">Risk scoring requires usable provider data.</p></div>
+        <div><p class="eyebrow">Provisional risk score</p><div class="risk-line"><strong id="risk-score">—</strong><span id="risk-level" class="risk-pill">Insufficient data</span></div><p id="risk-note" class="risk-note">Risk scoring requires usable provider data.</p></div>
         <div class="risk-meter" role="img" aria-label="Provisional risk score"><span id="risk-meter-fill"></span></div>
       </div>
       <div id="summary" class="summary-grid"></div>
       <section class="enrichment-panel" aria-live="polite">
-        <div class="dashboard-heading"><div><p class="eyebrow">DNS & REGISTRATION</p><h3>Infrastructure enrichment</h3></div><span id="enrichment-status" class="local-note">Waiting for lookup</span></div>
+        <div class="dashboard-heading"><div><p class="eyebrow">DNS &amp; registration</p><h3>Infrastructure enrichment</h3></div><span id="enrichment-status" class="local-note">Waiting for lookup</span></div>
         <div id="enrichment-content"><p class="empty-history">DNS records and registration details will appear after an indicator lookup.</p></div>
       </section>
       <div class="source-list"><h3>Source results</h3><div id="sources"></div></div>
       <div class="report-actions"><button id="save-indicator" type="button" class="secondary-button">☆ Save indicator</button><button id="print-report" type="button" class="secondary-button">Print / Save PDF</button></div>
     </section>
     <section class="history-panel saved-panel">
-      <div class="dashboard-heading"><div><p class="eyebrow">INDICATOR MANAGEMENT</p><h2>Saved indicators</h2></div><span id="saved-count" class="local-note">0 saved</span></div>
+      <div class="dashboard-heading"><div><p class="eyebrow">Indicator management</p><h2>Saved indicators</h2></div><span id="saved-count" class="local-note">0 saved</span></div>
       <div class="saved-toolbar">
         <input id="saved-filter" type="search" placeholder="Search saved indicators…" aria-label="Search saved indicators">
         <button id="export-json" type="button" class="secondary-button">Export JSON</button>
@@ -63,7 +66,7 @@
       <div id="saved-list" class="history-list"><p class="empty-history">No saved indicators yet. Analyze an indicator and select Save indicator.</p></div>
     </section>
     <section class="history-panel">
-      <div class="dashboard-heading"><div><p class="eyebrow">RECENT ACTIVITY</p><h2>Recent investigations</h2></div><button id="clear-history" type="button" class="text-button">Clear history</button></div>
+      <div class="dashboard-heading"><div><p class="eyebrow">Recent activity</p><h2>Recent investigations</h2></div><button id="clear-history" type="button" class="text-button">Clear history</button></div>
       <div id="history-list" class="history-list"><p class="empty-history">No investigations saved in this browser yet.</p></div>
     </section>
     <section class="info-grid">
