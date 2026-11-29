@@ -29,11 +29,29 @@
         <p class="hint">Only submit indicators you are authorized to investigate. Submitted URLs are checked as indicators; this service does not visit them.</p>
       </form>
     </section>
+    <section class="dashboard" aria-label="Local dashboard statistics">
+      <div class="dashboard-heading"><div><p class="eyebrow">OVERVIEW</p><h2>Investigation dashboard</h2></div><span class="local-note">This browser only</span></div>
+      <div class="dashboard-grid">
+        <article class="dashboard-card"><span>Total scans</span><strong id="stat-scans">0</strong></article>
+        <article class="dashboard-card"><span>High-risk findings</span><strong id="stat-high">0</strong></article>
+        <article class="dashboard-card"><span>Low-risk findings</span><strong id="stat-low">0</strong></article>
+        <article class="dashboard-card"><span>Unique indicators</span><strong id="stat-unique">0</strong></article>
+      </div>
+    </section>
     <section id="message" class="message" role="status" aria-live="polite"></section>
     <section id="results" class="results" hidden>
       <div class="results-heading"><div><p class="eyebrow">ANALYSIS REPORT</p><h2 id="result-title">Indicator</h2></div><span id="result-kind" class="pill"></span></div>
+      <div class="risk-panel">
+        <div><p class="eyebrow">PROVISIONAL RISK INDICATOR</p><div class="risk-line"><strong id="risk-score">—</strong><span id="risk-level" class="risk-pill">Insufficient data</span></div><p id="risk-note" class="risk-note">Risk scoring requires usable provider data.</p></div>
+        <div class="risk-meter" role="img" aria-label="Provisional risk score"><span id="risk-meter-fill"></span></div>
+      </div>
       <div id="summary" class="summary-grid"></div>
       <div class="source-list"><h3>Source results</h3><div id="sources"></div></div>
+      <div class="report-actions"><button id="print-report" type="button" class="secondary-button">Print / Save PDF</button></div>
+    </section>
+    <section class="history-panel">
+      <div class="dashboard-heading"><div><p class="eyebrow">RECENT ACTIVITY</p><h2>Recent investigations</h2></div><button id="clear-history" type="button" class="text-button">Clear history</button></div>
+      <div id="history-list" class="history-list"><p class="empty-history">No investigations saved in this browser yet.</p></div>
     </section>
     <section class="info-grid">
       <article><span class="info-icon">⌁</span><h3>IP reputation</h3><p>Review available abuse and threat intelligence context for IPv4 and IPv6 indicators.</p></article>
