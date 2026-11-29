@@ -133,32 +133,124 @@ async function lookupDns(domain) {
 
 async function lookupRdap(value, type) {
   try {
-    const endpoint = type === "ip" ? "https://rdap.org/ip/" : "https://rdap.org/domain/";
-    const response = await fetch(endpoint + encodeURIComponent(value), { headers: { "accept": "application/rdap+json, application/json" } });
-    if (!response.ok) return { status: "unavailable", note: "The RDAP registry returned HTTP " + response.status + "." };
-    const data = await response.json();
-    const fields = {};
-    if (type === "domain") {
-      fields["Domain"] = data.ldhName || data.unicodeName || value;
-      fields["Registrar / Registry"] = findRdapEntityName(data.entities || []);
-      fields["Created"] = rdapEvent(data.events, "registration");
-      fields["Updated"] = rdapEvent(data.events, "last changed");
-      fields["Expires"] = rdapEvent(data.events, "expiration");
-      fields["Status"] = Array.isArray(data.status) ? data.status.slice(0, 8) : [];
-      fields["Name servers"] = (data.nameservers || []).map(item => item.ldhName || item.unicodeName).filter(Boolean).slice(0, 12);
-    } else {
-      fields["Network"] = data.name || "";
-      fields["Handle"] = data.handle || "";
-      fields["IP range"] = [data.startAddress, data.endAddress].filter(Boolean).join(" – ");
-      fields["Country"] = data.country || "";
-      fields["Organization"] = findRdapEntityName(data.entities || []);
-      fields["Status"] = Array.isArray(data.status) ? data.status.slice(0, 8) : [];
+    const serviceUrls = await findAuthoritativeRdapUrls(value, type);
+    if (!serviceUrls.length) {
+      return { status: "unavailable", note: "IANA does not currently list an authoritative RDAP service for this indicator." };
     }
-    Object.keys(fields).forEach(key => { if (!fields[key] || (Array.isArray(fields[key]) && !fields[key].length)) delete fields[key]; });
-    return { status: "available", fields };
+
+    let lastStatus = 0;
+    for (const base of serviceUrls.slice(0, 4)) {
+      try {
+        const url = base.replace(/\/+$/, "") + "/" + (type === "ip" ? "ip/" : "domain/") + encodeURIComponent(value);
+        const response = await fetch(url, {
+          headers: { "accept": "application/rdap+json, application/json" },
+          redirect: "follow"
+        });
+        if (!response.ok) {
+          lastStatus = response.status;
+          continue;
+        }
+        const data = await response.json();
+        const fields = {};
+        if (type === "domain") {
+          fields["Domain"] = data.ldhName || data.unicodeName || value;
+          fields["Registrar / Registry"] = findRdapEntityName(data.entities || []);
+          fields["Created"] = rdapEvent(data.events, "registration");
+          fields["Updated"] = rdapEvent(data.events, "last changed");
+          fields["Expires"] = rdapEvent(data.events, "expiration");
+          fields["Status"] = Array.isArray(data.status) ? data.status.slice(0, 8) : [];
+          fields["Name servers"] = (data.nameservers || []).map(item => item.ldhName || item.unicodeName).filter(Boolean).slice(0, 12);
+        } else {
+          fields["Network"] = data.name || "";
+          fields["Handle"] = data.handle || "";
+          fields["IP range"] = [data.startAddress, data.endAddress].filter(Boolean).join(" – ");
+          fields["Country"] = data.country || "";
+          fields["Organization"] = findRdapEntityName(data.entities || []);
+          fields["Status"] = Array.isArray(data.status) ? data.status.slice(0, 8) : [];
+        }
+        Object.keys(fields).forEach(key => {
+          if (!fields[key] || (Array.isArray(fields[key]) && !fields[key].length)) delete fields[key];
+        });
+        return { status: "available", source: new URL(base).hostname, fields };
+      } catch {
+        // Try the next authoritative service listed by IANA.
+      }
+    }
+    const note = lastStatus === 403
+      ? "The authoritative registry refused the request (HTTP 403). Its access policy may restrict automated lookups; try again later or consult the registry's website."
+      : lastStatus
+        ? "The authoritative RDAP service returned HTTP " + lastStatus + "."
+        : "The authoritative RDAP services could not be reached.";
+    return { status: "unavailable", note };
   } catch {
-    return { status: "unavailable", note: "The public RDAP service could not be reached or did not return usable data." };
+    return { status: "unavailable", note: "The IANA RDAP bootstrap service could not be reached. Please try again later." };
   }
+}
+
+async function findAuthoritativeRdapUrls(value, type) {
+  const isV6 = type === "ip" && value.includes(":");
+  const registryUrl = type === "domain"
+    ? "https://data.iana.org/rdap/dns.json"
+    : isV6 ? "https://data.iana.org/rdap/ipv6.json" : "https://data.iana.org/rdap/ipv4.json";
+  const response = await fetch(registryUrl, { headers: { "accept": "application/json" } });
+  if (!response.ok) throw new Error("IANA bootstrap HTTP " + response.status);
+  const registry = await response.json();
+  let bestLength = -1;
+  let bestUrls = [];
+  for (const entry of registry.services || []) {
+    const patterns = entry[0] || [];
+    const urls = entry[1] || [];
+    for (const pattern of patterns) {
+      let matches = false;
+      let length = 0;
+      if (type === "domain") {
+        const suffix = String(pattern).toLowerCase();
+        const domain = value.toLowerCase();
+        matches = suffix === "" || domain === suffix || domain.endsWith("." + suffix);
+        length = suffix.split(".").length;
+      } else {
+        const [network, prefixText] = String(pattern).split("/");
+        const prefix = Number(prefixText);
+        if (isV6) {
+          const addressBits = ipv6ToBigInt(value);
+          const networkBits = ipv6ToBigInt(network);
+          matches = prefix >= 0 && prefix <= 128 && (addressBits >> BigInt(128 - prefix)) === (networkBits >> BigInt(128 - prefix));
+        } else {
+          const addressBits = ipv4ToNumber(value);
+          const networkBits = ipv4ToNumber(network);
+          const mask = prefix === 0 ? 0 : (0xffffffff << (32 - prefix)) >>> 0;
+          matches = prefix >= 0 && prefix <= 32 && (addressBits & mask) === (networkBits & mask);
+        }
+        length = prefix;
+      }
+      if (matches && length > bestLength) {
+        bestLength = length;
+        bestUrls = urls;
+      }
+    }
+  }
+  return bestUrls.filter(url => /^https:\/\//i.test(url));
+}
+
+function ipv4ToNumber(value) {
+  return value.split(".").reduce((result, part) => ((result << 8) | Number(part)) >>> 0, 0);
+}
+
+function ipv6ToBigInt(value) {
+  let input = value.toLowerCase();
+  if (input.includes(".")) {
+    const lastColon = input.lastIndexOf(":");
+    const ipv4 = input.slice(lastColon + 1);
+    const n = ipv4ToNumber(ipv4);
+    input = input.slice(0, lastColon) + ":" + ((n >>> 16) & 0xffff).toString(16) + ":" + (n & 0xffff).toString(16);
+  }
+  const halves = input.split("::");
+  let left = halves[0] ? halves[0].split(":") : [];
+  let right = halves.length > 1 && halves[1] ? halves[1].split(":") : [];
+  const missing = 8 - left.length - right.length;
+  const groups = halves.length > 1 ? [...left, ...Array(Math.max(0, missing)).fill("0"), ...right] : left;
+  if (groups.length !== 8) throw new Error("Invalid IPv6 address");
+  return groups.reduce((result, part) => (result << 16n) | BigInt(parseInt(part || "0", 16)), 0n);
 }
 
 function rdapEvent(events, action) {
