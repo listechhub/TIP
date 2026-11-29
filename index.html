@@ -9,13 +9,14 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/styles.css?v=soc-20261129-4">
+  <link rel="stylesheet" href="assets/styles.css?v=soc-20261129-5">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
   <script src="config.js"></script>
   <script defer src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
   <script defer src="assets/app.js?v=5"></script>
   <script defer src="assets/live.js?v=1"></script>
-  <script defer src="assets/geomap.js?v=1"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+  <script defer src="assets/geomap.js?v=2"></script>
 </head>
 <body>
   <header class="topbar">
@@ -70,7 +71,7 @@
         <div class="dashboard-heading"><div><p class="eyebrow">Hosting location</p><h3>Where it is hosted</h3></div><span id="geo-status" class="local-note">Waiting for lookup</span></div>
         <div class="geo-layout"><div id="geo-map" class="geo-map" role="img" aria-label="Map of the hosting location"></div><div id="geo-detail" class="geo-detail"><p class="empty-history">Location, network and owner appear after a lookup.</p></div></div>
         <div id="geo-graph" class="geo-graph"></div>
-        <p class="geo-note">Approximate IP geolocation. CDN and cloud addresses show the provider's edge, not the origin server. Domains are resolved with Cloudflare DNS and IPs are located with ipwho.is.</p>
+        <p class="geo-note">Approximate IP geolocation. CDN and cloud addresses show the provider's edge, not the origin server. No API keys are used: domains are resolved with Cloudflare DNS, IPs are located with ipwho.is (with GeoJS and ipapi.co as backups), and the map is drawn from Natural Earth country outlines instead of map tiles.</p>
       </section>
       <div class="source-list"><h3>Source results</h3><div id="sources"></div></div>
       <div class="report-actions"><button id="save-indicator" type="button" class="secondary-button">☆ Save indicator</button><button id="print-report" type="button" class="secondary-button">Print / Save PDF</button></div>
