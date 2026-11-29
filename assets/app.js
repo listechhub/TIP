@@ -6,14 +6,21 @@
   const results = document.querySelector("#results");
   const apiBase = (window.TIP_CONFIG?.API_BASE || "").replace(/\/$/, "");
   const HISTORY_KEY = "tip-phase2-history-v1";
+  const SAVED_KEY = "tip-phase3-saved-v1";
   const MAX_HISTORY = 20;
+  const MAX_SAVED = 100;
+  let currentInvestigation = null;
 
   document.querySelector("#print-report").addEventListener("click", () => window.print());
+  document.querySelector("#save-indicator").addEventListener("click", saveCurrentIndicator);
   document.querySelector("#clear-history").addEventListener("click", () => {
     if (!window.confirm("Clear the investigation history saved in this browser?")) return;
     saveHistory([]);
     renderDashboard();
   });
+  document.querySelector("#saved-filter").addEventListener("input", renderSavedIndicators);
+  document.querySelector("#export-json").addEventListener("click", () => exportSaved("json"));
+  document.querySelector("#export-csv").addEventListener("click", () => exportSaved("csv"));
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -33,6 +40,7 @@
     button.textContent = "Analyzing…";
     message.textContent = "";
     results.hidden = true;
+    currentInvestigation = null;
 
     try {
       const response = await fetch(apiBase + "/api/lookup", {
@@ -139,19 +147,137 @@
       list.append(row);
     });
 
-    addHistory({
+    currentInvestigation = {
       indicator: data.indicator,
       type: data.type,
       score: risk.score,
       level: risk.level,
-      checkedAt: data.checkedAt || new Date().toISOString()
-    });
+      checkedAt: data.checkedAt || new Date().toISOString(),
+      sources,
+      enrichment: null
+    };
+    addHistory(currentInvestigation);
+    updateSaveButton();
     message.textContent = risk.count === 0
       ? "Lookup completed, but there is insufficient configured provider data for a risk estimate."
       : "";
     results.hidden = false;
     renderDashboard();
+    loadEnrichment(data.indicator);
     results.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  async function loadEnrichment(indicator) {
+    const status = document.querySelector("#enrichment-status");
+    const content = document.querySelector("#enrichment-content");
+    status.textContent = "Loading…";
+    content.replaceChildren();
+    const loading = document.createElement("p");
+    loading.className = "empty-history";
+    loading.textContent = "Retrieving public DNS and registration information…";
+    content.append(loading);
+    try {
+      const response = await fetch(apiBase + "/api/enrich", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ indicator })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Enrichment request failed.");
+      if (!currentInvestigation || currentInvestigation.indicator !== indicator) return;
+      currentInvestigation.enrichment = data.enrichment || {};
+      renderEnrichment(currentInvestigation.enrichment);
+      updateSavedEnrichment(currentInvestigation);
+      status.textContent = "Updated " + new Date(data.checkedAt || Date.now()).toLocaleTimeString();
+    } catch (error) {
+      if (!currentInvestigation || currentInvestigation.indicator !== indicator) return;
+      status.textContent = "Unavailable";
+      content.replaceChildren();
+      const note = document.createElement("p");
+      note.className = "empty-history";
+      note.textContent = error.message || "Additional enrichment could not be retrieved.";
+      content.append(note);
+    }
+  }
+
+  function renderEnrichment(enrichment) {
+    const content = document.querySelector("#enrichment-content");
+    content.replaceChildren();
+    const dns = enrichment.dns;
+    if (dns && Array.isArray(dns.records)) {
+      const dnsTitle = document.createElement("h4");
+      dnsTitle.textContent = "DNS records · " + (dns.provider || "Public DNS");
+      content.append(dnsTitle);
+      const grid = document.createElement("div");
+      grid.className = "dns-grid";
+      dns.records.forEach(record => {
+        const card = document.createElement("div");
+        card.className = "dns-card";
+        const type = document.createElement("strong");
+        type.textContent = record.type;
+        const values = document.createElement("p");
+        values.textContent = record.records?.length ? record.records.join("\n") : (record.status === "unavailable" ? "Lookup unavailable" : "No records returned");
+        card.append(type, values);
+        grid.append(card);
+      });
+      content.append(grid);
+    }
+    const registration = enrichment.registration;
+    if (registration) {
+      const title = document.createElement("h4");
+      title.textContent = "Registration / RDAP";
+      content.append(title);
+      if (registration.status !== "ok") {
+        const note = document.createElement("p");
+        note.className = "empty-history";
+        note.textContent = registration.summary || registration.error || "Registration information unavailable.";
+        content.append(note);
+      } else {
+        const details = document.createElement("dl");
+        details.className = "rdap-details";
+        const fields = [
+          ["Name", registration.name],
+          ["Handle", registration.handle],
+          ["Country", registration.country],
+          ["IP range", [registration.startAddress, registration.endAddress].filter(Boolean).join(" – ")]
+        ];
+        fields.filter(item => item[1]).forEach(([label, value]) => {
+          const term = document.createElement("dt");
+          term.textContent = label;
+          const description = document.createElement("dd");
+          description.textContent = value;
+          details.append(term, description);
+        });
+        (registration.events || []).forEach(event => {
+          if (!event.date) return;
+          const term = document.createElement("dt");
+          term.textContent = event.action || "RDAP event";
+          const description = document.createElement("dd");
+          description.textContent = event.date;
+          details.append(term, description);
+        });
+        if (details.children.length) content.append(details);
+        if (registration.nameservers?.length) {
+          const names = document.createElement("p");
+          names.className = "enrichment-footnote";
+          names.textContent = "Nameservers: " + registration.nameservers.join(", ");
+          content.append(names);
+        }
+        (registration.entities || []).forEach(entity => {
+          if (!entity.name) return;
+          const item = document.createElement("p");
+          item.className = "enrichment-footnote";
+          item.textContent = (entity.roles?.join(", ") || "Entity") + ": " + entity.name;
+          content.append(item);
+        });
+      }
+    }
+    if (!content.children.length) {
+      const note = document.createElement("p");
+      note.className = "empty-history";
+      note.textContent = "No additional public enrichment was available for this indicator.";
+      content.append(note);
+    }
   }
 
   function readHistory() {
@@ -168,7 +294,7 @@
 
   function addHistory(item) {
     const items = readHistory().filter(entry => entry.indicator !== item.indicator);
-    items.unshift(item);
+    items.unshift({ indicator: item.indicator, type: item.type, score: item.score, level: item.level, checkedAt: item.checkedAt });
     saveHistory(items.slice(0, MAX_HISTORY));
   }
 
@@ -195,10 +321,7 @@
       indicator.type = "button";
       indicator.className = "history-indicator";
       indicator.textContent = item.indicator;
-      indicator.addEventListener("click", () => {
-        input.value = item.indicator;
-        form.requestSubmit();
-      });
+      indicator.addEventListener("click", () => runIndicator(item.indicator));
       const meta = document.createElement("span");
       meta.textContent = (item.type || "indicator").toUpperCase() + " · " + new Date(item.checkedAt).toLocaleString();
       details.append(indicator, meta);
@@ -210,5 +333,133 @@
     });
   }
 
+  function readSaved() {
+    try {
+      const value = JSON.parse(localStorage.getItem(SAVED_KEY) || "[]");
+      return Array.isArray(value) ? value : [];
+    } catch { return []; }
+  }
+
+  function writeSaved(items) {
+    try { localStorage.setItem(SAVED_KEY, JSON.stringify(items.slice(0, MAX_SAVED))); }
+    catch { message.textContent = "Browser storage is unavailable; saved indicators cannot be stored on this device."; }
+  }
+
+  function saveCurrentIndicator() {
+    if (!currentInvestigation) return;
+    const items = readSaved().filter(item => item.indicator !== currentInvestigation.indicator);
+    items.unshift(JSON.parse(JSON.stringify(currentInvestigation)));
+    writeSaved(items);
+    renderSavedIndicators();
+    updateSaveButton();
+  }
+
+  function updateSaveButton() {
+    const saved = currentInvestigation && readSaved().some(item => item.indicator === currentInvestigation.indicator);
+    document.querySelector("#save-indicator").textContent = saved ? "★ Update saved indicator" : "☆ Save indicator";
+  }
+
+  function updateSavedEnrichment(investigation) {
+    const items = readSaved();
+    const index = items.findIndex(item => item.indicator === investigation.indicator);
+    if (index < 0) return;
+    items[index].enrichment = investigation.enrichment;
+    writeSaved(items);
+    renderSavedIndicators();
+  }
+
+  function renderSavedIndicators() {
+    const all = readSaved();
+    const query = document.querySelector("#saved-filter").value.trim().toLowerCase();
+    const items = all.filter(item => [item.indicator, item.type, item.level].join(" ").toLowerCase().includes(query));
+    document.querySelector("#saved-count").textContent = all.length + " saved";
+    const list = document.querySelector("#saved-list");
+    list.replaceChildren();
+    if (!items.length) {
+      const empty = document.createElement("p");
+      empty.className = "empty-history";
+      empty.textContent = all.length ? "No saved indicators match this search." : "No saved indicators yet. Analyze an indicator and select Save indicator.";
+      list.append(empty);
+      return;
+    }
+    items.forEach(item => {
+      const row = document.createElement("div");
+      row.className = "history-item";
+      const details = document.createElement("div");
+      const indicator = document.createElement("button");
+      indicator.type = "button";
+      indicator.className = "history-indicator";
+      indicator.textContent = item.indicator;
+      indicator.addEventListener("click", () => runIndicator(item.indicator));
+      const meta = document.createElement("span");
+      meta.textContent = (item.type || "indicator").toUpperCase() + " · Saved from this browser";
+      details.append(indicator, meta);
+      const actions = document.createElement("div");
+      actions.className = "saved-actions";
+      const risk = document.createElement("span");
+      risk.className = "history-risk";
+      risk.textContent = item.score === null ? "Insufficient data" : item.level + " · " + item.score + "/100";
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "text-button";
+      remove.textContent = "Remove";
+      remove.addEventListener("click", () => {
+        writeSaved(readSaved().filter(saved => saved.indicator !== item.indicator));
+        renderSavedIndicators();
+        updateSaveButton();
+      });
+      actions.append(risk, remove);
+      row.append(details, actions);
+      list.append(row);
+    });
+  }
+
+  function runIndicator(value) {
+    input.value = value;
+    form.requestSubmit();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function exportSaved(format) {
+    const items = readSaved();
+    if (!items.length) {
+      message.textContent = "There are no saved indicators to export yet.";
+      return;
+    }
+    let content;
+    let type;
+    let extension;
+    if (format === "json") {
+      content = JSON.stringify({ exportedAt: new Date().toISOString(), items }, null, 2);
+      type = "application/json";
+      extension = "json";
+    } else {
+      const columns = ["indicator", "type", "risk_score", "risk_level", "checked_at", "dns_record_count", "rdap_status"];
+      const rows = items.map(item => {
+        const dnsCount = (item.enrichment?.dns?.records || []).reduce((sum, record) => sum + (record.records || []).length, 0);
+        return [item.indicator, item.type, item.score ?? "", item.level, item.checkedAt, dnsCount, item.enrichment?.registration?.status || ""];
+      });
+      content = [columns, ...rows].map(row => row.map(csvCell).join(",")).join("\r\n");
+      type = "text/csv;charset=utf-8";
+      extension = "csv";
+    }
+    const blob = new Blob([content], { type });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "tip-saved-indicators-" + new Date().toISOString().slice(0, 10) + "." + extension;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  function csvCell(value) {
+    let textValue = String(value ?? "");
+    if (/^[=+@-]/.test(textValue)) textValue = "'" + textValue;
+    return '"' + textValue.replace(/"/g, '""') + '"';
+  }
+
   renderDashboard();
+  renderSavedIndicators();
 })();
