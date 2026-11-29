@@ -22,13 +22,19 @@ export default {
     if (url.pathname === "/api/recent" && request.method === "GET") {
       return json({ items: [], note: "Recent indicator storage is not enabled in this starter deployment." }, 200, headers);
     }
-    if (url.pathname === "/api/lookup" && request.method === "POST") {
+    if ((url.pathname === "/api/lookup" || url.pathname === "/api/enrich") && request.method === "POST") {
       if (origin && origin !== allowed) return json({ error: "Origin not allowed" }, 403, headers);
       let body;
       try { body = await request.json(); } catch { return json({ error: "Request body must be valid JSON" }, 400, headers); }
       const indicator = String(body.indicator || body.value || "").trim();
       const type = detectType(indicator);
       if (!type) return json({ error: "Enter a valid public IP address, domain, or http/https URL." }, 400, headers);
+
+      if (url.pathname === "/api/enrich") {
+        const enrichment = await enrichIndicator(type, indicator);
+        return json({ indicator, type, checkedAt: new Date().toISOString(), enrichment }, 200, headers);
+      }
+
       const sources = await Promise.all([
         checkVirusTotal(type, indicator, env.VIRUSTOTAL_API_KEY),
         checkOTX(type, indicator, env.OTX_API_KEY),
@@ -45,14 +51,85 @@ function json(data, status, headers) {
 }
 
 function detectType(value) {
-  if (!value || value.length > 2048 || /[\s<>]/.test(value)) return null;
-  if (/^https?:\/\//i.test(value)) {
+  if (!value || value.length > 2048 || /[\\s<>]/.test(value)) return null;
+  if (/^https?:\\/\\//i.test(value)) {
     try { const u = new URL(value); return ["http:", "https:"].includes(u.protocol) ? "url" : null; } catch { return null; }
   }
-  if (/^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)$/.test(value)) return "ip";
+  if (/^(?:(?:25[0-5]|2[0-4]\\d|1?\\d?\\d)\\.){3}(?:25[0-5]|2[0-4]\\d|1?\\d?\\d)$/.test(value)) return "ip";
   if (value.includes(":") && /^[0-9a-f:]+$/i.test(value) && value.length <= 45) return "ip";
-  if (value.length <= 253 && /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/i.test(value)) return "domain";
+  if (value.length <= 253 && /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,}$/i.test(value)) return "domain";
   return null;
+}
+
+async function enrichIndicator(type, value) {
+  if (type === "domain") {
+    const [dns, rdap] = await Promise.all([lookupDns(value), lookupRdap("domain", value)]);
+    return { dns, registration: rdap };
+  }
+  if (type === "ip") {
+    const rdap = await lookupRdap("ip", value);
+    return { dns: null, registration: rdap };
+  }
+  let hostname = "";
+  try { hostname = new URL(value).hostname; } catch {}
+  if (!hostname) return { dns: null, registration: { status: "unavailable", error: "Could not extract the URL hostname." } };
+  const [dns, rdap] = await Promise.all([lookupDns(hostname), lookupRdap("domain", hostname)]);
+  return { hostname, dns, registration: rdap };
+}
+
+async function lookupDns(domain) {
+  const types = ["A", "AAAA", "MX", "NS", "TXT", "CAA"];
+  const results = await Promise.all(types.map(async type => {
+    try {
+      const response = await fetch("https://cloudflare-dns.com/dns-query?name=" + encodeURIComponent(domain) + "&type=" + type, {
+        headers: { "accept": "application/dns-json" }
+      });
+      if (!response.ok) return { type, records: [], status: "unavailable" };
+      const data = await response.json();
+      return {
+        type,
+        status: "ok",
+        records: (data.Answer || []).slice(0, 8).map(record => String(record.data || "").slice(0, 300))
+      };
+    } catch {
+      return { type, records: [], status: "unavailable" };
+    }
+  }));
+  return { provider: "Cloudflare DNS over HTTPS", records: results };
+}
+
+async function lookupRdap(kind, value) {
+  try {
+    const response = await fetch("https://rdap.org/" + kind + "/" + encodeURIComponent(value), {
+      headers: { "accept": "application/rdap+json, application/json" },
+      redirect: "follow"
+    });
+    if (response.status === 404) return { status: "not_found", summary: "No RDAP registration record was found." };
+    if (!response.ok) return { status: "unavailable", error: "RDAP returned HTTP " + response.status };
+    const data = await response.json();
+    const events = (data.events || []).slice(0, 8).map(event => ({
+      action: String(event.eventAction || ""),
+      date: String(event.eventDate || "")
+    }));
+    const entities = (data.entities || []).slice(0, 12).map(entity => {
+      const vcard = entity.vcardArray?.[1] || [];
+      const name = vcard.find(item => item[0] === "fn")?.[3] || vcard.find(item => item[0] === "org")?.[3] || "";
+      return { roles: (entity.roles || []).slice(0, 4), name: String(name).slice(0, 160) };
+    }).filter(entity => entity.name || entity.roles.length);
+    return {
+      status: "ok",
+      name: String(data.name || data.ldhName || data.handle || "").slice(0, 200),
+      handle: String(data.handle || "").slice(0, 120),
+      country: String(data.country || "").slice(0, 80),
+      startAddress: String(data.startAddress || "").slice(0, 100),
+      endAddress: String(data.endAddress || "").slice(0, 100),
+      nameservers: (data.nameservers || []).slice(0, 12).map(item => String(item.ldhName || item.unicodeName || "").slice(0, 200)),
+      events,
+      entities
+    };
+  } catch {
+    return { status: "unavailable", error: "Could not contact the RDAP registration service." };
+  }
 }
 
 async function checkVirusTotal(type, value, key) {
@@ -103,5 +180,5 @@ function base64url(value) {
   const bytes = new TextEncoder().encode(value);
   let binary = "";
   bytes.forEach(b => binary += String.fromCharCode(b));
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+  return btoa(binary).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/g, "");
 }
