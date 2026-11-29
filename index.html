@@ -4,26 +4,27 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Threat Intelligence — investigate IP addresses, domains and URLs with multiple threat intelligence sources.">
-  <meta name="theme-color" content="#0b1220">
+  <meta name="theme-color" content="#080f1b">
   <title>Threat Intelligence Platform</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/styles.css?v=soc-20261129-5">
+  <link rel="stylesheet" href="assets/styles.css?v=soc-20261129-6">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
   <script src="config.js"></script>
   <script defer src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-  <script defer src="assets/app.js?v=5"></script>
+  <script defer src="assets/app.js?v=6"></script>
   <script defer src="assets/live.js?v=1"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
-  <script defer src="assets/geomap.js?v=2"></script>
+  <script defer src="assets/geomap.js?v=3"></script>
 </head>
 <body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
   <header class="topbar">
     <a class="brand" href="./"><span class="brand-mark">T</span><span>THREAT<span class="brand-light"> INTELLIGENCE</span></span></a>
     <span class="status"><i></i> Community threat lookup</span>
   </header>
-  <main class="shell">
+  <main class="shell" id="main-content">
     <section class="hero">
       <div class="radar" aria-hidden="true"><i class="sweep"></i><b style="--x:68%;--y:30%"></b><b style="--x:30%;--y:62%;--d:1.3s"></b><b style="--x:58%;--y:74%;--d:2.1s"></b><b style="--x:76%;--y:55%;--d:.6s"></b><em>Sensor sweep</em></div>
       <p class="eyebrow">Threat intelligence platform</p>

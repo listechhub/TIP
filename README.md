@@ -1,21 +1,46 @@
 # Threat Intelligence Platform (TIP)
 
-A starter threat-intelligence lookup website with a GitHub Pages frontend and a Cloudflare Worker API.
+A browser-based threat-intelligence investigation workspace with a GitHub Pages frontend and a Cloudflare Worker API.
 
-## Project structure
+**Live website:** https://listechhub.github.io/TIP/  
+**API base:** https://tip.lakshinfinityservice.workers.dev  
+**Worker name:** `tip`
+
+## Current capabilities
+
+- Indicator lookup for public IPv4/IPv6 addresses, domains and HTTP/HTTPS URLs.
+- Reputation context from VirusTotal, AlienVault OTX and AbuseIPDB (where supported/configured).
+- AbuseIPDB confidence score, network context and recent community reports.
+- DNS A, AAAA, MX, NS and TXT lookups for domain/URL hosts.
+- IANA RDAP bootstrap-based domain and IP registration enrichment.
+- Approximate IP hosting geolocation and network path visualization.
+- Browser-local investigation history, saved indicators, filtering and JSON/CSV export.
+- Session-only telemetry, risk distribution, event stream and printable reports.
+
+## Repository structure
 
 - `index.html`, `config.js`, `assets/`: GitHub Pages frontend.
 - `worker/`: Cloudflare Worker API.
 
-## 1. Publish the website with GitHub Pages
+## Frontend deployment
 
-In GitHub, open **Settings → Pages**. Select **Deploy from a branch**, choose **main** and **/(root)**, then save. The website should be available at:
+GitHub Pages is configured to publish the `main` branch from the repository root.
 
-`https://listechhub.github.io/TIP/`
+Live URL: https://listechhub.github.io/TIP/
 
-## 2. Deploy the API with Cloudflare Workers Builds
+The frontend API endpoint is configured in `config.js`:
 
-Create or edit the Cloudflare Worker Git integration for this repository:
+```js
+window.TIP_CONFIG = {
+  API_BASE: "https://tip.lakshinfinityservice.workers.dev"
+};
+```
+
+## Cloudflare Worker deployment
+
+The Worker configuration is in `worker/wrangler.toml` and its deployed name is `tip`.
+
+For a Cloudflare Workers Builds integration, use:
 
 - Repository: `listechhub/TIP`
 - Production branch: `main`
@@ -23,38 +48,40 @@ Create or edit the Cloudflare Worker Git integration for this repository:
 - Build command: leave blank
 - Deploy command: `npm run deploy`
 
-The `worker/wrangler.toml` file names the Worker `tip-threat-api`. The API health endpoint will be:
-
-`https://tip-threat-api.<your-workers-subdomain>.workers.dev/api/health`
-
-If the dashboard asks for a Worker name or the generated URL differs, use the actual deployed URL.
-
-## 3. Connect the frontend
-
-Edit the root `config.js` and replace the placeholder API_BASE with your actual Worker base URL, for example:
-
-`API_BASE: "https://tip.lakshinfinityservice.workers.dev"`
-
-Commit the change. GitHub Pages will publish it.
-
-## 4. Add provider API keys securely
-
-Do not put API keys in GitHub files or frontend JavaScript. In the Cloudflare Worker settings, open **Settings → Variables and Secrets** and add these as encrypted secrets:
+The Worker uses encrypted secrets. Configure these in Cloudflare Worker settings; do not add keys to GitHub or frontend files:
 
 - `VIRUSTOTAL_API_KEY`
 - `OTX_API_KEY`
 - `ABUSEIPDB_API_KEY`
 
-Only add keys for providers you have accounts with. The API still responds when a provider key is not configured and labels that provider as not configured.
+The allowed frontend origin is configured by `ALLOWED_ORIGIN` in `worker/wrangler.toml`.
 
 ## API routes
 
-- `GET /api/health` — health check.
-- `GET /api/recent` — placeholder response; persistent history is not enabled.
-- `POST /api/lookup` — JSON body: `{"indicator":"example.com"}`.
+| Method | Route | Purpose |
+|---|---|---|
+| GET | `/api/health` | Worker health check |
+| GET | `/api/recent` | Placeholder; server-side history is not enabled |
+| POST | `/api/lookup` | Query connected threat-intelligence providers |
+| POST | `/api/enrich` | DNS and RDAP enrichment |
 
-Supported indicators: public IPv4/IPv6 addresses, domains and HTTP/HTTPS URLs. Submitted URLs are queried as indicators; the Worker does not open or crawl them.
+POST requests use a JSON body such as:
 
-## Important launch notes
+```json
+{"indicator":"8.8.8.8"}
+```
 
-This is a starter project, not a production-certified security service. Provider quotas and terms apply. Add rate limiting, abuse controls, monitoring, and suitable privacy disclosures before making the API broadly public. CORS is not authentication and does not prevent direct API calls. Results can be incomplete or delayed; corroborate findings before taking action.
+The Worker validates indicator syntax and queries provider APIs. Submitted URLs are treated as indicators; the Worker does not open or crawl submitted destinations.
+
+## Data and privacy notes
+
+- Saved indicators and recent investigations are stored in the current browser's local storage; they are not shared across devices or users.
+- The session monitor and dashboard counters describe this browser's local history, not global platform activity.
+- The hosting-location feature resolves domains using Cloudflare DNS and sends resolved public IP addresses to public geolocation providers to obtain approximate location/network information.
+- Geolocation is approximate. CDN and cloud IP addresses may identify an edge location rather than the origin server.
+- Provider availability, quotas, coverage and results vary. A missing report is not proof that an indicator is safe.
+- The displayed risk score is a heuristic summary of available provider signals, not a definitive verdict.
+
+## Operational security
+
+This is a community investigation tool, not a production-certified security service. CORS is a browser-origin policy, not authentication; it does not prevent direct API calls. Before broad public use, add server-side rate limiting/abuse controls, request timeouts, monitoring, retention/privacy policies and an operational incident process. Corroborate findings before taking action.

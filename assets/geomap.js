@@ -27,8 +27,10 @@
       .then(function(j){var want=type==='A'?1:28;return (j.Answer||[]).filter(function(a){return a.type===want}).map(function(a){return a.data})});
   }
   function resolve(host){
-    return doh(host,'A').then(function(a){return a.length?a:doh(host,'AAAA')})
-      .then(function(l){return l.filter(function(v,i){return l.indexOf(v)===i})});
+    /* Query both address families: dual-stack domains should show IPv4 and IPv6 endpoints. */
+    return Promise.all([doh(host,'A').catch(function(){return []}),doh(host,'AAAA').catch(function(){return []})])
+      .then(function(groups){return groups.reduce(function(all,items){return all.concat(items)},[])
+        .filter(function(v,i,a){return a.indexOf(v)===i})});
   }
 
   /* keyless geolocation providers, tried in order */
