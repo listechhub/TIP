@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Threat Intelligence — investigate IP addresses, domains and URLs with multiple threat intelligence sources.">
+  <meta name="theme-color" content="#0b1220">
+  <title>Threat Intelligence Platform</title>
+  <link rel="stylesheet" href="assets/styles.css">
+  <script src="config.js"></script>
+  <script defer src="assets/app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="./"><span class="brand-mark">T</span><span>THREAT<span class="brand-light"> INTELLIGENCE</span></span></a>
+    <span class="status"><i></i> Community threat lookup</span>
+  </header>
+  <main class="shell">
+    <section class="hero">
+      <p class="eyebrow">THREAT INTELLIGENCE PLATFORM</p>
+      <h1>Investigate suspicious<br><span>indicators of compromise.</span></h1>
+      <p class="hero-copy">Check IP addresses, domains and URLs against connected threat intelligence sources.</p>
+      <form id="lookup-form" class="search-panel">
+        <label for="indicator">IP address, domain or URL</label>
+        <div class="search-row">
+          <input id="indicator" name="indicator" autocomplete="off" placeholder="e.g. 8.8.8.8 or example.com" required>
+          <button id="lookup-button" type="submit">Analyze indicator <span>→</span></button>
+        </div>
+        <p class="hint">Only submit indicators you are authorized to investigate. Submitted URLs are checked as indicators; this service does not visit them.</p>
+      </form>
+    </section>
+    <section id="message" class="message" role="status" aria-live="polite"></section>
+    <section id="results" class="results" hidden>
+      <div class="results-heading"><div><p class="eyebrow">ANALYSIS REPORT</p><h2 id="result-title">Indicator</h2></div><span id="result-kind" class="pill"></span></div>
+      <div id="summary" class="summary-grid"></div>
+      <div class="source-list"><h3>Source results</h3><div id="sources"></div></div>
+    </section>
+    <section class="info-grid">
+      <article><span class="info-icon">⌁</span><h3>IP reputation</h3><p>Review available abuse and threat intelligence context for IPv4 and IPv6 indicators.</p></article>
+      <article><span class="info-icon">◎</span><h3>Domain intelligence</h3><p>Look up domain reputation and associated threat reports from connected providers.</p></article>
+      <article><span class="info-icon">↗</span><h3>URL analysis</h3><p>Check URL indicators without opening or navigating to the submitted destination.</p></article>
+    </section>
+    <footer><span>Threat Intelligence Platform</span><span>Use results as investigative context, not as a sole basis for decisions.</span></footer>
+  </main>
+</body>
+</html>
