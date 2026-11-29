@@ -10,6 +10,7 @@
   const SAVED_KEY = "tip-phase3-saved-v1";
   const MAX_SAVED = 100;
   let currentIndicator = null;
+  let enrichmentRequestId = 0;
 
   document.querySelector("#print-report").addEventListener("click", () => window.print());
   document.querySelector("#save-indicator").addEventListener("click", saveCurrentIndicator);
@@ -213,6 +214,7 @@
 
 
   async function loadEnrichment(indicator) {
+    const requestId = ++enrichmentRequestId;
     const status = document.querySelector("#enrichment-status");
     const content = document.querySelector("#enrichment-content");
     status.textContent = "Loading…";
@@ -227,6 +229,7 @@
         body: JSON.stringify({ indicator })
       });
       const data = await response.json();
+      if (requestId !== enrichmentRequestId) return;
       if (!response.ok) throw new Error(data.error || "Enrichment request failed.");
       content.replaceChildren();
       status.textContent = data.registration?.status === "available" ? "Enriched" : "Partial data";
@@ -274,6 +277,7 @@
         empty.textContent = "No public DNS or registration details were returned."; content.append(empty);
       }
     } catch (error) {
+      if (requestId !== enrichmentRequestId) return;
       status.textContent = "Unavailable";
       content.replaceChildren();
       const note = document.createElement("p"); note.className = "empty-history";
