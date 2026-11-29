@@ -1,0 +1,6 @@
+name = "tip-threat-api"
+main = "src/index.js"
+compatibility_date = "2026-11-29"
+
+[vars]
+ALLOWED_ORIGIN = "https://listechhub.github.io"
