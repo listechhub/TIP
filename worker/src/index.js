@@ -51,13 +51,13 @@ function json(data, status, headers) {
 }
 
 function detectType(value) {
-  if (!value || value.length > 2048 || /[\\s<>]/.test(value)) return null;
-  if (/^https?:\\/\\//i.test(value)) {
+  if (!value || value.length > 2048 || /[\s<>]/.test(value)) return null;
+  if (/^https?:\/\//i.test(value)) {
     try { const u = new URL(value); return ["http:", "https:"].includes(u.protocol) ? "url" : null; } catch { return null; }
   }
-  if (/^(?:(?:25[0-5]|2[0-4]\\d|1?\\d?\\d)\\.){3}(?:25[0-5]|2[0-4]\\d|1?\\d?\\d)$/.test(value)) return "ip";
+  if (/^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)$/.test(value)) return "ip";
   if (value.includes(":") && /^[0-9a-f:]+$/i.test(value) && value.length <= 45) return "ip";
-  if (value.length <= 253 && /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,}$/i.test(value)) return "domain";
+  if (value.length <= 253 && /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/i.test(value)) return "domain";
   return null;
 }
 
@@ -180,5 +180,5 @@ function base64url(value) {
   const bytes = new TextEncoder().encode(value);
   let binary = "";
   bytes.forEach(b => binary += String.fromCharCode(b));
-  return btoa(binary).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/g, "");
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 }
