@@ -126,6 +126,8 @@
       summary.append(card);
     });
 
+    loadEnrichment(data.indicator);
+
     const list = document.querySelector("#sources");
     list.replaceChildren();
     sources.forEach(source => {
@@ -162,6 +164,77 @@
     results.hidden = false;
     renderDashboard();
     results.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+
+  async function loadEnrichment(indicator) {
+    const status = document.querySelector("#enrichment-status");
+    const content = document.querySelector("#enrichment-content");
+    status.textContent = "Loading…";
+    content.replaceChildren();
+    const loading = document.createElement("p");
+    loading.className = "empty-history";
+    loading.textContent = "Retrieving public DNS records and RDAP registration data…";
+    content.append(loading);
+    try {
+      const response = await fetch(apiBase + "/api/enrich", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ indicator })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Enrichment request failed.");
+      content.replaceChildren();
+      status.textContent = data.registration?.status === "available" ? "Enriched" : "Partial data";
+      const groups = [];
+      if (data.dns?.status === "available") {
+        const dns = document.createElement("div"); dns.className = "enrichment-group";
+        const heading = document.createElement("h4"); heading.textContent = "DNS records";
+        dns.append(heading);
+        const records = data.dns.records || {};
+        Object.entries(records).forEach(([type, values]) => {
+          const line = document.createElement("p");
+          const label = document.createElement("b"); label.textContent = type + ": ";
+          const value = document.createElement("span"); value.textContent = values.length ? values.join(" · ") : "No records returned";
+          line.append(label, value); dns.append(line);
+        });
+        groups.push(dns);
+      } else if (data.dns?.note) {
+        const dns = document.createElement("div"); dns.className = "enrichment-group";
+        const heading = document.createElement("h4"); heading.textContent = "DNS records";
+        const note = document.createElement("p"); note.textContent = data.dns.note;
+        dns.append(heading, note); groups.push(dns);
+      }
+      if (data.registration?.status === "available") {
+        const reg = document.createElement("div"); reg.className = "enrichment-group";
+        const heading = document.createElement("h4"); heading.textContent = "Registration (RDAP)";
+        reg.append(heading);
+        const fields = data.registration.fields || {};
+        Object.entries(fields).forEach(([labelText, valueText]) => {
+          if (!valueText) return;
+          const line = document.createElement("p");
+          const label = document.createElement("b"); label.textContent = labelText + ": ";
+          const value = document.createElement("span"); value.textContent = Array.isArray(valueText) ? valueText.join(", ") : valueText;
+          line.append(label, value); reg.append(line);
+        });
+        groups.push(reg);
+      } else {
+        const reg = document.createElement("div"); reg.className = "enrichment-group";
+        const heading = document.createElement("h4"); heading.textContent = "Registration (RDAP)";
+        const note = document.createElement("p"); note.textContent = data.registration?.note || "Registration data is unavailable.";
+        reg.append(heading, note); groups.push(reg);
+      }
+      groups.forEach(group => content.append(group));
+      if (!groups.length) {
+        const empty = document.createElement("p"); empty.className = "empty-history";
+        empty.textContent = "No public DNS or registration details were returned."; content.append(empty);
+      }
+    } catch (error) {
+      status.textContent = "Unavailable";
+      content.replaceChildren();
+      const note = document.createElement("p"); note.className = "empty-history";
+      note.textContent = error.message || "DNS and registration enrichment could not be completed.";
+      content.append(note);
+    }
   }
 
   function readHistory() {
