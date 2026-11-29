@@ -9,27 +9,48 @@
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const value = input.value.trim();
-    if (!value) return;
+    if (!value) {
+      message.textContent = "Enter an IP address, domain, or URL to analyze.";
+      results.hidden = true;
+      return;
+    }
     if (!apiBase || apiBase.includes("YOUR-WORKER-NAME")) {
       message.textContent = "The API is not connected yet. Add your deployed Cloudflare Worker URL in config.js.";
       results.hidden = true;
       return;
     }
+
     button.disabled = true;
     button.textContent = "Analyzing…";
     message.textContent = "";
     results.hidden = true;
+
     try {
       const response = await fetch(apiBase + "/api/lookup", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ indicator: value })
       });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Lookup failed");
+      const responseText = await response.text();
+      let data = {};
+      if (responseText) {
+        try {
+          data = JSON.parse(responseText);
+        } catch {
+          throw new Error("The API returned an unreadable response (HTTP " + response.status + "). Check the Cloudflare Worker deployment.");
+        }
+      }
+      if (!response.ok) {
+        throw new Error(data.error || "The API request failed (HTTP " + response.status + ").");
+      }
+      if (!data || !Array.isArray(data.sources) || !data.indicator) {
+        throw new Error("The API response is missing expected lookup data. Check the Worker deployment.");
+      }
       render(data);
     } catch (error) {
-      message.textContent = error.message || "Unable to reach the API. Check the Worker URL and try again.";
+      message.textContent = error instanceof TypeError
+        ? "Unable to reach the API. Check your internet connection and the Worker URL in config.js."
+        : (error.message || "The lookup failed. Please try again.");
     } finally {
       button.disabled = false;
       button.innerHTML = 'Analyze indicator <span>→</span>';
@@ -41,10 +62,14 @@
     document.querySelector("#result-kind").textContent = data.type;
     const summary = document.querySelector("#summary");
     summary.replaceChildren();
+    const sources = data.sources || [];
+    const responding = sources.filter(source =>
+      source.status !== "not_configured" && !source.error
+    ).length;
     const cards = [
-      ["Sources checked", data.sources?.length ?? 0],
-      ["Sources responding", (data.sources || []).filter(s => !s.error).length],
-      ["Checked at", new Date(data.checkedAt).toLocaleString()]
+      ["Sources checked", sources.length],
+      ["Sources responding", responding],
+      ["Checked at", data.checkedAt ? new Date(data.checkedAt).toLocaleString() : "Unknown"]
     ];
     cards.forEach(([label, value]) => {
       const card = document.createElement("div");
@@ -56,24 +81,30 @@
       card.append(strong, span);
       summary.append(card);
     });
+
     const list = document.querySelector("#sources");
     list.replaceChildren();
-    (data.sources || []).forEach(source => {
+    sources.forEach(source => {
       const row = document.createElement("div");
       row.className = "source";
       const left = document.createElement("div");
       const name = document.createElement("b");
-      name.textContent = source.name;
+      name.textContent = source.name || "Threat intelligence source";
       const detail = document.createElement("p");
       detail.textContent = source.error || source.summary || "No summary returned.";
       left.append(name, detail);
       const right = document.createElement("div");
       right.className = "value";
-      right.textContent = source.score == null ? (source.status || "No score") : "Score: " + source.score;
+      right.textContent = source.score == null
+        ? (source.status === "not_configured" ? "Not configured" : (source.error ? "Error" : (source.status || "No score")))
+        : "Score: " + source.score;
       row.append(left, right);
       list.append(row);
     });
-    message.textContent = "";
+
+    message.textContent = responding === 0
+      ? "Lookup completed, but no configured provider returned a result. Add provider API keys in Cloudflare Worker secrets to enable live intelligence checks."
+      : "";
     results.hidden = false;
     results.scrollIntoView({ behavior: "smooth", block: "start" });
   }
