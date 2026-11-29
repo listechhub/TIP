@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OTX Threat Lookup</title>
+    <style>
+        body { font-family: sans-serif; max-width: 800px; margin: 2rem auto; padding: 0 1rem; }
+        #result { background: #f4f4f4; padding: 1rem; border-radius: 8px; white-space: pre-wrap; margin-top: 1rem; }
+    </style>
+</head>
+<body>
+    <h1>Threat Intelligence Lookup</h1>
+    <input type="text" id="indicator" placeholder="Enter IP, Domain, or Hash">
+    <button onclick="lookup()">Search</button>
+    <div id="result">Results will appear here...</div>
+
+    <script>
+        // IMPORTANT: Replace this URL with your deployed Cloudflare Worker URL later
+        const API_BASE = 'https://your-worker-name.your-subdomain.workers.dev';
+
+        async function lookup() {
+            const indicator = document.getElementById('indicator').value;
+            const resultDiv = document.getElementById('result');
+            if (!indicator) return;
+
+            resultDiv.textContent = 'Loading...';
+            try {
+                const response = await fetch(`${API_BASE}?indicator=${encodeURIComponent(indicator)}`);
+                const data = await response.json();
+                resultDiv.textContent = JSON.stringify(data, null, 2);
+            } catch (error) {
+                resultDiv.textContent = 'Error: ' + error.message;
+            }
+        }
+    </script>
+</body>
+</html>
