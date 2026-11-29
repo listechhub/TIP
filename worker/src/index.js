@@ -22,6 +22,21 @@ export default {
     if (url.pathname === "/api/recent" && request.method === "GET") {
       return json({ items: [], note: "Recent indicator storage is not enabled in this starter deployment." }, 200, headers);
     }
+    if (url.pathname === "/api/enrich" && request.method === "POST") {
+      if (origin && origin !== allowed) return json({ error: "Origin not allowed" }, 403, headers);
+      let body;
+      try { body = await request.json(); } catch { return json({ error: "Request body must be valid JSON" }, 400, headers); }
+      const indicator = String(body.indicator || "").trim();
+      const type = detectType(indicator);
+      if (!type) return json({ error: "Enter a valid public IP address, domain, or http/https URL." }, 400, headers);
+      const host = type === "url" ? new URL(indicator).hostname : indicator;
+      const hostType = host.includes(":") || detectType(host) === "ip" ? "ip" : "domain";
+      const [dns, registration] = await Promise.all([
+        hostType === "domain" ? lookupDns(host) : Promise.resolve({ status: "not_applicable", note: "DNS record lookup is provided for domain and URL hostnames." }),
+        lookupRdap(host, hostType)
+      ]);
+      return json({ indicator, hostname: host, dns, registration, checkedAt: new Date().toISOString() }, 200, headers);
+    }
     if (url.pathname === "/api/lookup" && request.method === "POST") {
       if (origin && origin !== allowed) return json({ error: "Origin not allowed" }, 403, headers);
       let body;
@@ -97,6 +112,71 @@ async function checkAbuseIPDB(value, key) {
     const a = d.data || {};
     return { name: "AbuseIPDB", score: a.abuseConfidenceScore ?? null, metrics: { abuseConfidenceScore: Number(a.abuseConfidenceScore) || 0, totalReports: Number(a.totalReports) || 0 }, summary: "Abuse confidence " + (a.abuseConfidenceScore ?? "unknown") + "%; reports: " + (a.totalReports ?? "unknown") + "." };
   } catch { return { name: "AbuseIPDB", error: "Could not contact provider." }; }
+}
+
+
+async function lookupDns(domain) {
+  const types = ["A", "AAAA", "MX", "NS", "TXT"];
+  const results = await Promise.all(types.map(async type => {
+    try {
+      const url = "https://cloudflare-dns.com/dns-query?name=" + encodeURIComponent(domain) + "&type=" + type;
+      const response = await fetch(url, { headers: { "accept": "application/dns-json" } });
+      if (!response.ok) return [type, []];
+      const data = await response.json();
+      return [type, (data.Answer || []).slice(0, 12).map(answer => String(answer.data || "").slice(0, 500))];
+    } catch { return [type, []]; }
+  }));
+  const records = Object.fromEntries(results);
+  const hasRecords = Object.values(records).some(values => values.length);
+  return { status: hasRecords ? "available" : "no_records", records, note: hasRecords ? undefined : "No public records were returned for the queried record types." };
+}
+
+async function lookupRdap(value, type) {
+  try {
+    const endpoint = type === "ip" ? "https://rdap.org/ip/" : "https://rdap.org/domain/";
+    const response = await fetch(endpoint + encodeURIComponent(value), { headers: { "accept": "application/rdap+json, application/json" } });
+    if (!response.ok) return { status: "unavailable", note: "The RDAP registry returned HTTP " + response.status + "." };
+    const data = await response.json();
+    const fields = {};
+    if (type === "domain") {
+      fields["Domain"] = data.ldhName || data.unicodeName || value;
+      fields["Registrar / Registry"] = findRdapEntityName(data.entities || []);
+      fields["Created"] = rdapEvent(data.events, "registration");
+      fields["Updated"] = rdapEvent(data.events, "last changed");
+      fields["Expires"] = rdapEvent(data.events, "expiration");
+      fields["Status"] = Array.isArray(data.status) ? data.status.slice(0, 8) : [];
+      fields["Name servers"] = (data.nameservers || []).map(item => item.ldhName || item.unicodeName).filter(Boolean).slice(0, 12);
+    } else {
+      fields["Network"] = data.name || "";
+      fields["Handle"] = data.handle || "";
+      fields["IP range"] = [data.startAddress, data.endAddress].filter(Boolean).join(" – ");
+      fields["Country"] = data.country || "";
+      fields["Organization"] = findRdapEntityName(data.entities || []);
+      fields["Status"] = Array.isArray(data.status) ? data.status.slice(0, 8) : [];
+    }
+    Object.keys(fields).forEach(key => { if (!fields[key] || (Array.isArray(fields[key]) && !fields[key].length)) delete fields[key]; });
+    return { status: "available", fields };
+  } catch {
+    return { status: "unavailable", note: "The public RDAP service could not be reached or did not return usable data." };
+  }
+}
+
+function rdapEvent(events, action) {
+  const event = (events || []).find(item => String(item.eventAction || "").toLowerCase() === action);
+  return event?.eventDate || "";
+}
+
+function findRdapEntityName(entities) {
+  for (const entity of entities) {
+    const card = entity.vcardArray?.[1];
+    if (Array.isArray(card)) {
+      const name = card.find(item => item[0] === "fn" || item[0] === "org");
+      if (name?.[3]) return Array.isArray(name[3]) ? name[3].join(" ") : String(name[3]);
+    }
+    const nested = findRdapEntityName(entity.entities || []);
+    if (nested) return nested;
+  }
+  return "";
 }
 
 function base64url(value) {

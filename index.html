@@ -8,7 +8,7 @@
   <title>Threat Intelligence Platform</title>
   <link rel="stylesheet" href="assets/styles.css">
   <script src="config.js"></script>
-  <script defer src="assets/app.js?v=4"></script>
+  <script defer src="assets/app.js?v=5"></script>
 </head>
 <body>
   <header class="topbar">
@@ -46,6 +46,10 @@
         <div class="risk-meter" role="img" aria-label="Provisional risk score"><span id="risk-meter-fill"></span></div>
       </div>
       <div id="summary" class="summary-grid"></div>
+      <section class="enrichment-panel" aria-live="polite">
+        <div class="dashboard-heading"><div><p class="eyebrow">DNS & REGISTRATION</p><h3>Infrastructure enrichment</h3></div><span id="enrichment-status" class="local-note">Waiting for lookup</span></div>
+        <div id="enrichment-content"><p class="empty-history">DNS records and registration details will appear after an indicator lookup.</p></div>
+      </section>
       <div class="source-list"><h3>Source results</h3><div id="sources"></div></div>
       <div class="report-actions"><button id="save-indicator" type="button" class="secondary-button">☆ Save indicator</button><button id="print-report" type="button" class="secondary-button">Print / Save PDF</button></div>
     </section>
