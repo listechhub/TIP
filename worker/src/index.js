@@ -67,7 +67,8 @@ async function checkVirusTotal(type, value, key) {
     if (!r.ok) return { name: "VirusTotal", error: d.error?.message || "Provider returned HTTP " + r.status };
     const a = d.data?.attributes || {};
     const s = a.last_analysis_stats || {};
-    return { name: "VirusTotal", score: s.malicious ?? null, summary: s.malicious == null ? "Report retrieved." : s.malicious + " malicious, " + (s.suspicious || 0) + " suspicious, " + (s.harmless || 0) + " harmless detections." };
+    const total = ["malicious", "suspicious", "harmless", "undetected", "timeout"].reduce((sum, key) => sum + (Number(s[key]) || 0), 0);
+    return { name: "VirusTotal", score: s.malicious ?? null, metrics: { malicious: Number(s.malicious) || 0, suspicious: Number(s.suspicious) || 0, harmless: Number(s.harmless) || 0, total }, summary: s.malicious == null ? "Report retrieved." : s.malicious + " malicious, " + (s.suspicious || 0) + " suspicious, " + (s.harmless || 0) + " harmless detections." };
   } catch { return { name: "VirusTotal", error: "Could not contact provider." }; }
 }
 
@@ -81,7 +82,7 @@ async function checkOTX(type, value, key) {
     const d = await r.json();
     if (!r.ok) return { name: "AlienVault OTX", error: "Provider returned HTTP " + r.status };
     const count = d.pulse_info?.count ?? 0;
-    return { name: "AlienVault OTX", score: count, summary: count + " pulse(s) associated with this indicator." };
+    return { name: "AlienVault OTX", score: count, metrics: { pulseCount: count }, summary: count + " pulse(s) associated with this indicator." };
   } catch { return { name: "AlienVault OTX", error: "Could not contact provider." }; }
 }
 
@@ -94,7 +95,7 @@ async function checkAbuseIPDB(value, key) {
     const d = await r.json();
     if (!r.ok) return { name: "AbuseIPDB", error: d.errors?.[0]?.detail || "Provider returned HTTP " + r.status };
     const a = d.data || {};
-    return { name: "AbuseIPDB", score: a.abuseConfidenceScore ?? null, summary: "Abuse confidence " + (a.abuseConfidenceScore ?? "unknown") + "%; reports: " + (a.totalReports ?? "unknown") + "." };
+    return { name: "AbuseIPDB", score: a.abuseConfidenceScore ?? null, metrics: { abuseConfidenceScore: Number(a.abuseConfidenceScore) || 0, totalReports: Number(a.totalReports) || 0 }, summary: "Abuse confidence " + (a.abuseConfidenceScore ?? "unknown") + "%; reports: " + (a.totalReports ?? "unknown") + "." };
   } catch { return { name: "AbuseIPDB", error: "Could not contact provider." }; }
 }
 
