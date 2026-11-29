@@ -1,4 +1,4 @@
-/* Set this to your deployed Cloudflare Worker URL after the Worker is live. */
+/* Cloudflare Worker API endpoint */
 window.TIP_CONFIG = {
-  API_BASE: "https://YOUR-WORKER-NAME.YOUR-SUBDOMAIN.workers.dev"
+  API_BASE: "https://tip.lakshinfinityservice.workers.dev"
 };
