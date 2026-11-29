@@ -104,13 +104,30 @@ async function checkOTX(type, value, key) {
 async function checkAbuseIPDB(value, key) {
   if (!key) return { name: "AbuseIPDB", status: "not_configured", summary: "Add ABUSEIPDB_API_KEY as a Worker secret." };
   try {
-    const r = await fetch("https://api.abuseipdb.com/api/v2/check?ipAddress=" + encodeURIComponent(value) + "&maxAgeInDays=90", {
+    const r = await fetch("https://api.abuseipdb.com/api/v2/check?ipAddress=" + encodeURIComponent(value) + "&maxAgeInDays=90&verbose", {
       headers: { "Key": key, "Accept": "application/json" }
     });
     const d = await r.json();
     if (!r.ok) return { name: "AbuseIPDB", error: d.errors?.[0]?.detail || "Provider returned HTTP " + r.status };
     const a = d.data || {};
-    return { name: "AbuseIPDB", score: a.abuseConfidenceScore ?? null, metrics: { abuseConfidenceScore: Number(a.abuseConfidenceScore) || 0, totalReports: Number(a.totalReports) || 0 }, summary: "Abuse confidence " + (a.abuseConfidenceScore ?? "unknown") + "%; reports: " + (a.totalReports ?? "unknown") + "." };
+    const reports = (Array.isArray(a.reports) ? a.reports : []).slice(0, 10).map(report => ({
+      reportedAt: report.reportedAt || null,
+      comment: String(report.comment || "").slice(0, 400),
+      categories: Array.isArray(report.categories) ? report.categories.slice(0, 12) : [],
+      reporterCountryCode: report.reporterCountryCode || null,
+      reporterCountryName: report.reporterCountryName || null
+    }));
+    const details = {
+      countryCode: a.countryCode || null,
+      countryName: a.countryName || null,
+      isp: a.isp || null,
+      domain: a.domain || null,
+      usageType: a.usageType || null,
+      isTor: typeof a.isTor === "boolean" ? a.isTor : null,
+      numDistinctUsers: Number(a.numDistinctUsers) || 0,
+      lastReportedAt: a.lastReportedAt || null
+    };
+    return { name: "AbuseIPDB", score: a.abuseConfidenceScore ?? null, metrics: { abuseConfidenceScore: Number(a.abuseConfidenceScore) || 0, totalReports: Number(a.totalReports) || 0 }, details, reports, summary: "Abuse confidence " + (a.abuseConfidenceScore ?? "unknown") + "%; reports: " + (a.totalReports ?? "unknown") + "." };
   } catch { return { name: "AbuseIPDB", error: "Could not contact provider." }; }
 }
 
