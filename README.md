@@ -33,7 +33,7 @@ If the dashboard asks for a Worker name or the generated URL differs, use the ac
 
 Edit the root `config.js` and replace the placeholder API_BASE with your actual Worker base URL, for example:
 
-`API_BASE: "https://tip-threat-api.example.workers.dev"`
+`API_BASE: "https://tip.lakshinfinityservice.workers.dev"`
 
 Commit the change. GitHub Pages will publish it.
 
