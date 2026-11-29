@@ -67,7 +67,8 @@ async function checkVirusTotal(type, value, key) {
     if (!r.ok) return { name: "VirusTotal", error: d.error?.message || "Provider returned HTTP " + r.status };
     const a = d.data?.attributes || {};
     const s = a.last_analysis_stats || {};
-    const total = ["malicious", "suspicious", "harmless", "undetected", "timeout"].reduce((sum, key) => sum + (Number(s[key]) || 0), 0);\n    return { name: "VirusTotal", score: s.malicious ?? null, metrics: { malicious: Number(s.malicious) || 0, suspicious: Number(s.suspicious) || 0, harmless: Number(s.harmless) || 0, total }, summary: s.malicious == null ? "Report retrieved." : s.malicious + " malicious, " + (s.suspicious || 0) + " suspicious, " + (s.harmless || 0) + " harmless detections." };
+    const total = ["malicious", "suspicious", "harmless", "undetected", "timeout"].reduce((sum, key) => sum + (Number(s[key]) || 0), 0);
+    return { name: "VirusTotal", score: s.malicious ?? null, metrics: { malicious: Number(s.malicious) || 0, suspicious: Number(s.suspicious) || 0, harmless: Number(s.harmless) || 0, total }, summary: s.malicious == null ? "Report retrieved." : s.malicious + " malicious, " + (s.suspicious || 0) + " suspicious, " + (s.harmless || 0) + " harmless detections." };
   } catch { return { name: "VirusTotal", error: "Could not contact provider." }; }
 }
 
