@@ -111,7 +111,7 @@ async function inspectWithRenderDns(env, domain, selectors) {
     return { ok: false, error: "Render DNS service URL or API token is missing from this Worker." };
   }
   try {
-    const response = await fetch(env.RISKRADAR_DNS_API.replace(/\\/+$/, "") + "/api/dns/inspect", {
+    const response = await fetch(env.RISKRADAR_DNS_API.replace(/\/+$/, "") + "/api/dns/inspect", {
       method: "POST",
       headers: { "content-type": "application/json", "x-api-key": env.RISKRADAR_API_TOKEN },
       body: JSON.stringify({ domain, dkim_selectors: selectors })
