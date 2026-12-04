@@ -9,7 +9,7 @@ A browser-based threat-intelligence investigation workspace with a GitHub Pages 
 ## Current capabilities
 
 - Indicator lookup for public IPv4/IPv6 addresses, domains and HTTP/HTTPS URLs.
-- Reputation context from VirusTotal, AlienVault OTX and AbuseIPDB (where supported/configured).
+- Reputation context from VirusTotal, AlienVault OTX, AbuseIPDB, urlscan.io, abuse.ch URLhaus and abuse.ch ThreatFox (where supported/configured).
 - AbuseIPDB confidence score, network context and recent community reports.
 - DNS A, AAAA, MX, NS and TXT lookups for domain/URL hosts.
 - IANA RDAP bootstrap-based domain and IP registration enrichment.
@@ -52,7 +52,9 @@ The Worker uses encrypted secrets. Configure these in Cloudflare Worker settings
 
 - `VIRUSTOTAL_API_KEY`
 - `OTX_API_KEY`
-- `ABUSEIPDB_API_KEY`
+- `ABUSEIPDB_API_KEY`  
+- `URLSCAN_API_KEY`  
+- `ABUSECH_API_KEY` (abuse.ch Auth-Key used for URLhaus and ThreatFox)
 
 The allowed frontend origin is configured by `ALLOWED_ORIGIN` in `worker/wrangler.toml`.
 
@@ -71,7 +73,7 @@ POST requests use a JSON body such as:
 {"indicator":"8.8.8.8"}
 ```
 
-The Worker validates indicator syntax and queries provider APIs. Submitted URLs are treated as indicators; the Worker does not open or crawl submitted destinations.
+The Worker validates indicator syntax and queries provider APIs. urlscan.io searches its existing scan index; URLhaus and ThreatFox query their IOC databases. Submitted URLs are treated as indicators; the Worker does not submit them for scanning, open them or crawl their destinations.
 
 ## Data and privacy notes
 
