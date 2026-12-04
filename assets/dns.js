@@ -82,6 +82,30 @@
       report.append(missing);
     }
 
+    const tls = data.ssl_tls || {};
+    const tlsSection = heading("SSL/TLS Security", tls.status || "unavailable");
+    const live = tls.live_https || {};
+    tlsSection.append(node("h4", "", "Live HTTPS connection"));
+    tlsSection.append(table(["Check", "Result"], [
+      ["Connection", live.status || "not checked"],
+      ["HTTP response", live.http_status ?? "—"],
+      ["Final URL", live.final_url || live.url || "—"],
+      ["Redirected", live.redirected === true ? "Yes" : live.redirected === false ? "No" : "—"],
+      ["Strict-Transport-Security", live.strict_transport_security || "Not returned"],
+      ["Content-Security-Policy", live.content_security_policy || "Not returned"]
+    ]));
+    if (live.error) tlsSection.append(node("p", "dns-error-note", live.error));
+    const ct = tls.certificate_transparency || {};
+    tlsSection.append(node("h4", "", "Certificate Transparency evidence"));
+    tlsSection.append(node("p", "", (ct.source || "crt.sh") + " · " + (ct.count ?? 0) + " certificate record(s)"));
+    const certs = Array.isArray(ct.certificates) ? ct.certificates : [];
+    tlsSection.append(certs.length
+      ? table(["Common name", "Names", "Issuer", "Not before", "Not after"], certs.map(cert => [cert.common_name, cert.name_value, cert.issuer_name, cert.not_before, cert.not_after]))
+      : node("p", "empty-history", ct.error || "No certificate records were returned."));
+    (tls.limitations || []).forEach(note => tlsSection.append(node("p", "empty-history", note)));
+    tlsSection.append(jsonDetails("SSL/TLS raw result", tls));
+    report.append(tlsSection);
+
     const discovery = data.subdomain_discovery;
     const discoverySection = heading("Subdomain Discovery · Certificate Transparency", discovery?.status || "unavailable");
     discoverySection.append(node("p", "", discovery?.source || "Passive public certificate-log search"));
