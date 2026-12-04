@@ -31,7 +31,7 @@ async function queryOne(domain, kind, resolverName, url) {
 function vals(records, type) { return records.filter(r=>r.record_type===type).flatMap(r=>r.values); }
 function validation(check,status,message,evidence={}) { return {check,status,message,evidence}; }
 function validateSpf(policies) {
-  const p=policies.map(x=>x.replace(/^"|"$/g,"").trim()).filter(x=>/^v=spf1\b/i.test(x));
+  const p=[...new Set(policies.map(x=>x.replace(/^"|"$/g,"").trim()).filter(x=>/^v=spf1\b/i.test(x)))];
   if(!p.length)return validation("spf","warning","No SPF policy was found at the domain apex.");
   if(p.length>1)return validation("spf","error","Multiple SPF policies were published. A domain must have only one SPF policy.",{policies:p});
   const terms=p[0].split(/\s+/).slice(1), alls=terms.filter(x=>/^[-+~?]?all$/i.test(x));
@@ -42,7 +42,7 @@ function validateSpf(policies) {
   return validation("spf","warning","SPF uses "+alls[0]+" rather than -all.",{policy:p[0]});
 }
 function validateDmarc(policies) {
-  const p=policies.map(x=>x.replace(/^"|"$/g,"").trim()).filter(x=>/^v=dmarc1\b/i.test(x));
+  const p=[...new Set(policies.map(x=>x.replace(/^"|"$/g,"").trim()).filter(x=>/^v=dmarc1\b/i.test(x)))];
   if(!p.length)return validation("dmarc","warning","No DMARC record was found at _dmarc.");
   if(p.length!==1)return validation("dmarc","error","Multiple DMARC TXT records were returned.",{policies:p});
   const tags={}; let malformed=[];
@@ -97,7 +97,7 @@ export async function inspectDomain(rawDomain, selectors=[]) {
   for(const v of [...vals(records,"A"),...vals(records,"AAAA")])if(!/^(?:\d{1,3}\.){3}\d{1,3}$/.test(v)&&!v.includes(":"))addressErrors.push(v);
   if(addressErrors.length)validations.push(validation("address_record_format","error","One or more address records contain invalid address values.",{values:addressErrors}));
   const queryKinds=["A","AAAA","CNAME","TXT","CAA","MX","NS","SOA","DNSKEY","DS","TLSA","NAPTR","HTTPS","SVCB","SRV","PTR","RRSIG"];
-  for(const kind of queryKinds){const errors=records.filter(r=>r.record_type===kind&&r.error&&["8.8.8.8","1.1.1.1","9.9.9.9"].includes(r.resolver));if(errors.length)validations.push(validation("query_"+kind.toLowerCase(),errors.length===3?"error":"warning",kind+" query failures were observed on "+errors.length+" resolver(s).",{errors:errors.map(r=>({resolver:r.resolver,error:r.error}))}));}
+  for(const kind of queryKinds){const errors=records.filter(r=>r.record_type===kind&&r.error&&["google","cloudflare","quad9"].includes(r.resolver));if(errors.length)validations.push(validation("query_"+kind.toLowerCase(),errors.length===3?"error":"warning",kind+" query failures were observed on "+errors.length+" resolver(s).",{errors:errors.map(r=>({resolver:r.resolver,error:r.error}))}));}
   for(const selectorRaw of (Array.isArray(selectors)?selectors.slice(0,10):[])){
     const selector=String(selectorRaw).trim(), owner=selector+"._domainkey."+domain;
     if(!/^[a-zA-Z0-9_-]{1,63}$/.test(selector)){validations.push(validation("dkim:"+selector,"error","A supplied DKIM selector contains invalid characters.",{selector,status:"invalid_selector"}));continue;}
