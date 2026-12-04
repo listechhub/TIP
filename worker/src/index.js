@@ -34,11 +34,11 @@ export default {
       let body;
       try { body = await request.json(); } catch { return json({ error: "Request body must be valid JSON" }, 400, headers); }
       const domain = String(body.domain || "").trim();
-      if (!domain || domain.length > 253 || /[\\s/<>:@]/.test(domain)) {
+      if (!domain || domain.length > 253 || /[\s/<>:@]/.test(domain)) {
         return json({ error: "Enter a valid domain name (not a URL or IP address)." }, 400, headers);
       }
       try {
-        const upstream = await fetch(env.RISKRADAR_DNS_API.replace(/\\/+$/, "") + "/api/dns/inspect", {
+        const upstream = await fetch(env.RISKRADAR_DNS_API.replace(/\/+$/, "") + "/api/dns/inspect", {
           method: "POST",
           headers: { "content-type": "application/json", "x-api-key": env.RISKRADAR_API_TOKEN },
           body: JSON.stringify({ domain, dkim_selectors: Array.isArray(body.dkim_selectors) ? body.dkim_selectors.slice(0, 10) : [] })
