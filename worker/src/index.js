@@ -52,10 +52,11 @@ export default {
         return json({ error: "Enter a valid domain name (not a URL or IP address)." }, 400, headers);
       }
       const selectors = Array.isArray(body.dkim_selectors) ? body.dkim_selectors.slice(0, 10) : [];
-      const [cloudflareResult, renderResult, subdomainResult] = await Promise.all([
+      const [cloudflareResult, renderResult, subdomainResult, tlsResult] = await Promise.all([
         inspectWithCloudflareDns(domain),
         inspectWithRenderDns(env, domain, selectors),
-        discoverSubdomains(domain)
+        discoverSubdomains(domain),
+        inspectSslTls(domain)
       ]);
       const renderHttpOk = renderResult.ok === true;
       const cloudflareOk = cloudflareResult.status === "available";
@@ -67,6 +68,7 @@ export default {
           render: { name: "RiskRadar DNS (Render)", status: renderHttpOk ? "available" : "unavailable", data: renderResult.data || null, error: renderResult.error || null }
         },
         subdomain_discovery: subdomainResult,
+        ssl_tls: tlsResult,
         overall_status: cloudflareOk && renderHttpOk ? "both_available" : cloudflareOk || renderHttpOk ? "partial" : "unavailable"
       }, 200, headers);
     }
@@ -107,6 +109,66 @@ export default {
   }
 };
 
+
+async function inspectSslTls(domain) {
+  // A Worker fetch validates the live HTTPS connection, but does not expose the peer
+  // certificate or negotiated cipher suite. CT dates below are historical public evidence.
+  const result = {
+    status: "partial",
+    domain,
+    live_https: { status: "not_checked", url: "https://" + domain },
+    certificate_transparency: { status: "not_checked", source: "crt.sh", certificates: [] },
+    limitations: [
+      "Cloudflare Worker fetch confirms whether an HTTPS request can complete with runtime certificate validation; it cannot expose the live certificate chain, expiry, TLS version, or cipher suite.",
+      "Certificate Transparency dates describe logged certificates and do not prove which certificate is currently served."
+    ]
+  };
+  const tasks = await Promise.allSettled([
+    (async () => {
+      const response = await fetch("https://" + domain + "/", {
+        method: "HEAD", redirect: "follow", signal: AbortSignal.timeout(10000)
+      });
+      return {
+        status: "reachable",
+        http_status: response.status,
+        final_url: response.url,
+        redirected: response.redirected,
+        strict_transport_security: response.headers.get("strict-transport-security"),
+        content_security_policy: response.headers.get("content-security-policy")
+      };
+    })(),
+    (async () => {
+      const url = "https://crt.sh/?q=" + encodeURIComponent(domain) + "&output=json";
+      const response = await fetch(url, { headers: { "accept": "application/json" }, signal: AbortSignal.timeout(10000) });
+      if (!response.ok) throw new Error("Certificate Transparency source returned HTTP " + response.status);
+      const payload = await response.json();
+      if (!Array.isArray(payload)) throw new Error("Certificate Transparency source returned an unexpected response.");
+      const seen = new Set();
+      const certificates = [];
+      for (const item of payload) {
+        const key = String(item.id || "") + "|" + String(item.not_after || "");
+        if (seen.has(key)) continue;
+        seen.add(key);
+        certificates.push({
+          common_name: item.common_name || null,
+          name_value: item.name_value || null,
+          issuer_name: item.issuer_name || null,
+          not_before: item.not_before || null,
+          not_after: item.not_after || null
+        });
+      }
+      certificates.sort((a,b) => Date.parse(b.not_after || 0) - Date.parse(a.not_after || 0));
+      return { status: "available", count: certificates.length, certificates: certificates.slice(0, 25), truncated: certificates.length > 25 };
+    })()
+  ]);
+  if (tasks[0].status === "fulfilled") result.live_https = tasks[0].value;
+  else result.live_https = { status: "unavailable", error: tasks[0].reason?.name === "TimeoutError" ? "HTTPS request timed out." : "HTTPS request failed or certificate validation was rejected." };
+  if (tasks[1].status === "fulfilled") result.certificate_transparency = tasks[1].value;
+  else result.certificate_transparency = { status: "unavailable", source: "crt.sh", certificates: [], error: tasks[1].reason?.message || "Certificate Transparency lookup failed." };
+  result.status = result.live_https.status === "reachable" && result.certificate_transparency.status === "available"
+    ? "available" : result.live_https.status === "reachable" || result.certificate_transparency.status === "available" ? "partial" : "unavailable";
+  return result;
+}
 
 async function discoverSubdomains(domain) {
   // Passive Certificate Transparency discovery only; no brute-force or active probing.
