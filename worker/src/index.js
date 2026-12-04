@@ -52,11 +52,12 @@ export default {
         return json({ error: "Enter a valid domain name (not a URL or IP address)." }, 400, headers);
       }
       const selectors = Array.isArray(body.dkim_selectors) ? body.dkim_selectors.slice(0, 10) : [];
-      const [cloudflareResult, renderResult, subdomainResult, tlsResult] = await Promise.all([
+      const [cloudflareResult, renderResult, subdomainResult, tlsResult, headersResult] = await Promise.all([
         inspectWithCloudflareDns(domain),
         inspectWithRenderDns(env, domain, selectors),
         discoverSubdomains(domain),
-        inspectSslTls(domain)
+        inspectSslTls(domain),
+        inspectHttpSecurityHeaders(domain)
       ]);
       const renderHttpOk = renderResult.ok === true;
       const cloudflareOk = cloudflareResult.status === "available";
@@ -69,6 +70,7 @@ export default {
         },
         subdomain_discovery: subdomainResult,
         ssl_tls: tlsResult,
+        http_security_headers: headersResult,
         overall_status: cloudflareOk && renderHttpOk ? "both_available" : cloudflareOk || renderHttpOk ? "partial" : "unavailable"
       }, 200, headers);
     }
@@ -109,6 +111,75 @@ export default {
   }
 };
 
+
+async function inspectHttpSecurityHeaders(domain) {
+  const definitions = [
+    ["strict-transport-security", "HSTS", "Enforces HTTPS for future visits. Configure a suitable max-age; add includeSubDomains/preload only when all subdomains are HTTPS-ready."],
+    ["content-security-policy", "Content Security Policy", "Restricts permitted content sources and helps reduce cross-site scripting impact. Start with a report-only policy before enforcement if needed."],
+    ["x-content-type-options", "X-Content-Type-Options", "Set to nosniff to prevent MIME-type sniffing."],
+    ["x-frame-options", "X-Frame-Options", "Use DENY or SAMEORIGIN, or an appropriate CSP frame-ancestors directive, to control framing."],
+    ["referrer-policy", "Referrer-Policy", "Use a privacy-conscious policy such as strict-origin-when-cross-origin."],
+    ["permissions-policy", "Permissions-Policy", "Explicitly restrict browser features that the application does not need."],
+    ["cross-origin-opener-policy", "Cross-Origin-Opener-Policy", "Consider same-origin where compatible to isolate the browsing context."],
+    ["cross-origin-resource-policy", "Cross-Origin-Resource-Policy", "Set an appropriate same-site, same-origin, or cross-origin resource policy."],
+    ["cross-origin-embedder-policy", "Cross-Origin-Embedder-Policy", "Consider require-corp or credentialless when cross-origin isolation is required and dependencies support it."]
+  ];
+  try {
+    let response = await fetch("https://" + domain + "/", {
+      method: "HEAD", redirect: "follow", signal: AbortSignal.timeout(10000)
+    });
+    if (response.status === 405 || response.status === 501) {
+      response = await fetch("https://" + domain + "/", {
+        method: "GET", redirect: "follow", signal: AbortSignal.timeout(10000)
+      });
+    }
+    const values = Object.fromEntries(definitions.map(([key]) => [key, response.headers.get(key)]));
+    const csp = values["content-security-policy"] || "";
+    const hasFrameAncestors = /(?:^|;)\s*frame-ancestors\s+[^;]+/i.test(csp);
+    const checks = definitions.map(([key, name, recommendation]) => {
+      const value = values[key];
+      const present = Boolean(value && value.trim());
+      let status = present ? "present" : "missing";
+      let detail = value || "Header not returned by the inspected response.";
+      if (key === "x-frame-options" && !present && hasFrameAncestors) {
+        status = "covered_by_csp";
+        detail = "CSP frame-ancestors directive provides a framing control.";
+      }
+      if (key === "strict-transport-security" && present && !/max-age\s*=\s*\d+/i.test(value)) {
+        status = "review";
+        detail = value + " (max-age directive not detected)";
+      }
+      if (key === "x-content-type-options" && present && value.trim().toLowerCase() !== "nosniff") {
+        status = "review";
+        detail = value + " (expected nosniff)";
+      }
+      return { header: key, name, status, value: value || null, detail, recommendation };
+    });
+    const missing = checks.filter(item => item.status === "missing").length;
+    const review = checks.filter(item => item.status === "review").length;
+    return {
+      status: review ? "findings" : missing ? "informational" : "completed",
+      http_status: response.status,
+      final_url: response.url,
+      redirected: response.redirected,
+      checked_at: new Date().toISOString(),
+      summary: { total: checks.length, present: checks.length - missing, missing, review },
+      checks,
+      notes: [
+        "This is a passive review of response headers returned to the inspection request; it does not test every route, application response, or browser behavior.",
+        "Header presence does not prove that a policy is correctly configured. Review each value against the application's requirements.",
+        "A missing X-Frame-Options header may be covered by CSP frame-ancestors."
+      ]
+    };
+  } catch (error) {
+    return {
+      status: "unavailable",
+      error: error?.name === "TimeoutError" ? "HTTP header inspection timed out." : "The HTTPS response headers could not be retrieved.",
+      checks: [],
+      summary: { total: definitions.length, present: 0, missing: 0, review: 0 }
+    };
+  }
+}
 
 async function inspectSslTls(domain) {
   // A Worker fetch validates the live HTTPS connection, but does not expose the peer
