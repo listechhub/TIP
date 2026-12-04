@@ -432,3 +432,24 @@ footer{padding-top:20px;color:#8499b5}
 @media(hover:none){
   #lookup-button:hover{transform:none}
 }
+
+
+/* RiskRadar passive DNS workbench */
+.dns-workbench{margin-top:28px;padding:22px;background:linear-gradient(145deg,rgba(17,31,49,.98),rgba(12,23,38,.98));border:1px solid #263d59;border-radius:14px;box-shadow:0 12px 34px rgba(0,0,0,.14)}
+.dns-form{padding:16px;background:#0a1625;border:1px solid var(--line);border-radius:11px}
+.dns-form label{display:block;margin-bottom:8px;color:#c4d5e8;font-size:13px;font-weight:600}
+.dns-form-row{display:grid;grid-template-columns:1.1fr 1fr auto;gap:10px}
+.dns-form-row input{min-width:0;min-height:46px;padding:11px 13px;background:#091321;border:1px solid #29415e;border-radius:9px;color:var(--text);font:14px var(--sans)}
+.dns-form-row button{min-height:46px;padding:0 18px;border:0;border-radius:9px;background:var(--signal);color:#04202b;font-weight:700}
+.dns-form-row button:disabled{opacity:.6;cursor:wait}
+.dns-report{display:grid;gap:13px;margin-top:16px}
+.dns-score{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:16px;background:#0a1625;border:1px solid var(--line);border-radius:11px}
+.dns-kicker{font:600 11px var(--mono);letter-spacing:.08em;color:var(--muted)}
+.dns-score-value{font:600 30px var(--mono);color:var(--signal)}
+.dns-score-note{font-size:12px;color:var(--muted)}
+.dns-result-section{min-width:0;padding:15px;background:#0a1625;border:1px solid var(--line);border-radius:11px}
+.dns-result-section h3{margin:0 0 12px;font-size:14px}
+.dns-table{display:block;overflow-x:auto;width:100%;font-size:12px}
+.dns-table th,.dns-table td{min-width:90px;max-width:360px;overflow-wrap:anywhere}
+.dns-json{max-height:340px;margin:0}
+@media(max-width:760px){.dns-workbench{padding:15px}.dns-form-row{grid-template-columns:1fr}.dns-form-row button{width:100%}.dns-result-section{padding:12px}}
