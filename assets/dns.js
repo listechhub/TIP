@@ -97,33 +97,48 @@
 
   checkConnection();
 
-  form.addEventListener("submit", async event => {
-    event.preventDefault();
-    const domain = domainInput.value.trim();
+  async function inspectDomain(domain, selectors = []) {
     if (!apiBase) {
+      status.textContent = "DNS API unavailable";
       message.textContent = "The TIP API base URL is not configured.";
-      return;
+      return { ok: false, error: message.textContent };
     }
-    const selectors = selectorsInput.value.split(",").map(v => v.trim()).filter(Boolean).slice(0, 10);
-    button.disabled = true;
-    button.textContent = "Inspecting…";
-    status.textContent = "Connecting to RiskRadar";
-    message.textContent = "Querying public resolvers and authoritative DNS. This may take a little while.";
+    const cleanDomain = String(domain || "").trim();
+    if (!cleanDomain) return { ok: false, error: "A domain is required for DNS inspection." };
+    status.textContent = "Running automatic DNS discovery…";
+    message.textContent = "Querying DNS records, email security, DNSSEC and resolver consistency for " + cleanDomain + ".";
     report.hidden = true;
     try {
       const response = await fetch(apiBase + "/api/dns/inspect", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ domain, dkim_selectors: selectors })
+        body: JSON.stringify({ domain: cleanDomain, dkim_selectors: selectors.slice(0, 10) })
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || data.detail || "DNS inspection failed (HTTP " + response.status + ").");
       render(data);
-      status.textContent = "RiskRadar DNS API connected";
-      message.textContent = "Inspection completed for " + (data.domain || domain) + " at " + (data.inspected_at || "the current time") + ".";
+      status.textContent = "RiskRadar DNS API connected · inspection complete";
+      message.textContent = "DNS inspection completed for " + (data.domain || cleanDomain) + " at " + (data.inspected_at || "the current time") + ".";
+      return { ok: true, data };
     } catch (error) {
-      status.textContent = "DNS API unavailable";
+      status.textContent = "DNS inspection failed";
       message.textContent = error.message || "DNS inspection could not be completed.";
+      return { ok: false, error: message.textContent };
+    }
+  }
+
+  // Shared entry point used by the main unified lookup and the optional manual DNS form.
+  window.TIP_DNS = window.TIP_DNS || {};
+  window.TIP_DNS.inspectDomain = inspectDomain;
+
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    const domain = domainInput.value.trim();
+    const selectors = selectorsInput.value.split(",").map(v => v.trim()).filter(Boolean).slice(0, 10);
+    button.disabled = true;
+    button.textContent = "Inspecting…";
+    try {
+      await inspectDomain(domain, selectors);
     } finally {
       button.disabled = false;
       button.textContent = "Inspect DNS";
