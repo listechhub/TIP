@@ -59,7 +59,8 @@ export default {
         inspectSslTls(domain),
         inspectHttpSecurityHeaders(domain)
       ]);
-      const moduleResults = await inspectRemainingModules(domain, headersResult, subdomainResult);
+      const moduleInspection = await inspectRemainingModules(domain, headersResult, subdomainResult);
+      const moduleResults = moduleInspection.modules;
       const renderHttpOk = renderResult.ok === true;
       const cloudflareOk = cloudflareResult.status === "available";
       return json({
@@ -73,6 +74,7 @@ export default {
         ssl_tls: tlsResult,
         http_security_headers: headersResult,
         modules: moduleResults,
+        validation: moduleInspection.validation,
         overall_status: cloudflareOk && renderHttpOk ? "both_available" : cloudflareOk || renderHttpOk ? "partial" : "unavailable"
       }, 200, headers);
     }
@@ -183,7 +185,50 @@ async function inspectRemainingModules(domain, headerResult, subdomainResult) {
     { id: 17, name: "Web Privacy & Cookies", status: page ? (cookies.length ? "informational" : "partial") : "unavailable", summary: cookies.length ? cookies.length + " Set-Cookie value(s) visible to this Worker response." : "No Set-Cookie header was exposed on the inspected response.", findings: cookieFindings.filter(cookie => !cookie.secure || !cookie.httpOnly || !cookie.sameSite).map(cookie => cookie.name + ": " + [!cookie.secure && "Secure missing", !cookie.httpOnly && "HttpOnly missing", !cookie.sameSite && "SameSite missing"].filter(Boolean).join(", ")) },
     { id: 18, name: "Security Misconfiguration", status: page ? "informational" : "unavailable", summary: page ? "Reviewed HTTPS redirect outcome, response metadata, mixed-content references and security headers on the homepage only." : "Homepage could not be retrieved.", findings: [...(page && new URL(page.url).protocol !== "https:" ? ["Final response is not HTTPS"] : []), ...(mixedContent ? ["Mixed-content references detected"] : []), ...(missingHeaderCount ? ["Security headers need review"] : []), ...(poweredBy ? ["Technology disclosure via X-Powered-By"] : [])] }
   ];
-  return modules;
+  // Normalize every module into a consistent risk classification.
+  const classify = module => {
+    const status = String(module.status || "").toLowerCase();
+    const items = (module.findings || []).map(value => String(value).toLowerCase());
+    if (status === "not_assessed" || status === "not_applicable") {
+      return { risk_level: "Not assessed", validation_status: "Not assessed", risk_reason: module.summary };
+    }
+    if (status === "unavailable" || status === "error" || status === "failed") {
+      return { risk_level: "Error", validation_status: "Inspection error", risk_reason: module.summary };
+    }
+    const all = items.join(" ");
+    const critical = /password form submits to http|exposed (?:secret|credential|private key)|publicly writable|critical vulnerability/.test(all);
+    const warning = /final response is not https|mixed.content|dnssec.*(?:invalid|bogus)|critical|high.severity|malware|phishing|confirmed exposure/.test(all);
+    const moderate = /missing|not found|needs review|insecure|weak|without (?:secure|httponly|samesite)|review header|spf|dmarc|mx record/.test(all);
+    if (critical) return { risk_level: "Critical", validation_status: "Finding", risk_reason: "A potentially severe issue was identified; review the evidence and remediation." };
+    if (warning) return { risk_level: "Warning", validation_status: "Finding", risk_reason: "A significant security concern was identified." };
+    if (moderate) return { risk_level: "Moderate", validation_status: "Finding", risk_reason: "A configuration weakness or recommended improvement was identified." };
+    if (items.length) return { risk_level: "Informational", validation_status: "Observation", risk_reason: "Evidence or an observation was collected; it is not automatically a vulnerability." };
+    // Only mark Secure when the module has explicit, complete passing evidence.
+    if (module.id === 4 && headerChecks.length && missingHeaderCount === 0) {
+      return { risk_level: "Secure", validation_status: "Passed", risk_reason: "All evaluated HTTP security-header checks passed." };
+    }
+    if (module.id === 11 && spf.length && dmarc.length && mx.length) {
+      return { risk_level: "Secure", validation_status: "Passed", risk_reason: "SPF, DMARC and MX records were found; policy quality still requires review." };
+    }
+    return { risk_level: "Informational", validation_status: "Evidence available", risk_reason: "Evidence was returned, but this module does not have enough passing checks to claim the asset is secure." };
+  };
+  modules.forEach(module => Object.assign(module, classify(module)));
+  const riskCounts = modules.reduce((counts, module) => {
+    const key = module.risk_level || "Not assessed";
+    counts[key] = (counts[key] || 0) + 1;
+    return counts;
+  }, {});
+  const assessed = modules.filter(module => !["Not assessed", "Error"].includes(module.risk_level)).length;
+  const highestRisk = ["Critical", "Warning", "Moderate", "Informational", "Secure"]
+    .find(level => modules.some(module => module.risk_level === level)) || "Not assessed";
+  const reportValidation = {
+    overall_risk: highestRisk,
+    assessed_modules: assessed,
+    total_modules: modules.length,
+    counts: riskCounts,
+    scoring_note: "Overall risk is the highest observed module classification. Error and Not assessed modules are excluded from risk conclusions; this is not a certification or guarantee of security."
+  };
+  return { modules, validation: reportValidation };
 }
 
 async function inspectHttpSecurityHeaders(domain) {
