@@ -13,7 +13,7 @@ A unified threat-intelligence investigation workspace. Each indicator is organiz
 - AbuseIPDB confidence score, network context and recent community reports.
 - DNS A, AAAA, MX, NS and TXT lookups for domain/URL hosts.
 - IANA RDAP bootstrap-based domain and IP registration enrichment.
-- RiskRadar passive DNS discovery, validation, DNSSEC evidence and resolver comparison through the separate Render API.
+- RiskRadar passive DNS discovery, validation, DNSSEC evidence and resolver comparison running natively inside the Cloudflare Worker using public DNS-over-HTTPS resolvers.
 - Approximate IP hosting geolocation and network path visualization.
 - Browser-local investigation history, saved indicators, filtering and JSON/CSV export.
 - Session-only telemetry, risk distribution, event stream and printable reports.
@@ -22,8 +22,8 @@ A unified threat-intelligence investigation workspace. Each indicator is organiz
 
 - `index.html`, `config.js`, `assets/`: GitHub Pages frontend.
 - `worker/`: Cloudflare Worker API.
-- `riskradar/backend/`: authenticated Python/FastAPI DNS inspection service.
-- `render.yaml`: Render Blueprint for the RiskRadar DNS API.
+- `worker/src/dns.js`: Cloudflare-native DNS inspection engine.
+- `riskradar/backend/`: legacy Python/FastAPI DNS service retained temporarily for migration comparison.
 
 ## Frontend deployment
 
@@ -58,8 +58,6 @@ The Worker uses encrypted secrets. Configure these in Cloudflare Worker settings
 - `ABUSEIPDB_API_KEY`  
 - `URLSCAN_API_KEY`  
 - `ABUSECH_API_KEY` (abuse.ch Auth-Key used for URLhaus and ThreatFox)
-- `RISKRADAR_DNS_API` (Render service base URL, without a path)
-- `RISKRADAR_API_TOKEN` (same value as the Render `TIP_API_TOKEN` environment variable)
 
 The allowed frontend origin is configured by `ALLOWED_ORIGIN` in `worker/wrangler.toml`.
 
@@ -80,13 +78,11 @@ POST requests use a JSON body such as:
 
 The Worker validates indicator syntax and queries provider APIs. urlscan.io searches its existing scan index; URLhaus and ThreatFox query their IOC databases. Submitted URLs are treated as indicators; the Worker does not submit them for scanning, open them or crawl their destinations.
 
-## RiskRadar DNS API deployment
+## Cloudflare-native DNS inspection
 
-The Python API is deployed separately from the Cloudflare Worker using the root-level `render.yaml` Blueprint. Its service root is `riskradar/backend` and its public process health endpoint is `/health`.
+DNS inspection runs inside the existing Cloudflare Worker; it no longer requires the Render DNS service or the `RISKRADAR_DNS_API` / `RISKRADAR_API_TOKEN` Worker settings. The Worker queries Google Public DNS, Cloudflare DNS and Quad9 over DNS-over-HTTPS and returns record evidence, SPF/DMARC checks, optional targeted DKIM checks, DNSSEC resolver signals, findings and a transparent evidence-weighted score.
 
-Render creates the `TIP_API_TOKEN` secret. Copy that value into the Cloudflare Worker secret `RISKRADAR_API_TOKEN`; set `RISKRADAR_DNS_API` to the Render service base URL (do not append `/health` or an API route). Never place either value in frontend files or commit them to GitHub.
-
-The frontend checks `GET /api/dns/health` on page load. That route passes through the Worker and verifies the Render API token without launching a full DNS scan. DNS inspection is submitted separately to `POST /api/dns/inspect`.
+The legacy Python service under `riskradar/backend/` is retained temporarily for comparison and should not be retired until the Cloudflare implementation has been deployed and its results verified. DNSSEC output is based on recursive-resolver AD-bit signals; this implementation does not perform local cryptographic chain validation or direct UDP/TCP authoritative-server queries.
 
 ## Data and privacy notes
 
