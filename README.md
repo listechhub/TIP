@@ -102,6 +102,8 @@ The frontend checks `GET /api/dns/health` on page load. That route passes throug
 This is a community investigation tool, not a production-certified security service. CORS is a browser-origin policy, not authentication; it does not prevent direct API calls. Before broad public use, add server-side rate limiting/abuse controls, request timeouts, monitoring, retention/privacy policies and an operational incident process. Corroborate findings before taking action.
 
 
-## Unified analysis scopes
+## Single-input unified analysis
 
-The frontend provides dedicated entry points for IP intelligence, domain intelligence, URL intelligence, and RiskRadar DNS discovery/validation. A single indicator lookup continues to use the existing provider integrations; the report overview summarizes provider availability and keeps infrastructure enrichment and DNS evidence in their respective scopes. Unsupported analysis types are not presented as completed capabilities. File-hash analysis is not currently implemented.
+The main search accepts one IPv4/IPv6 address, domain, or HTTP/HTTPS URL. The Cloudflare Worker detects the indicator type and queries the applicable configured threat-intelligence providers in parallel. The frontend also runs DNS and RDAP enrichment for the relevant host. For domain and URL indicators, it automatically submits a passive DNS inspection through the authenticated RiskRadar DNS API and includes the DNS report evidence in the same investigation view. IP indicators receive the applicable IP reputation and infrastructure checks; DNS domain inspection is not run for IP-only indicators.
+
+The optional DNS workbench remains available for a separate DNS inspection and user-supplied DKIM selectors. Provider results, enrichment, and DNS evidence remain separated into clearly labelled sections within the consolidated report. Not configured, unavailable, no match, and not run are distinct outcomes and must not be treated as a clean verdict. File-hash analysis is not currently implemented.
