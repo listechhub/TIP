@@ -142,9 +142,11 @@
       left.append(name, detail);
       const right = document.createElement("div");
       right.className = "value";
-      right.textContent = source.score == null
-        ? (source.status === "not_configured" ? "Not configured" : (source.error ? "Error" : (source.status || "No score")))
-        : "Score: " + source.score;
+      const countMetric = source.metrics?.matches ?? source.metrics?.totalResults;
+      right.textContent = source.status === "not_configured" ? "Not configured"
+        : source.error ? "Error"
+        : countMetric !== undefined ? String(countMetric) + (source.name === "urlscan.io" ? " scans" : " matches")
+        : source.score == null ? (source.status || "No score") : "Score: " + source.score;
       row.append(left, right);
       if (source.name === "AbuseIPDB" && source.details) {
         const extra = document.createElement("div");
@@ -189,6 +191,28 @@
             extra.append(item);
           });
         }
+        row.append(extra);
+      }
+      if (["urlscan.io", "abuse.ch URLhaus", "abuse.ch ThreatFox"].includes(source.name) && Array.isArray(source.results) && source.results.length) {
+        const extra = document.createElement("div");
+        extra.className = "abuse-report-details";
+        source.results.forEach(item => {
+          const line = document.createElement("p");
+          if (source.name === "urlscan.io") {
+            const link = document.createElement("a");
+            link.href = item.reportUrl || "https://urlscan.io";
+            link.target = "_blank";
+            link.rel = "noopener noreferrer";
+            link.textContent = item.title || item.url || item.domain || "Open urlscan report";
+            line.append(link);
+            const meta = [item.domain, item.scannedAt ? new Date(item.scannedAt).toLocaleString() : null, item.malicious ? "Marked malicious" : "No malicious verdict in this scan"].filter(Boolean).join(" · ");
+            if (meta) line.append(document.createTextNode(" — " + meta));
+          } else {
+            const primary = item.url || item.ioc || "IOC record";
+            line.textContent = [primary, item.threat, item.malware, item.status, item.type, item.confidence !== undefined && item.confidence !== null ? "Confidence " + item.confidence + "%" : null, item.lastSeen ? "Last seen " + item.lastSeen : null].filter(Boolean).join(" · ");
+          }
+          extra.append(line);
+        });
         row.append(extra);
       }
       list.append(row);
