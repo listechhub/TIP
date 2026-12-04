@@ -59,6 +59,7 @@ export default {
         inspectSslTls(domain),
         inspectHttpSecurityHeaders(domain)
       ]);
+      const moduleResults = await inspectRemainingModules(domain, headersResult, subdomainResult);
       const renderHttpOk = renderResult.ok === true;
       const cloudflareOk = cloudflareResult.status === "available";
       return json({
@@ -71,6 +72,7 @@ export default {
         subdomain_discovery: subdomainResult,
         ssl_tls: tlsResult,
         http_security_headers: headersResult,
+        modules: moduleResults,
         overall_status: cloudflareOk && renderHttpOk ? "both_available" : cloudflareOk || renderHttpOk ? "partial" : "unavailable"
       }, 200, headers);
     }
@@ -111,6 +113,78 @@ export default {
   }
 };
 
+
+async function inspectRemainingModules(domain, headerResult, subdomainResult) {
+  const unavailable = (id, name, reason) => ({ id, name, status: "not_assessed", summary: reason, findings: [] });
+  const [pageResult, robotsResult, sitemapResult, txtResult, mxResult, cnameResult] = await Promise.allSettled([
+    fetch("https://" + domain + "/", { method: "GET", redirect: "follow", signal: AbortSignal.timeout(10000) }),
+    fetch("https://" + domain + "/robots.txt", { method: "GET", redirect: "follow", signal: AbortSignal.timeout(7000) }),
+    fetch("https://" + domain + "/sitemap.xml", { method: "GET", redirect: "follow", signal: AbortSignal.timeout(7000) }),
+    fetch("https://cloudflare-dns.com/dns-query?name=" + encodeURIComponent(domain) + "&type=TXT", { headers: { accept: "application/dns-json" }, signal: AbortSignal.timeout(7000) }),
+    fetch("https://cloudflare-dns.com/dns-query?name=" + encodeURIComponent(domain) + "&type=MX", { headers: { accept: "application/dns-json" }, signal: AbortSignal.timeout(7000) }),
+    fetch("https://cloudflare-dns.com/dns-query?name=" + encodeURIComponent(domain) + "&type=CNAME", { headers: { accept: "application/dns-json" }, signal: AbortSignal.timeout(7000) })
+  ]);
+  const page = pageResult.status === "fulfilled" ? pageResult.value : null;
+  const html = page ? await page.text().then(v => v.slice(0, 750000)).catch(() => "") : "";
+  const robots = robotsResult.status === "fulfilled" && robotsResult.value.ok ? await robotsResult.value.text().then(v => v.slice(0, 100000)).catch(() => "") : "";
+  const sitemap = sitemapResult.status === "fulfilled" && sitemapResult.value.ok ? await sitemapResult.value.text().then(v => v.slice(0, 250000)).catch(() => "") : "";
+  const records = async result => {
+    if (result.status !== "fulfilled" || !result.value.ok) return [];
+    const data = await result.value.json().catch(() => ({}));
+    return (data.Answer || []).map(item => String(item.data || ""));
+  };
+  const [txt, mx, cnames] = await Promise.all([records(txtResult), records(mxResult), records(cnameResult)]);
+  const spf = txt.filter(v => /^"?(?:v=spf1)/i.test(v));
+  const dmarc = await fetch("https://cloudflare-dns.com/dns-query?name=" + encodeURIComponent("_dmarc." + domain) + "&type=TXT", {
+    headers: { accept: "application/dns-json" }, signal: AbortSignal.timeout(7000)
+  }).then(r => r.ok ? r.json() : {}).then(data => (data.Answer || []).map(x => String(x.data || "")).filter(v => /^"?(?:v=DMARC1)/i.test(v))).catch(() => []);
+  const findings = [];
+  const forms = [...html.matchAll(/<form\b[^>]*>/gi)].map(m => m[0]);
+  const passwordForms = forms.filter(form => /type\s*=\s*["']?password/i.test(form));
+  const insecureForms = passwordForms.filter(form => /action\s*=\s*["']http:\/\//i.test(form));
+  const mixedContent = (html.match(/(?:src|href)\s*=\s*["']http:\/\//gi) || []).length;
+  const serverHeader = page?.headers.get("server") || null;
+  const poweredBy = page?.headers.get("x-powered-by") || null;
+  const generator = (html.match(/<meta[^>]+name=["']generator["'][^>]+content=["']([^"']+)/i) || [])[1] || null;
+  const technologies = [...new Set([serverHeader && "Server: " + serverHeader, poweredBy && "X-Powered-By: " + poweredBy, generator && "Generator: " + generator].filter(Boolean))];
+  const apiHints = [...new Set((html.match(/(?:https?:\/\/[^"'\s<>]+)?\/(?:api|graphql|swagger|openapi)(?:\/[^"'\s<>]*)?/gi) || []).slice(0, 30))];
+  const disclosedPaths = [...new Set([
+    ...[...robots.matchAll(/^\s*(?:Disallow|Allow|Sitemap):\s*(\S+)/gim)].map(m => m[1]),
+    ...[...sitemap.matchAll(/<loc>\s*([^<]+)\s*<\/loc>/gi)].map(m => m[1])
+  ])].slice(0, 100);
+  const cookieHeader = page?.headers.get("set-cookie") || "";
+  const cookies = cookieHeader ? cookieHeader.split(/,(?=[^;,]+=)/).slice(0, 30) : [];
+  const cookieFindings = cookies.map(cookie => ({
+    name: (cookie.split("=")[0] || "").trim(),
+    secure: /;\s*secure(?:;|$)/i.test(cookie),
+    httpOnly: /;\s*httponly(?:;|$)/i.test(cookie),
+    sameSite: (/;\s*samesite=([^;]+)/i.exec(cookie) || [])[1] || null
+  }));
+  const cloudProviders = cnames.filter(value => /amazonaws\.com|cloudfront\.net|azureedge\.net|azurewebsites\.net|googlehosted\.com|storage\.googleapis\.com|trafficmanager\.net|blob\.core\.windows\.net/i.test(value));
+  const headerChecks = headerResult?.checks || [];
+  const missingHeaderCount = headerChecks.filter(item => item.status === "missing" || item.status === "review").length;
+  const modules = [
+    { id: 1, name: "Domain & DNS Security", status: "available", summary: "DNS records, DNSSEC and validation are provided by the Cloudflare and RiskRadar DNS engines.", findings: [] },
+    { id: 2, name: "Subdomain Discovery", status: subdomainResult?.status || "unavailable", summary: (subdomainResult?.count ?? 0) + " passive Certificate Transparency name(s) returned.", findings: [] },
+    { id: 3, name: "SSL/TLS Security", status: "available", summary: "HTTPS reachability and public certificate transparency evidence are reported separately.", findings: [] },
+    { id: 4, name: "HTTP Security Headers", status: headerResult?.status || "unavailable", summary: missingHeaderCount + " missing or review header check(s).", findings: headerChecks.filter(item => item.status === "missing" || item.status === "review").map(item => item.name) },
+    { id: 5, name: "Web Application Security", status: page ? "informational" : "unavailable", summary: page ? "Passive homepage review: " + page.status + " response; " + forms.length + " form(s); " + mixedContent + " insecure resource reference(s)." : "Homepage response could not be retrieved.", findings: [...(insecureForms.length ? ["Password form submits to HTTP"] : []), ...(mixedContent ? [mixedContent + " HTTP resource reference(s)"] : []), ...(missingHeaderCount ? [missingHeaderCount + " security header issue(s)"] : [])] },
+    { id: 6, name: "API Security", status: page ? "informational" : "unavailable", summary: page ? apiHints.length + " API or API-documentation reference(s) identified in homepage markup; endpoints are not probed." : "Homepage unavailable; API reference discovery not performed.", findings: apiHints },
+    unavailable(7, "Open Port Inspection", "Not run: Cloudflare Workers do not provide arbitrary TCP port scanning. Requires an explicitly authorized scanner and target scope."),
+    unavailable(8, "Service Detection", "Not run: service banners and versions require authorized network connections to discovered ports."),
+    { id: 9, name: "Technology Fingerprinting", status: page ? (technologies.length ? "informational" : "partial") : "unavailable", summary: technologies.length ? technologies.join(" · ") : "No server, framework or generator fingerprint was exposed in inspected response headers or markup.", findings: technologies },
+    unavailable(10, "Vulnerability Assessment", "Not assessed: reliable CVE matching requires verified product and version inventory; a generic web response is insufficient evidence."),
+    { id: 11, name: "Email Domain Security", status: txtResult.status === "fulfilled" && mxResult.status === "fulfilled" ? "available" : "partial", summary: "SPF: " + (spf.length ? spf.length + " policy record(s)" : "not found") + " · DMARC: " + (dmarc.length ? dmarc.length + " policy record(s)" : "not found") + " · MX: " + mx.length + " record(s). DKIM requires known selectors.", findings: [...(!spf.length ? ["SPF record not found"] : []), ...(!dmarc.length ? ["DMARC record not found"] : []), ...(!mx.length ? ["MX record not found"] : [])] },
+    { id: 12, name: "Certificate Transparency", status: subdomainResult?.status || "unavailable", summary: "Public certificate-log discovery is included in the Subdomain Discovery and SSL/TLS sections.", findings: [] },
+    { id: 13, name: "Public File Exposure", status: robots || sitemap ? "informational" : "not_assessed", summary: robots || sitemap ? "Reviewed robots.txt and sitemap.xml disclosures; listed paths are leads only and were not fetched." : "No robots.txt or sitemap.xml evidence was available; files were not actively probed.", findings: disclosedPaths },
+    unavailable(14, "Cloud Exposure", cloudProviders.length ? "DNS points to possible cloud/CDN providers: " + cloudProviders.join(", ") + ". Exposure is not verified." : "No recognizable cloud-provider CNAME was observed. Storage permissions and cloud resources were not actively tested."),
+    unavailable(15, "IP Reputation", "Handled by the existing VirusTotal, AbuseIPDB and OTX indicator lookup providers when supported; see Provider Intelligence results."),
+    unavailable(16, "Domain Reputation", "Handled by the existing VirusTotal, OTX, URLhaus, ThreatFox and urlscan provider lookup results when supported; see Provider Intelligence results."),
+    { id: 17, name: "Web Privacy & Cookies", status: page ? (cookies.length ? "informational" : "partial") : "unavailable", summary: cookies.length ? cookies.length + " Set-Cookie value(s) visible to this Worker response." : "No Set-Cookie header was exposed on the inspected response.", findings: cookieFindings.filter(cookie => !cookie.secure || !cookie.httpOnly || !cookie.sameSite).map(cookie => cookie.name + ": " + [!cookie.secure && "Secure missing", !cookie.httpOnly && "HttpOnly missing", !cookie.sameSite && "SameSite missing"].filter(Boolean).join(", ")) },
+    { id: 18, name: "Security Misconfiguration", status: page ? "informational" : "unavailable", summary: page ? "Reviewed HTTPS redirect outcome, response metadata, mixed-content references and security headers on the homepage only." : "Homepage could not be retrieved.", findings: [...(page && new URL(page.url).protocol !== "https:" ? ["Final response is not HTTPS"] : []), ...(mixedContent ? ["Mixed-content references detected"] : []), ...(missingHeaderCount ? ["Security headers need review"] : []), ...(poweredBy ? ["Technology disclosure via X-Powered-By"] : [])] }
+  ];
+  return modules;
+}
 
 async function inspectHttpSecurityHeaders(domain) {
   const definitions = [
