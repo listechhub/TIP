@@ -13,6 +13,7 @@ A browser-based threat-intelligence investigation workspace with a GitHub Pages 
 - AbuseIPDB confidence score, network context and recent community reports.
 - DNS A, AAAA, MX, NS and TXT lookups for domain/URL hosts.
 - IANA RDAP bootstrap-based domain and IP registration enrichment.
+- RiskRadar passive DNS discovery, validation, DNSSEC evidence and resolver comparison through the separate Render API.
 - Approximate IP hosting geolocation and network path visualization.
 - Browser-local investigation history, saved indicators, filtering and JSON/CSV export.
 - Session-only telemetry, risk distribution, event stream and printable reports.
@@ -21,6 +22,8 @@ A browser-based threat-intelligence investigation workspace with a GitHub Pages 
 
 - `index.html`, `config.js`, `assets/`: GitHub Pages frontend.
 - `worker/`: Cloudflare Worker API.
+- `riskradar/backend/`: authenticated Python/FastAPI DNS inspection service.
+- `render.yaml`: Render Blueprint for the RiskRadar DNS API.
 
 ## Frontend deployment
 
@@ -55,6 +58,8 @@ The Worker uses encrypted secrets. Configure these in Cloudflare Worker settings
 - `ABUSEIPDB_API_KEY`  
 - `URLSCAN_API_KEY`  
 - `ABUSECH_API_KEY` (abuse.ch Auth-Key used for URLhaus and ThreatFox)
+- `RISKRADAR_DNS_API` (Render service base URL, without a path)
+- `RISKRADAR_API_TOKEN` (same value as the Render `TIP_API_TOKEN` environment variable)
 
 The allowed frontend origin is configured by `ALLOWED_ORIGIN` in `worker/wrangler.toml`.
 
@@ -74,6 +79,14 @@ POST requests use a JSON body such as:
 ```
 
 The Worker validates indicator syntax and queries provider APIs. urlscan.io searches its existing scan index; URLhaus and ThreatFox query their IOC databases. Submitted URLs are treated as indicators; the Worker does not submit them for scanning, open them or crawl their destinations.
+
+## RiskRadar DNS API deployment
+
+The Python API is deployed separately from the Cloudflare Worker using the root-level `render.yaml` Blueprint. Its service root is `riskradar/backend` and its public process health endpoint is `/health`.
+
+Render creates the `TIP_API_TOKEN` secret. Copy that value into the Cloudflare Worker secret `RISKRADAR_API_TOKEN`; set `RISKRADAR_DNS_API` to the Render service base URL (do not append `/health` or an API route). Never place either value in frontend files or commit them to GitHub.
+
+The frontend checks `GET /api/dns/health` on page load. That route passes through the Worker and verifies the Render API token without launching a full DNS scan. DNS inspection is submitted separately to `POST /api/dns/inspect`.
 
 ## Data and privacy notes
 
