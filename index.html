@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/styles.css?v=soc-20261129-6">
+  <link rel="stylesheet" href="assets/styles.css?v=riskradar-20261204-1">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
   <script src="config.js"></script>
   <script defer src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
@@ -17,13 +17,13 @@
   <script defer src="assets/live.js?v=1"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
   <script defer src="assets/geomap.js?v=3"></script>
-  <script defer src="assets/dns.js?v=1"></script>
+  <script defer src="assets/dns.js?v=20261204-1"></script>
 </head>
 <body>
   <a class="skip-link" href="#main-content">Skip to main content</a>
   <header class="topbar">
     <a class="brand" href="./"><span class="brand-mark">T</span><span>THREAT<span class="brand-light"> INTELLIGENCE</span></span></a>
-    <span class="status"><i></i> Community threat lookup</span>
+    <a class="topbar-link" href="#riskradar-dns">DNS Inspection</a><span class="status"><i></i> Community threat lookup</span>
   </header>
   <main class="shell" id="main-content">
     <section class="hero">
@@ -39,6 +39,23 @@
         </div>
         <p class="hint">Only submit indicators you are authorized to investigate. Submitted URLs are checked as indicators; this service does not visit them.</p>
       </form>
+    </section>
+    <section id="riskradar-dns" class="dns-workbench" aria-labelledby="dns-workbench-title">
+      <div class="dashboard-heading">
+        <div><p class="eyebrow">RiskRadar · Passive DNS</p><h2 id="dns-workbench-title">DNS discovery &amp; validation</h2></div>
+        <span id="dns-api-status" class="local-note">API connection not checked</span>
+      </div>
+      <form id="dns-inspect-form" class="dns-form">
+        <label for="dns-domain">Domain name</label>
+        <div class="dns-form-row">
+          <input id="dns-domain" name="domain" autocomplete="off" placeholder="e.g. example.com" required maxlength="253">
+          <input id="dns-selectors" name="selectors" autocomplete="off" placeholder="DKIM selectors (optional, comma-separated)">
+          <button id="dns-inspect-button" type="submit">Inspect DNS</button>
+        </div>
+        <p class="hint">Passive DNS checks only. Enter a domain you are authorized to assess. DKIM checks run only for selectors you provide.</p>
+      </form>
+      <p id="dns-message" class="empty-history" role="status" aria-live="polite">Submit a domain to inspect records, email security, DNSSEC and resolver consistency.</p>
+      <div id="dns-report" class="dns-report" hidden></div>
     </section>
     <section class="dashboard" aria-label="Local dashboard statistics">
       <div class="dashboard-heading"><div><p class="eyebrow">Overview</p><h2>Investigation dashboard</h2></div><span class="local-note">This browser only</span></div>
@@ -57,23 +74,7 @@
         <article class="live-card log-card"><h3>Event stream</h3><ol id="event-log" class="event-log" aria-live="polite"><li><time>--:--:--</time><span>Console ready. Waiting for a lookup.</span></li></ol></article>
       </div>
     </section>
-    <section class="dns-workbench" aria-labelledby="dns-workbench-title">
-      <div class="dashboard-heading">
-        <div><p class="eyebrow">RiskRadar · Passive DNS</p><h2 id="dns-workbench-title">DNS discovery &amp; validation</h2></div>
-        <span id="dns-api-status" class="local-note">API connection not checked</span>
-      </div>
-      <form id="dns-inspect-form" class="dns-form">
-        <label for="dns-domain">Domain name</label>
-        <div class="dns-form-row">
-          <input id="dns-domain" name="domain" autocomplete="off" placeholder="e.g. example.com" required maxlength="253">
-          <input id="dns-selectors" name="selectors" autocomplete="off" placeholder="DKIM selectors (optional, comma-separated)">
-          <button id="dns-inspect-button" type="submit">Inspect DNS</button>
-        </div>
-        <p class="hint">Passive DNS checks only. Enter a domain you are authorized to assess. DKIM checks run only for selectors you provide.</p>
-      </form>
-      <p id="dns-message" class="empty-history" role="status" aria-live="polite">Submit a domain to inspect records, email security, DNSSEC and resolver consistency.</p>
-      <div id="dns-report" class="dns-report" hidden></div>
-    </section>
+
     <section id="message" class="message" role="status" aria-live="polite"></section>
     <section id="results" class="results" hidden>
       <div class="results-heading"><div><p class="eyebrow">Analysis report</p><h2 id="result-title">Indicator</h2></div><span id="result-kind" class="pill"></span></div>
