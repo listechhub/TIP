@@ -169,13 +169,15 @@ async function inspectWithCloudflareDns(domain) {
   }
   const txt = records.find(item => item.type === "TXT")?.values || [];
   const dmarc = records.find(item => item.type === "DMARC TXT")?.values || [];
+  const presence = record => !record || record.status === "error" || record.status === "dns_error"
+    ? "unavailable" : (record.values || []).length ? "present" : "not_found";
   const validations = [
-    { check: "A record", status: records.find(item => item.type === "A")?.values?.length ? "present" : "not_found", message: "Cloudflare recursive DNS A-record response." },
-    { check: "AAAA record", status: records.find(item => item.type === "AAAA")?.values?.length ? "present" : "not_found", message: "Cloudflare recursive DNS AAAA-record response." },
-    { check: "MX record", status: records.find(item => item.type === "MX")?.values?.length ? "present" : "not_found", message: "Mail exchange record visibility." },
-    { check: "NS record", status: records.find(item => item.type === "NS")?.values?.length ? "present" : "not_found", message: "Nameserver record visibility." },
-    { check: "SPF policy", status: txt.some(value => /(?:^|\\s) v=spf1|^"v=spf1/i.test(value)) ? "present" : "not_found", message: "A basic SPF TXT presence check; does not evaluate SPF mechanisms or lookup limits." },
-    { check: "DMARC policy", status: dmarc.some(value => /v=dmarc1/i.test(value)) ? "present" : "not_found", message: "A basic DMARC TXT presence check; full policy validation is performed by RiskRadar on Render." }
+    { check: "A record", status: presence(records.find(item => item.type === "A")), message: "Cloudflare recursive DNS A-record response." },
+    { check: "AAAA record", status: presence(records.find(item => item.type === "AAAA")), message: "Cloudflare recursive DNS AAAA-record response." },
+    { check: "MX record", status: presence(records.find(item => item.type === "MX")), message: "Mail exchange record visibility." },
+    { check: "NS record", status: presence(records.find(item => item.type === "NS")), message: "Nameserver record visibility." },
+    { check: "SPF policy", status: presence(records.find(item => item.type === "TXT")) === "unavailable" ? "unavailable" : (txt.some(value => /^"?v=spf1/i.test(value)) ? "present" : "not_found"), message: "A basic SPF TXT presence check; does not evaluate SPF mechanisms or lookup limits." },
+    { check: "DMARC policy", status: presence(records.find(item => item.type === "DMARC TXT")) === "unavailable" ? "unavailable" : (dmarc.some(value => /v=dmarc1/i.test(value)) ? "present" : "not_found"), message: "A basic DMARC TXT presence check; full policy validation is performed by RiskRadar on Render." }
   ];
   return {
     engine: "Cloudflare 1.1.1.1 DNS-over-HTTPS",
