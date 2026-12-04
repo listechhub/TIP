@@ -17,6 +17,7 @@
   <script defer src="assets/live.js?v=1"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
   <script defer src="assets/geomap.js?v=3"></script>
+  <script defer src="assets/dns.js?v=1"></script>
 </head>
 <body>
   <a class="skip-link" href="#main-content">Skip to main content</a>
@@ -55,6 +56,23 @@
         <article class="live-card"><h3>Lookups, last 60 s</h3><div id="bars" class="bars" aria-hidden="true"></div><p class="bars-note"><span id="rate">0</span> in the last minute</p></article>
         <article class="live-card log-card"><h3>Event stream</h3><ol id="event-log" class="event-log" aria-live="polite"><li><time>--:--:--</time><span>Console ready. Waiting for a lookup.</span></li></ol></article>
       </div>
+    </section>
+    <section class="dns-workbench" aria-labelledby="dns-workbench-title">
+      <div class="dashboard-heading">
+        <div><p class="eyebrow">RiskRadar · Passive DNS</p><h2 id="dns-workbench-title">DNS discovery &amp; validation</h2></div>
+        <span id="dns-api-status" class="local-note">API connection not checked</span>
+      </div>
+      <form id="dns-inspect-form" class="dns-form">
+        <label for="dns-domain">Domain name</label>
+        <div class="dns-form-row">
+          <input id="dns-domain" name="domain" autocomplete="off" placeholder="e.g. example.com" required maxlength="253">
+          <input id="dns-selectors" name="selectors" autocomplete="off" placeholder="DKIM selectors (optional, comma-separated)">
+          <button id="dns-inspect-button" type="submit">Inspect DNS</button>
+        </div>
+        <p class="hint">Passive DNS checks only. Enter a domain you are authorized to assess. DKIM checks run only for selectors you provide.</p>
+      </form>
+      <p id="dns-message" class="empty-history" role="status" aria-live="polite">Submit a domain to inspect records, email security, DNSSEC and resolver consistency.</p>
+      <div id="dns-report" class="dns-report" hidden></div>
     </section>
     <section id="message" class="message" role="status" aria-live="polite"></section>
     <section id="results" class="results" hidden>
