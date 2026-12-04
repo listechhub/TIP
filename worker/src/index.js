@@ -29,7 +29,7 @@ export default {
         return json({ ok: false, error: "RiskRadar DNS service URL or API token is missing from this Worker." }, 503, headers);
       }
       try {
-        const upstream = await fetch(env.RISKRADAR_DNS_API.replace(/\\/+$/, "") + "/api/dns/health", {
+        const upstream = await fetch(env.RISKRADAR_DNS_API.replace(/\/+$/, "") + "/api/dns/health", {
           method: "GET",
           headers: { "x-api-key": env.RISKRADAR_API_TOKEN }
         });
