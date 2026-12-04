@@ -1,6 +1,6 @@
 # Threat Intelligence Platform (TIP)
 
-A browser-based threat-intelligence investigation workspace with a GitHub Pages frontend and a Cloudflare Worker API.
+A unified threat-intelligence investigation workspace. Each indicator is organized into focused analysis scopes, with available provider evidence and infrastructure findings presented in one report.
 
 **Live website:** https://listechhub.github.io/TIP/  
 **API base:** https://tip.lakshinfinityservice.workers.dev  
@@ -100,3 +100,8 @@ The frontend checks `GET /api/dns/health` on page load. That route passes throug
 ## Operational security
 
 This is a community investigation tool, not a production-certified security service. CORS is a browser-origin policy, not authentication; it does not prevent direct API calls. Before broad public use, add server-side rate limiting/abuse controls, request timeouts, monitoring, retention/privacy policies and an operational incident process. Corroborate findings before taking action.
+
+
+## Unified analysis scopes
+
+The frontend provides dedicated entry points for IP intelligence, domain intelligence, URL intelligence, and RiskRadar DNS discovery/validation. A single indicator lookup continues to use the existing provider integrations; the report overview summarizes provider availability and keeps infrastructure enrichment and DNS evidence in their respective scopes. Unsupported analysis types are not presented as completed capabilities. File-hash analysis is not currently implemented.
