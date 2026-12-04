@@ -82,6 +82,19 @@
       report.append(missing);
     }
 
+    const discovery = data.subdomain_discovery;
+    const discoverySection = heading("Subdomain Discovery · Certificate Transparency", discovery?.status || "unavailable");
+    discoverySection.append(node("p", "", discovery?.source || "Passive public certificate-log search"));
+    if (discovery?.error) discoverySection.append(node("p", "dns-error-note", discovery.error));
+    const discovered = Array.isArray(discovery?.subdomains) ? discovery.subdomains : [];
+    discoverySection.append(node("p", "", discovered.length + " subdomain(s) returned" + (discovery?.truncated ? " · display limited to 500" : "")));
+    discoverySection.append(discovered.length
+      ? table(["Discovered subdomain"], discovered.map(name => [name]))
+      : node("p", "empty-history", "No subdomains were returned by the Certificate Transparency source."));
+    if (discovery?.note) discoverySection.append(node("p", "empty-history", discovery.note));
+    discoverySection.append(jsonDetails("Subdomain discovery raw result", discovery || {}));
+    report.append(discoverySection);
+
     if (renderData) {
       const renderSection = heading("RiskRadar DNS inspection · Render", engines.render?.status || "available");
       const score = renderData.score || {};
