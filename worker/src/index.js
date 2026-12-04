@@ -44,10 +44,14 @@ export default {
       const indicator = String(body.indicator || body.value || "").trim();
       const type = detectType(indicator);
       if (!type) return json({ error: "Enter a valid public IP address, domain, or http/https URL." }, 400, headers);
+      const abuseKey = env.ABUSECH_API_KEY || env.ABUSE_CH_API_KEY || env.ABUSECH_AUTH_KEY;
       const sources = await Promise.all([
         checkVirusTotal(type, indicator, env.VIRUSTOTAL_API_KEY),
         checkOTX(type, indicator, env.OTX_API_KEY),
-        ...(type === "ip" && indicator.includes(".") ? [checkAbuseIPDB(indicator, env.ABUSEIPDB_API_KEY)] : [])
+        ...(type === "ip" && indicator.includes(".") ? [checkAbuseIPDB(indicator, env.ABUSEIPDB_API_KEY)] : []),
+        checkUrlscan(type, indicator, env.URLSCAN_API_KEY || env.URLSCAN_KEY),
+        checkURLhaus(type, indicator, abuseKey),
+        checkThreatFox(type, indicator, abuseKey)
       ]);
       return json({ indicator, type, checkedAt: new Date().toISOString(), sources }, 200, headers);
     }
@@ -131,6 +135,59 @@ async function checkAbuseIPDB(value, key) {
   } catch { return { name: "AbuseIPDB", error: "Could not contact provider." }; }
 }
 
+
+
+async function checkUrlscan(type, value, key) {
+  if (!key) return { name: "urlscan.io", status: "not_configured", summary: "Add URLSCAN_API_KEY as a Cloudflare Worker secret." };
+  const query = type === "ip" ? "ip:" + value : type === "domain" ? "domain:" + value : 'page.url:"' + value.replace(/["\\\\]/g, "\\\\$&") + '"';
+  try {
+    const response = await fetch("https://urlscan.io/api/v1/search/?q=" + encodeURIComponent(query) + "&size=5", { headers: { "api-key": key, "accept": "application/json" } });
+    const data = await response.json();
+    if (!response.ok) return { name: "urlscan.io", error: "Provider returned HTTP " + response.status };
+    const results = (Array.isArray(data.results) ? data.results : []).slice(0, 5).map(item => ({
+      id: item._id || null, url: item.page?.url || null, domain: item.page?.domain || null,
+      title: String(item.page?.title || "").slice(0, 180), scannedAt: item.task?.time || null,
+      malicious: item.verdicts?.overall?.malicious === true, score: Number(item.verdicts?.overall?.score) || 0,
+      reportUrl: item._id ? "https://urlscan.io/result/" + encodeURIComponent(item._id) + "/" : null
+    }));
+    const malicious = results.filter(item => item.malicious).length;
+    return { name: "urlscan.io", score: malicious, metrics: { totalResults: Number(data.total) || 0, returnedResults: results.length, maliciousResults: malicious }, results,
+      summary: (Number(data.total) || 0) + " matching scan(s) found; " + malicious + " of the latest " + results.length + " returned scan(s) marked malicious." };
+  } catch { return { name: "urlscan.io", error: "Could not contact provider." }; }
+}
+
+async function checkURLhaus(type, value, key) {
+  if (!key) return { name: "abuse.ch URLhaus", status: "not_configured", summary: "Add ABUSECH_API_KEY as a Cloudflare Worker secret." };
+  try {
+    const isUrl = type === "url";
+    const response = await fetch(isUrl ? "https://urlhaus-api.abuse.ch/v1/url/" : "https://urlhaus-api.abuse.ch/v1/host/", {
+      method: "POST", headers: { "Auth-Key": key, "Content-Type": "application/x-www-form-urlencoded", "accept": "application/json" },
+      body: new URLSearchParams(isUrl ? { url: value } : { host: value })
+    });
+    const data = await response.json();
+    if (!response.ok) return { name: "abuse.ch URLhaus", error: "Provider returned HTTP " + response.status };
+    const items = Array.isArray(data.urls) ? data.urls.slice(0, 8) : [];
+    return { name: "abuse.ch URLhaus", status: items.length ? "available" : "no_match", score: items.length, metrics: { matches: items.length },
+      results: items.map(item => ({ url: item.url || null, status: item.url_status || null, threat: item.threat || null, firstSeen: item.date_added || null, lastSeen: item.date_lastseen || null, tags: Array.isArray(item.tags) ? item.tags.slice(0, 8) : [] })),
+      summary: items.length ? items.length + " malware URL record(s) associated with this indicator." : "No URLhaus malware URL records were found (" + String(data.query_status || "no result") + ")." };
+  } catch { return { name: "abuse.ch URLhaus", error: "Could not contact provider." }; }
+}
+
+async function checkThreatFox(type, value, key) {
+  if (!key) return { name: "abuse.ch ThreatFox", status: "not_configured", summary: "Add ABUSECH_API_KEY as a Cloudflare Worker secret." };
+  try {
+    const response = await fetch("https://threatfox-api.abuse.ch/api/v1/", {
+      method: "POST", headers: { "Auth-Key": key, "Content-Type": "application/json", "accept": "application/json" },
+      body: JSON.stringify({ query: "search_ioc", search_term: value })
+    });
+    const data = await response.json();
+    if (!response.ok) return { name: "abuse.ch ThreatFox", error: "Provider returned HTTP " + response.status };
+    const items = String(data.query_status || "").toLowerCase() === "ok" && Array.isArray(data.data) ? data.data.slice(0, 8) : [];
+    return { name: "abuse.ch ThreatFox", status: items.length ? "available" : "no_match", score: items.length, metrics: { matches: items.length },
+      results: items.map(item => ({ ioc: item.ioc || null, type: item.ioc_type || null, malware: item.malware_printable || item.malware || null, threatType: item.threat_type || null, confidence: item.confidence_level ?? null, firstSeen: item.first_seen_utc || null, lastSeen: item.last_seen_utc || null, reference: item.reference || null })),
+      summary: items.length ? items.length + " matching threat indicator(s) found in ThreatFox." : "No matching active ThreatFox IOC was found (" + String(data.query_status || "no result") + ")." };
+  } catch { return { name: "abuse.ch ThreatFox", error: "Could not contact provider." }; }
+}
 
 async function lookupDns(domain) {
   const types = ["A", "AAAA", "MX", "NS", "TXT"];
