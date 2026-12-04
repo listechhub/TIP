@@ -13,12 +13,12 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
   <script src="config.js"></script>
   <script defer src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-  <script defer src="assets/app.js?v=6"></script>
+  <script defer src="assets/app.js?v=unified-20261204-2"></script>
   <script defer src="assets/live.js?v=1"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
   <script defer src="assets/geomap.js?v=3"></script>
-  <script defer src="assets/dns.js?v=20261204-3"></script>
-  <script defer src="assets/scopes.js?v=20261204-1"></script>
+  <script defer src="assets/dns.js?v=unified-20261204-2"></script>
+  <script defer src="assets/scopes.js?v=unified-20261204-2"></script>
 </head>
 <body>
   <a class="skip-link" href="#main-content">Skip to main content</a>
@@ -35,29 +35,29 @@
       <div class="radar" aria-hidden="true"><i class="sweep"></i><b style="--x:68%;--y:30%"></b><b style="--x:30%;--y:62%;--d:1.3s"></b><b style="--x:58%;--y:74%;--d:2.1s"></b><b style="--x:76%;--y:55%;--d:.6s"></b><em>Sensor sweep</em></div>
       <p class="eyebrow">Threat intelligence platform</p>
       <h1>Investigate suspicious<br>indicators of compromise.</h1>
-      <p class="hero-copy">Check IP addresses, domains and URLs against connected threat intelligence sources.</p>
+      <p class="hero-copy">Enter one One indicator · IP, domain or URL. TIP automatically runs all applicable connected intelligence, DNS and registration checks in one report.</p>
       <form id="lookup-form" class="search-panel">
         <label for="indicator">IP address, domain or URL</label>
         <div class="search-row">
           <input id="indicator" name="indicator" autocomplete="off" placeholder="e.g. 8.8.8.8 or example.com" required>
-          <button id="lookup-button" type="submit">Analyze indicator</button>
+          <button id="lookup-button" type="submit">Run full analysis</button>
         </div>
         <p class="hint">Only submit indicators you are authorized to investigate. Submitted URLs are checked as indicators; this service does not visit them.</p>
       </form>
     </section>
     <section id="scope-directory" class="scope-directory" aria-labelledby="scope-directory-title">
       <div class="dashboard-heading">
-        <div><p class="eyebrow">Investigation workspace</p><h2 id="scope-directory-title">Choose an analysis scope</h2></div>
-        <span class="local-note">One platform · Separate evidence scopes</span>
+        <div><p class="eyebrow">Investigation workspace</p><h2 id="scope-directory-title">Automatic analysis coverage</h2></div>
+        <span class="local-note">One input · One consolidated report</span>
       </div>
-      <p class="scope-intro">Start with one indicator. TIP organizes available intelligence into focused scopes and brings the evidence together in the investigation report.</p>
+      <p class="scope-intro">Submit one indicator once. TIP detects its type and runs all relevant reputation feeds, URL threat checks, infrastructure enrichment and passive DNS discovery automatically where applicable.</p>
       <div class="scope-grid">
         <a class="scope-card" href="#lookup-form" data-scope="ip"><span class="scope-icon">IP</span><strong>IP intelligence</strong><span>Reputation, abuse reports, network and hosting context</span><small>IPv4 · IPv6</small></a>
         <a class="scope-card" href="#lookup-form" data-scope="domain"><span class="scope-icon">DNS</span><strong>Domain intelligence</strong><span>Domain reputation, registration and infrastructure enrichment</span><small>Domains · Hostnames</small></a>
         <a class="scope-card" href="#lookup-form" data-scope="url"><span class="scope-icon">URL</span><strong>URL intelligence</strong><span>URLScan, URLhaus and ThreatFox intelligence where available</span><small>HTTP · HTTPS</small></a>
         <a class="scope-card scope-card-featured" href="#riskradar-dns" data-scope="dns"><span class="scope-icon">RD</span><strong>DNS discovery &amp; validation</strong><span>Records, email security, DNSSEC and resolver comparison</span><small>RiskRadar passive DNS</small></a>
       </div>
-      <div class="scope-workflow"><span>01 · Submit indicator</span><i></i><span>02 · Review each scope</span><i></i><span>03 · Consolidated report</span></div>
+      <div class="scope-workflow"><span>01 · Submit once</span><i></i><span>Automatic checks</span><i></i><span>03 · Consolidated report</span></div>
     </section>
     <section id="riskradar-dns" class="dns-workbench" aria-labelledby="dns-workbench-title">
       <div class="dashboard-heading">
@@ -73,7 +73,7 @@
         </div>
         <p class="hint">Passive DNS checks only. Enter a domain you are authorized to assess. DKIM checks run only for selectors you provide.</p>
       </form>
-      <p id="dns-message" class="empty-history" role="status" aria-live="polite">Submit a domain to inspect records, email security, DNSSEC and resolver consistency.</p>
+      <p id="dns-message" class="empty-history" role="status" aria-live="polite">Domain and URL lookups automatically run DNS discovery. Use this optional form only when you want to provide DKIM selectors or repeat a DNS inspection.</p>
       <div id="dns-report" class="dns-report" hidden></div>
     </section>
     <section class="dashboard" aria-label="Local dashboard statistics">

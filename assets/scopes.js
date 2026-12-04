@@ -85,7 +85,7 @@
     const dnsStatus = document.querySelector("#dns-api-status")?.textContent?.trim() || "Not checked";
     const dnsState = dnsReport && !dnsReport.hidden ? "available"
       : /connected/i.test(dnsStatus) ? "not-run"
-      : /unavailable/i.test(dnsStatus) ? "unavailable" : "not-run";
+      : /unavailable|failed|error/i.test(dnsStatus) ? "unavailable" : "not-run";
     const dnsLabel = dnsReport && !dnsReport.hidden ? "Inspection complete"
       : /connected/i.test(dnsStatus) ? "API connected · not inspected" : dnsStatus;
 
