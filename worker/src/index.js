@@ -41,9 +41,7 @@ export default {
     }
     if (url.pathname === "/api/dns/inspect" && request.method === "POST") {
       if (origin && origin !== allowed) return json({ error: "Origin not allowed" }, 403, headers);
-      if (!env.RISKRADAR_DNS_API || !env.RISKRADAR_API_TOKEN) {
-        return json({ error: "RiskRadar DNS service is not configured on this Worker yet." }, 503, headers);
-      }
+      // Do not short-circuit: Cloudflare DNS must still run if Render is unavailable.
       if (!allowDnsRequest(request)) {
         return json({ error: "DNS inspection rate limit reached. Please wait one minute and try again." }, 429, headers);
       }
@@ -53,17 +51,22 @@ export default {
       if (!domain || domain.length > 253 || /[\s/<>:@]/.test(domain)) {
         return json({ error: "Enter a valid domain name (not a URL or IP address)." }, 400, headers);
       }
-      try {
-        const upstream = await fetch(env.RISKRADAR_DNS_API.replace(/\/+$/, "") + "/api/dns/inspect", {
-          method: "POST",
-          headers: { "content-type": "application/json", "x-api-key": env.RISKRADAR_API_TOKEN },
-          body: JSON.stringify({ domain, dkim_selectors: Array.isArray(body.dkim_selectors) ? body.dkim_selectors.slice(0, 10) : [] })
-        });
-        const payload = await upstream.json().catch(() => ({ error: "DNS service returned an unreadable response." }));
-        return json(payload, upstream.status, headers);
-      } catch {
-        return json({ error: "RiskRadar DNS service is unavailable. It may be waking from the free hosting sleep state; try again shortly." }, 502, headers);
-      }
+      const selectors = Array.isArray(body.dkim_selectors) ? body.dkim_selectors.slice(0, 10) : [];
+      const [cloudflareResult, renderResult] = await Promise.all([
+        inspectWithCloudflareDns(domain),
+        inspectWithRenderDns(env, domain, selectors)
+      ]);
+      const renderHttpOk = renderResult.ok === true;
+      const cloudflareOk = cloudflareResult.status === "available";
+      return json({
+        domain,
+        inspected_at: new Date().toISOString(),
+        engines: {
+          cloudflare: { name: "Cloudflare DNS", status: cloudflareOk ? "available" : "unavailable", data: cloudflareResult },
+          render: { name: "RiskRadar DNS (Render)", status: renderHttpOk ? "available" : "unavailable", data: renderResult.data || null, error: renderResult.error || null }
+        },
+        overall_status: cloudflareOk && renderHttpOk ? "both_available" : cloudflareOk || renderHttpOk ? "partial" : "unavailable"
+      }, 200, headers);
     }
     if (url.pathname === "/api/enrich" && request.method === "POST") {
       if (origin && origin !== allowed) return json({ error: "Origin not allowed" }, 403, headers);
@@ -101,6 +104,95 @@ export default {
     return json({ error: "Not found" }, 404, headers);
   }
 };
+
+
+async function inspectWithRenderDns(env, domain, selectors) {
+  if (!env.RISKRADAR_DNS_API || !env.RISKRADAR_API_TOKEN) {
+    return { ok: false, error: "Render DNS service URL or API token is missing from this Worker." };
+  }
+  try {
+    const response = await fetch(env.RISKRADAR_DNS_API.replace(/\/+$/, "") + "/api/dns/inspect", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-api-key": env.RISKRADAR_API_TOKEN },
+      body: JSON.stringify({ domain, dkim_selectors: selectors })
+    });
+    const data = await response.json().catch(() => null);
+    if (!response.ok) return { ok: false, error: data?.detail || data?.error || "Render DNS returned HTTP " + response.status, http_status: response.status, data };
+    return { ok: true, data };
+  } catch {
+    return { ok: false, error: "Render DNS service could not be reached. It may be waking from its hosting sleep state." };
+  }
+}
+
+async function inspectWithCloudflareDns(domain) {
+  const types = [
+    ["A", 1], ["AAAA", 28], ["MX", 15], ["NS", 2],
+    ["TXT", 16], ["SOA", 6], ["CAA", 257], ["DS", 43], ["DNSKEY", 48]
+  ];
+  const records = [];
+  const errors = [];
+  await Promise.all(types.map(async ([name, type]) => {
+    try {
+      const endpoint = "https://cloudflare-dns.com/dns-query?name=" + encodeURIComponent(domain) + "&type=" + type + "&do=1";
+      const response = await fetch(endpoint, { headers: { "accept": "application/dns-json" }, signal: AbortSignal.timeout(7000) });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        errors.push(name + " query returned HTTP " + response.status);
+        records.push({ type: name, status: "error", values: [], error: "HTTP " + response.status });
+        return;
+      }
+      const answers = Array.isArray(payload.Answer) ? payload.Answer : [];
+      records.push({
+        type: name,
+        status: payload.Status === 0 ? (answers.length ? "found" : "no_record") : "dns_error",
+        rcode: payload.Status,
+        authenticated_data: payload.AD === true,
+        values: answers.slice(0, 20).map(item => String(item.data || "").slice(0, 1000)),
+        ttl: answers.length ? Math.min(...answers.map(item => Number(item.TTL) || 0).filter(Boolean)) : null
+      });
+    } catch (error) {
+      const detail = error?.name === "TimeoutError" ? "Query timed out" : "Query failed";
+      errors.push(name + ": " + detail);
+      records.push({ type: name, status: "error", values: [], error: detail });
+    }
+  }));
+  try {
+    const response = await fetch("https://cloudflare-dns.com/dns-query?name=" + encodeURIComponent("_dmarc." + domain) + "&type=16&do=1", {
+      headers: { "accept": "application/dns-json" }, signal: AbortSignal.timeout(7000)
+    });
+    const payload = await response.json().catch(() => ({}));
+    const answers = Array.isArray(payload.Answer) ? payload.Answer : [];
+    records.push({ type: "DMARC TXT", status: answers.length ? "found" : "no_record", rcode: payload.Status, authenticated_data: payload.AD === true, values: answers.map(item => String(item.data || "").slice(0, 1000)), ttl: answers.length ? Number(answers[0].TTL) || null : null });
+  } catch {
+    errors.push("DMARC TXT query failed");
+    records.push({ type: "DMARC TXT", status: "error", values: [], error: "Query failed" });
+  }
+  const txt = records.find(item => item.type === "TXT")?.values || [];
+  const dmarc = records.find(item => item.type === "DMARC TXT")?.values || [];
+  const presence = record => !record || record.status === "error" || record.status === "dns_error"
+    ? "unavailable" : (record.values || []).length ? "present" : "not_found";
+  const validations = [
+    { check: "A record", status: presence(records.find(item => item.type === "A")), message: "Cloudflare recursive DNS A-record response." },
+    { check: "AAAA record", status: presence(records.find(item => item.type === "AAAA")), message: "Cloudflare recursive DNS AAAA-record response." },
+    { check: "MX record", status: presence(records.find(item => item.type === "MX")), message: "Mail exchange record visibility." },
+    { check: "NS record", status: presence(records.find(item => item.type === "NS")), message: "Nameserver record visibility." },
+    { check: "SPF policy", status: presence(records.find(item => item.type === "TXT")) === "unavailable" ? "unavailable" : (txt.some(value => /^"?v=spf1/i.test(value)) ? "present" : "not_found"), message: "A basic SPF TXT presence check; does not evaluate SPF mechanisms or lookup limits." },
+    { check: "DMARC policy", status: presence(records.find(item => item.type === "DMARC TXT")) === "unavailable" ? "unavailable" : (dmarc.some(value => /v=dmarc1/i.test(value)) ? "present" : "not_found"), message: "A basic DMARC TXT presence check; full policy validation is performed by RiskRadar on Render." }
+  ];
+  return {
+    engine: "Cloudflare 1.1.1.1 DNS-over-HTTPS",
+    resolver: "Cloudflare public recursive resolver",
+    status: errors.length === records.length ? "unavailable" : "available",
+    domain, records, validations,
+    dnssec: {
+      authenticated_data_seen: records.some(item => item.authenticated_data === true),
+      ds_records: records.find(item => item.type === "DS")?.values || [],
+      dnskey_records: records.find(item => item.type === "DNSKEY")?.values || [],
+      note: "AD-bit and DS/DNSKEY visibility are resolver evidence, not an independent cryptographic DNSSEC chain validation."
+    },
+    errors
+  };
+}
 
 function allowDnsRequest(request) {
   const now = Date.now();
