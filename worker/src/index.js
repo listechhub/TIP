@@ -1,4 +1,5 @@
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8" };
+const dnsRateBuckets = new Map();
 
 export default {
   async fetch(request, env) {
@@ -26,6 +27,9 @@ export default {
       if (origin && origin !== allowed) return json({ error: "Origin not allowed" }, 403, headers);
       if (!env.RISKRADAR_DNS_API || !env.RISKRADAR_API_TOKEN) {
         return json({ error: "RiskRadar DNS service is not configured on this Worker yet." }, 503, headers);
+      }
+      if (!allowDnsRequest(request)) {
+        return json({ error: "DNS inspection rate limit reached. Please wait one minute and try again." }, 429, headers);
       }
       let body;
       try { body = await request.json(); } catch { return json({ error: "Request body must be valid JSON" }, 400, headers); }
@@ -81,6 +85,24 @@ export default {
     return json({ error: "Not found" }, 404, headers);
   }
 };
+
+function allowDnsRequest(request) {
+  const now = Date.now();
+  const key = request.headers.get("CF-Connecting-IP") || "unknown";
+  let bucket = dnsRateBuckets.get(key);
+  if (!bucket || now - bucket.startedAt >= 60000) {
+    bucket = { startedAt: now, count: 0 };
+    dnsRateBuckets.set(key, bucket);
+  }
+  if (bucket.count >= 12) return false;
+  bucket.count += 1;
+  if (dnsRateBuckets.size > 5000) {
+    for (const [ip, value] of dnsRateBuckets) {
+      if (now - value.startedAt >= 60000) dnsRateBuckets.delete(ip);
+    }
+  }
+  return true;
+}
 
 function json(data, status, headers) {
   return new Response(JSON.stringify(data), { status, headers });
