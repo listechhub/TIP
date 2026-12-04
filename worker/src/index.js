@@ -23,6 +23,22 @@ export default {
     if (url.pathname === "/api/recent" && request.method === "GET") {
       return json({ items: [], note: "Recent indicator storage is not enabled in this starter deployment." }, 200, headers);
     }
+    if (url.pathname === "/api/dns/health" && request.method === "GET") {
+      if (origin && origin !== allowed) return json({ error: "Origin not allowed" }, 403, headers);
+      if (!env.RISKRADAR_DNS_API || !env.RISKRADAR_API_TOKEN) {
+        return json({ ok: false, error: "RiskRadar DNS service URL or API token is missing from this Worker." }, 503, headers);
+      }
+      try {
+        const upstream = await fetch(env.RISKRADAR_DNS_API.replace(/\\/+$/, "") + "/api/dns/health", {
+          method: "GET",
+          headers: { "x-api-key": env.RISKRADAR_API_TOKEN }
+        });
+        const payload = await upstream.json().catch(() => ({ ok: false, error: "DNS service returned an unreadable health response." }));
+        return json(payload, upstream.status, headers);
+      } catch {
+        return json({ ok: false, error: "RiskRadar DNS service could not be reached. It may be waking from the free hosting sleep state; try again shortly." }, 502, headers);
+      }
+    }
     if (url.pathname === "/api/dns/inspect" && request.method === "POST") {
       if (origin && origin !== allowed) return json({ error: "Origin not allowed" }, 403, headers);
       if (!env.RISKRADAR_DNS_API || !env.RISKRADAR_API_TOKEN) {
