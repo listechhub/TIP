@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: riskradar-dns-api
+    name: tip-riskradar-dns-api
     runtime: python
     plan: free
     rootDir: riskradar/backend
