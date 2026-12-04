@@ -59,7 +59,7 @@ export default {
         inspectSslTls(domain),
         inspectHttpSecurityHeaders(domain)
       ]);
-      const moduleInspection = await inspectRemainingModules(domain, headersResult, subdomainResult);
+      const moduleInspection = await inspectRemainingModules(domain, headersResult, subdomainResult, cloudflareResult, renderResult, tlsResult);
       const moduleResults = moduleInspection.modules;
       const renderHttpOk = renderResult.ok === true;
       const cloudflareOk = cloudflareResult.status === "available";
@@ -116,7 +116,7 @@ export default {
 };
 
 
-async function inspectRemainingModules(domain, headerResult, subdomainResult) {
+async function inspectRemainingModules(domain, headerResult, subdomainResult, cloudflareResult, renderResult, tlsResult) {
   const unavailable = (id, name, reason) => ({ id, name, status: "not_assessed", summary: reason, findings: [] });
   const [pageResult, robotsResult, sitemapResult, txtResult, mxResult, cnameResult] = await Promise.allSettled([
     fetch("https://" + domain + "/", { method: "GET", redirect: "follow", signal: AbortSignal.timeout(10000) }),
@@ -165,10 +165,18 @@ async function inspectRemainingModules(domain, headerResult, subdomainResult) {
   const cloudProviders = cnames.filter(value => /amazonaws\.com|cloudfront\.net|azureedge\.net|azurewebsites\.net|googlehosted\.com|storage\.googleapis\.com|trafficmanager\.net|blob\.core\.windows\.net/i.test(value));
   const headerChecks = headerResult?.checks || [];
   const missingHeaderCount = headerChecks.filter(item => item.status === "missing" || item.status === "review").length;
+  const dnsEnginesAvailable = Number(cloudflareResult?.status === "available") + Number(renderResult?.ok === true);
+  const dnsModuleStatus = dnsEnginesAvailable === 2 ? "available" : dnsEnginesAvailable === 1 ? "partial" : "unavailable";
+  const dnsModuleFindings = [
+    ...(cloudflareResult?.status !== "available" ? ["Cloudflare DNS inspection unavailable"] : []),
+    ...(renderResult?.ok !== true ? ["RiskRadar DNS inspection unavailable"] : [])
+  ];
+  const tlsFindings = tlsResult?.live_https?.status === "unavailable"
+    ? ["Live HTTPS connection failed or certificate validation was rejected"] : [];
   const modules = [
-    { id: 1, name: "Domain & DNS Security", status: "available", summary: "DNS records, DNSSEC and validation are provided by the Cloudflare and RiskRadar DNS engines.", findings: [] },
+    { id: 1, name: "Domain & DNS Security", status: dnsModuleStatus, summary: "DNS engines: Cloudflare " + (cloudflareResult?.status || "unavailable") + " · RiskRadar Render " + (renderResult?.ok ? "available" : "unavailable") + ".", findings: dnsModuleFindings },
     { id: 2, name: "Subdomain Discovery", status: subdomainResult?.status || "unavailable", summary: (subdomainResult?.count ?? 0) + " passive Certificate Transparency name(s) returned.", findings: [] },
-    { id: 3, name: "SSL/TLS Security", status: "available", summary: "HTTPS reachability and public certificate transparency evidence are reported separately.", findings: [] },
+    { id: 3, name: "SSL/TLS Security", status: tlsResult?.status || "unavailable", summary: "Live HTTPS: " + (tlsResult?.live_https?.status || "not checked") + " · Certificate Transparency: " + (tlsResult?.certificate_transparency?.status || "not checked") + ". Live certificate expiry and negotiated TLS details are not exposed by this Worker check.", findings: tlsFindings },
     { id: 4, name: "HTTP Security Headers", status: headerResult?.status || "unavailable", summary: missingHeaderCount + " missing or review header check(s).", findings: headerChecks.filter(item => item.status === "missing" || item.status === "review").map(item => item.name) },
     { id: 5, name: "Web Application Security", status: page ? "informational" : "unavailable", summary: page ? "Passive homepage review: " + page.status + " response; " + forms.length + " form(s); " + mixedContent + " insecure resource reference(s)." : "Homepage response could not be retrieved.", findings: [...(insecureForms.length ? ["Password form submits to HTTP"] : []), ...(mixedContent ? [mixedContent + " HTTP resource reference(s)"] : []), ...(missingHeaderCount ? [missingHeaderCount + " security header issue(s)"] : [])] },
     { id: 6, name: "API Security", status: page ? "informational" : "unavailable", summary: page ? apiHints.length + " API or API-documentation reference(s) identified in homepage markup; endpoints are not probed." : "Homepage unavailable; API reference discovery not performed.", findings: apiHints },
@@ -197,7 +205,7 @@ async function inspectRemainingModules(domain, headerResult, subdomainResult) {
     }
     const all = items.join(" ");
     const critical = /password form submits to http|exposed (?:secret|credential|private key)|publicly writable|critical vulnerability/.test(all);
-    const warning = /final response is not https|mixed.content|dnssec.*(?:invalid|bogus)|critical|high.severity|malware|phishing|confirmed exposure/.test(all);
+    const warning = /final response is not https|mixed.content|dnssec.*(?:invalid|bogus)|tls.*(?:failed|rejected)|https connection failed|critical|high.severity|malware|phishing|confirmed exposure/.test(all);
     const moderate = /missing|not found|needs review|insecure|weak|without (?:secure|httponly|samesite)|review header|spf|dmarc|mx record/.test(all);
     if (critical) return { risk_level: "Critical", validation_status: "Finding", risk_reason: "A potentially severe issue was identified; review the evidence and remediation." };
     if (warning) return { risk_level: "Warning", validation_status: "Finding", risk_reason: "A significant security concern was identified." };
@@ -206,9 +214,6 @@ async function inspectRemainingModules(domain, headerResult, subdomainResult) {
     // Only mark Secure when the module has explicit, complete passing evidence.
     if (module.id === 4 && headerChecks.length && missingHeaderCount === 0) {
       return { risk_level: "Secure", validation_status: "Passed", risk_reason: "All evaluated HTTP security-header checks passed." };
-    }
-    if (module.id === 11 && spf.length && dmarc.length && mx.length) {
-      return { risk_level: "Secure", validation_status: "Passed", risk_reason: "SPF, DMARC and MX records were found; policy quality still requires review." };
     }
     return { risk_level: "Informational", validation_status: "Evidence available", risk_reason: "Evidence was returned, but this module does not have enough passing checks to claim the asset is secure." };
   };
@@ -226,7 +231,7 @@ async function inspectRemainingModules(domain, headerResult, subdomainResult) {
     assessed_modules: assessed,
     total_modules: modules.length,
     counts: riskCounts,
-    scoring_note: "Overall risk is the highest observed module classification. Error and Not assessed modules are excluded from risk conclusions; this is not a certification or guarantee of security."
+    scoring_note: "Overall risk is the highest observed module classification. Error and Not assessed modules are excluded from risk conclusions; check module coverage and errors before interpreting the result. Record presence alone never certifies a policy as secure."
   };
   return { modules, validation: reportValidation };
 }
