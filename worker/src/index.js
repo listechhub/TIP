@@ -1,3 +1,5 @@
+import { inspectDomain } from "./dns.js";
+
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8" };
 const dnsRateBuckets = new Map();
 
@@ -25,44 +27,18 @@ export default {
     }
     if (url.pathname === "/api/dns/health" && request.method === "GET") {
       if (origin && origin !== allowed) return json({ error: "Origin not allowed" }, 403, headers);
-      if (!env.RISKRADAR_DNS_API || !env.RISKRADAR_API_TOKEN) {
-        return json({ ok: false, error: "RiskRadar DNS service URL or API token is missing from this Worker." }, 503, headers);
-      }
-      try {
-        const upstream = await fetch(env.RISKRADAR_DNS_API.replace(/\/+$/, "") + "/api/dns/health", {
-          method: "GET",
-          headers: { "x-api-key": env.RISKRADAR_API_TOKEN }
-        });
-        const payload = await upstream.json().catch(() => ({ ok: false, error: "DNS service returned an unreadable health response." }));
-        return json(payload, upstream.status, headers);
-      } catch {
-        return json({ ok: false, error: "RiskRadar DNS service could not be reached. It may be waking from the free hosting sleep state; try again shortly." }, 502, headers);
-      }
+      return json({ ok: true, service: "riskradar-dns-api", authenticated: true, runtime: "cloudflare-worker" }, 200, headers);
     }
     if (url.pathname === "/api/dns/inspect" && request.method === "POST") {
       if (origin && origin !== allowed) return json({ error: "Origin not allowed" }, 403, headers);
-      if (!env.RISKRADAR_DNS_API || !env.RISKRADAR_API_TOKEN) {
-        return json({ error: "RiskRadar DNS service is not configured on this Worker yet." }, 503, headers);
-      }
-      if (!allowDnsRequest(request)) {
-        return json({ error: "DNS inspection rate limit reached. Please wait one minute and try again." }, 429, headers);
-      }
+      if (!allowDnsRequest(request)) return json({ error: "DNS inspection rate limit reached. Please wait one minute and try again." }, 429, headers);
       let body;
       try { body = await request.json(); } catch { return json({ error: "Request body must be valid JSON" }, 400, headers); }
-      const domain = String(body.domain || "").trim();
-      if (!domain || domain.length > 253 || /[\s/<>:@]/.test(domain)) {
-        return json({ error: "Enter a valid domain name (not a URL or IP address)." }, 400, headers);
-      }
       try {
-        const upstream = await fetch(env.RISKRADAR_DNS_API.replace(/\/+$/, "") + "/api/dns/inspect", {
-          method: "POST",
-          headers: { "content-type": "application/json", "x-api-key": env.RISKRADAR_API_TOKEN },
-          body: JSON.stringify({ domain, dkim_selectors: Array.isArray(body.dkim_selectors) ? body.dkim_selectors.slice(0, 10) : [] })
-        });
-        const payload = await upstream.json().catch(() => ({ error: "DNS service returned an unreadable response." }));
-        return json(payload, upstream.status, headers);
-      } catch {
-        return json({ error: "RiskRadar DNS service is unavailable. It may be waking from the free hosting sleep state; try again shortly." }, 502, headers);
+        const result = await inspectDomain(body.domain, body.dkim_selectors || []);
+        return json(result, 200, headers);
+      } catch (error) {
+        return json({ error: String(error.message || "DNS inspection failed") }, 400, headers);
       }
     }
     if (url.pathname === "/api/enrich" && request.method === "POST") {
