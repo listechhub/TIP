@@ -17,13 +17,18 @@
   <script defer src="assets/live.js?v=1"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
   <script defer src="assets/geomap.js?v=3"></script>
-  <script defer src="assets/dns.js?v=20261204-2"></script>
+  <script defer src="assets/dns.js?v=20261204-3"></script>
+  <script defer src="assets/scopes.js?v=20261204-1"></script>
 </head>
 <body>
   <a class="skip-link" href="#main-content">Skip to main content</a>
   <header class="topbar">
     <a class="brand" href="./"><span class="brand-mark">T</span><span>THREAT<span class="brand-light"> INTELLIGENCE</span></span></a>
-    <a class="topbar-link" href="#riskradar-dns">DNS Inspection</a><span class="status"><i></i> Community threat lookup</span>
+    <nav class="topbar-nav" aria-label="Primary navigation">
+      <a class="topbar-link" href="#scope-directory">Analysis scopes</a>
+      <a class="topbar-link" href="#riskradar-dns">DNS inspection</a>
+      <a class="topbar-link" href="#results">Reports</a>
+    </nav><span class="status"><i></i> Community threat lookup</span>
   </header>
   <main class="shell" id="main-content">
     <section class="hero">
@@ -39,6 +44,20 @@
         </div>
         <p class="hint">Only submit indicators you are authorized to investigate. Submitted URLs are checked as indicators; this service does not visit them.</p>
       </form>
+    </section>
+    <section id="scope-directory" class="scope-directory" aria-labelledby="scope-directory-title">
+      <div class="dashboard-heading">
+        <div><p class="eyebrow">Investigation workspace</p><h2 id="scope-directory-title">Choose an analysis scope</h2></div>
+        <span class="local-note">One platform · Separate evidence scopes</span>
+      </div>
+      <p class="scope-intro">Start with one indicator. TIP organizes available intelligence into focused scopes and brings the evidence together in the investigation report.</p>
+      <div class="scope-grid">
+        <a class="scope-card" href="#lookup-form" data-scope="ip"><span class="scope-icon">IP</span><strong>IP intelligence</strong><span>Reputation, abuse reports, network and hosting context</span><small>IPv4 · IPv6</small></a>
+        <a class="scope-card" href="#lookup-form" data-scope="domain"><span class="scope-icon">DNS</span><strong>Domain intelligence</strong><span>Domain reputation, registration and infrastructure enrichment</span><small>Domains · Hostnames</small></a>
+        <a class="scope-card" href="#lookup-form" data-scope="url"><span class="scope-icon">URL</span><strong>URL intelligence</strong><span>URLScan, URLhaus and ThreatFox intelligence where available</span><small>HTTP · HTTPS</small></a>
+        <a class="scope-card scope-card-featured" href="#riskradar-dns" data-scope="dns"><span class="scope-icon">RD</span><strong>DNS discovery &amp; validation</strong><span>Records, email security, DNSSEC and resolver comparison</span><small>RiskRadar passive DNS</small></a>
+      </div>
+      <div class="scope-workflow"><span>01 · Submit indicator</span><i></i><span>02 · Review each scope</span><i></i><span>03 · Consolidated report</span></div>
     </section>
     <section id="riskradar-dns" class="dns-workbench" aria-labelledby="dns-workbench-title">
       <div class="dashboard-heading">
@@ -78,25 +97,26 @@
     <section id="message" class="message" role="status" aria-live="polite"></section>
     <section id="results" class="results" hidden>
       <div class="results-heading"><div><p class="eyebrow">Analysis report</p><h2 id="result-title">Indicator</h2></div><span id="result-kind" class="pill"></span></div>
+      <div id="scope-report-overview" class="scope-report-overview" aria-live="polite"></div>
       <div class="risk-panel">
         <div><p class="eyebrow">Provisional risk score</p><div class="risk-line"><strong id="risk-score">—</strong><span id="risk-level" class="risk-pill">Insufficient data</span></div><p id="risk-note" class="risk-note">Risk scoring requires usable provider data.</p></div>
         <div class="risk-meter" role="img" aria-label="Provisional risk score"><span id="risk-meter-fill"></span></div>
       </div>
       <div id="summary" class="summary-grid"></div>
-      <section class="enrichment-panel" aria-live="polite">
+      <section id="scope-infrastructure" class="enrichment-panel" aria-live="polite">
         <div class="dashboard-heading"><div><p class="eyebrow">DNS &amp; registration</p><h3>Infrastructure enrichment</h3></div><span id="enrichment-status" class="local-note">Waiting for lookup</span></div>
         <div id="enrichment-content"><p class="empty-history">DNS records and registration details will appear after an indicator lookup.</p></div>
       </section>
-      <section class="geo-panel" aria-live="polite">
+      <section id="scope-hosting" class="geo-panel" aria-live="polite">
         <div class="dashboard-heading"><div><p class="eyebrow">Hosting location</p><h3>Where it is hosted</h3></div><span id="geo-status" class="local-note">Waiting for lookup</span></div>
         <div class="geo-layout"><div id="geo-map" class="geo-map" role="img" aria-label="Map of the hosting location"></div><div id="geo-detail" class="geo-detail"><p class="empty-history">Location, network and owner appear after a lookup.</p></div></div>
         <div id="geo-graph" class="geo-graph"></div>
         <p class="geo-note">Approximate IP geolocation. CDN and cloud addresses show the provider's edge, not the origin server. No API keys are used: domains are resolved with Cloudflare DNS, IPs are located with ipwho.is (with GeoJS and ipapi.co as backups), and the map is drawn from Natural Earth country outlines instead of map tiles.</p>
       </section>
-      <div class="source-list"><h3>Source results</h3><div id="sources"></div></div>
+      <div id="scope-provider-results" class="source-list"><h3>Provider intelligence</h3><div id="sources"></div></div>
       <div class="report-actions"><button id="save-indicator" type="button" class="secondary-button">☆ Save indicator</button><button id="print-report" type="button" class="secondary-button">Print / Save PDF</button></div>
     </section>
-    <section class="history-panel saved-panel">
+    <section id="saved-indicators" class="history-panel saved-panel">
       <div class="dashboard-heading"><div><p class="eyebrow">Indicator management</p><h2>Saved indicators</h2></div><span id="saved-count" class="local-note">0 saved</span></div>
       <div class="saved-toolbar">
         <input id="saved-filter" type="search" placeholder="Search saved indicators…" aria-label="Search saved indicators">
