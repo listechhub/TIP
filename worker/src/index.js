@@ -52,9 +52,10 @@ export default {
         return json({ error: "Enter a valid domain name (not a URL or IP address)." }, 400, headers);
       }
       const selectors = Array.isArray(body.dkim_selectors) ? body.dkim_selectors.slice(0, 10) : [];
-      const [cloudflareResult, renderResult] = await Promise.all([
+      const [cloudflareResult, renderResult, subdomainResult] = await Promise.all([
         inspectWithCloudflareDns(domain),
-        inspectWithRenderDns(env, domain, selectors)
+        inspectWithRenderDns(env, domain, selectors),
+        discoverSubdomains(domain)
       ]);
       const renderHttpOk = renderResult.ok === true;
       const cloudflareOk = cloudflareResult.status === "available";
@@ -65,6 +66,7 @@ export default {
           cloudflare: { name: "Cloudflare DNS", status: cloudflareOk ? "available" : "unavailable", data: cloudflareResult },
           render: { name: "RiskRadar DNS (Render)", status: renderHttpOk ? "available" : "unavailable", data: renderResult.data || null, error: renderResult.error || null }
         },
+        subdomain_discovery: subdomainResult,
         overall_status: cloudflareOk && renderHttpOk ? "both_available" : cloudflareOk || renderHttpOk ? "partial" : "unavailable"
       }, 200, headers);
     }
@@ -105,6 +107,43 @@ export default {
   }
 };
 
+
+async function discoverSubdomains(domain) {
+  // Passive Certificate Transparency discovery only; no brute-force or active probing.
+  const root = domain.toLowerCase().replace(/\\.$/, "");
+  try {
+    const url = "https://crt.sh/?q=" + encodeURIComponent("%." + root) + "&output=json";
+    const response = await fetch(url, { headers: { "accept": "application/json" }, signal: AbortSignal.timeout(10000) });
+    if (!response.ok) {
+      return { source: "crt.sh Certificate Transparency", status: "unavailable", subdomains: [], count: 0, error: "Certificate Transparency source returned HTTP " + response.status };
+    }
+    const payload = await response.json();
+    if (!Array.isArray(payload)) {
+      return { source: "crt.sh Certificate Transparency", status: "unavailable", subdomains: [], count: 0, error: "Certificate Transparency source returned an unexpected response." };
+    }
+    const found = new Set();
+    for (const entry of payload) {
+      const names = String(entry.name_value || "").split(/[\\r\\n,]+/);
+      for (const raw of names) {
+        const name = raw.trim().toLowerCase().replace(/^\\*\\./, "");
+        if (!name || name === root || !name.endsWith("." + root) || name.length > 253) continue;
+        if (/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,}$/.test(name)) found.add(name);
+      }
+    }
+    const subdomains = [...found].sort().slice(0, 500);
+    return {
+      source: "crt.sh Certificate Transparency",
+      status: "available",
+      method: "Passive certificate-transparency log search",
+      subdomains,
+      count: found.size,
+      truncated: found.size > 500,
+      note: "Results are names observed in public certificate records; they may be inactive and are not proof that a host is currently reachable."
+    };
+  } catch (error) {
+    return { source: "crt.sh Certificate Transparency", status: "unavailable", subdomains: [], count: 0, error: error?.name === "TimeoutError" ? "Certificate Transparency lookup timed out." : "Certificate Transparency lookup failed." };
+  }
+}
 
 async function inspectWithRenderDns(env, domain, selectors) {
   if (!env.RISKRADAR_DNS_API || !env.RISKRADAR_API_TOKEN) {
