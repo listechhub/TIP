@@ -69,6 +69,13 @@ async def value_error_handler(_: Request, exc: ValueError) -> JSONResponse:
     return JSONResponse(status_code=400, content={"detail": str(exc)})
 
 
+@app.get("/api/dns/health")
+async def dns_health(x_api_key: str | None = Header(default=None)) -> dict[str, Any]:
+    """Authenticated health check used to verify Worker-to-Render connectivity."""
+    require_api_key(x_api_key)
+    return {"ok": True, "service": SERVICE_NAME, "authenticated": True}
+
+
 @app.post("/api/dns/inspect")
 async def inspect(request: InspectRequest, x_api_key: str | None = Header(default=None)) -> Any:
     require_api_key(x_api_key)
