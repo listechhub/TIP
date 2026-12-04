@@ -106,6 +106,25 @@
     tlsSection.append(jsonDetails("SSL/TLS raw result", tls));
     report.append(tlsSection);
 
+    const headersData = data.http_security_headers || {};
+    const headersSection = heading("HTTP Security Headers", headersData.status || "unavailable");
+    const headerSummary = headersData.summary || {};
+    headersSection.append(node("p", "", "Present: " + (headerSummary.present ?? 0) + " · Missing: " + (headerSummary.missing ?? 0) + " · Review: " + (headerSummary.review ?? 0)));
+    if (headersData.http_status != null) {
+      headersSection.append(table(["Connection detail", "Result"], [
+        ["HTTP status", headersData.http_status],
+        ["Final URL", headersData.final_url || "—"],
+        ["Redirected", headersData.redirected === true ? "Yes" : headersData.redirected === false ? "No" : "—"]
+      ]));
+    }
+    const headerChecks = Array.isArray(headersData.checks) ? headersData.checks : [];
+    headersSection.append(headerChecks.length
+      ? table(["Security header", "Status", "Observed value / evidence", "Recommendation"], headerChecks.map(item => [item.name + " (" + item.header + ")", item.status, item.detail, item.recommendation]))
+      : node("p", "dns-error-note", headersData.error || "HTTP security headers were not returned."));
+    (headersData.notes || []).forEach(note => headersSection.append(node("p", "empty-history", note)));
+    headersSection.append(jsonDetails("HTTP security headers raw result", headersData));
+    report.append(headersSection);
+
     const discovery = data.subdomain_discovery;
     const discoverySection = heading("Subdomain Discovery · Certificate Transparency", discovery?.status || "unavailable");
     discoverySection.append(node("p", "", discovery?.source || "Passive public certificate-log search"));
