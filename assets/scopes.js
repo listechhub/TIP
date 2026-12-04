@@ -5,6 +5,7 @@
   const indicatorInput = document.querySelector("#indicator");
   const report = document.querySelector("#scope-report-overview");
   const results = document.querySelector("#results");
+  const dnsReport = document.querySelector("#dns-report");
 
   const scopeCopy = {
     ip: "IP address intelligence",
@@ -77,20 +78,22 @@
 
     const enrichmentStatus = document.querySelector("#enrichment-status")?.textContent?.trim() || "Waiting for lookup";
     const enrichmentText = document.querySelector("#enrichment-content")?.textContent?.trim() || "";
-    const enrichmentState = /available|complete|loaded/i.test(enrichmentStatus) ? "available"
+    const enrichmentState = /waiting|not run/i.test(enrichmentStatus) ? "not-run"
+      : /available|complete|loaded/i.test(enrichmentStatus) ? "available"
       : /error|unavailable|failed/i.test(enrichmentStatus) ? "unavailable" : "partial";
 
     const dnsStatus = document.querySelector("#dns-api-status")?.textContent?.trim() || "Not checked";
-    const dnsReport = document.querySelector("#dns-report");
     const dnsState = dnsReport && !dnsReport.hidden ? "available"
-      : /connected/i.test(dnsStatus) ? "available"
+      : /connected/i.test(dnsStatus) ? "not-run"
       : /unavailable/i.test(dnsStatus) ? "unavailable" : "not-run";
+    const dnsLabel = dnsReport && !dnsReport.hidden ? "Inspection complete"
+      : /connected/i.test(dnsStatus) ? "API connected · not inspected" : dnsStatus;
 
     const cards = [
       makeCard("REPUTATION", statusFor(reputation), describe(reputation), reputation.length ? reputation.length + " feeds" : "Not returned"),
       makeCard("URL THREAT FEEDS", statusFor(urlFeeds), describe(urlFeeds), urlFeeds.length ? urlFeeds.length + " feeds" : "Not returned"),
       makeCard("INFRASTRUCTURE", enrichmentState, enrichmentText ? enrichmentText.slice(0, 150) : enrichmentStatus, enrichmentStatus),
-      makeCard("DNS DISCOVERY", dnsState, dnsReport && !dnsReport.hidden ? "DNS evidence is included in the DNS inspection section." : "Run DNS discovery separately for full record and validation evidence.", dnsStatus)
+      makeCard("DNS DISCOVERY", dnsState, dnsReport && !dnsReport.hidden ? "DNS evidence is also included below in this consolidated report." : "Run DNS discovery to add record, validation and DNSSEC evidence to this report.", dnsLabel)
     ];
 
     report.replaceChildren(...cards);
@@ -98,9 +101,37 @@
     note.className = "scope-report-note";
     note.textContent = "Scope status reflects the evidence returned in this browser session. Not configured, unavailable, not run and no match are different outcomes; none should be interpreted as a clean verdict.";
     report.append(note);
+    syncDnsEvidence();
 
     const reportHeading = document.querySelector("#result-title");
     if (reportHeading) reportHeading.setAttribute("aria-label", scopeCopy[kind] || "Indicator investigation report");
+  }
+
+  function syncDnsEvidence() {
+    if (!results || results.hidden || !dnsReport || dnsReport.hidden) return;
+    let section = document.querySelector("#scope-dns-evidence");
+    if (!section) {
+      section = document.createElement("section");
+      section.id = "scope-dns-evidence";
+      section.className = "enrichment-panel";
+      const heading = document.createElement("h3");
+      heading.textContent = "DNS discovery & validation evidence";
+      section.append(heading);
+      const sourceList = document.querySelector("#scope-provider-results");
+      results.insertBefore(section, sourceList || null);
+    }
+    const copy = dnsReport.cloneNode(true);
+    copy.id = "unified-dns-report-copy";
+    copy.hidden = false;
+    section.replaceChildren(section.firstElementChild, copy);
+  }
+
+  if (dnsReport) {
+    const dnsObserver = new MutationObserver(() => {
+      syncDnsEvidence();
+      summarize();
+    });
+    dnsObserver.observe(dnsReport, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });
   }
 
   if (results) {
