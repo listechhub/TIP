@@ -59,6 +59,12 @@
         throw new Error("The API response is missing expected lookup data. Check the Worker deployment.");
       }
       render(data);
+      // Automatically include passive DNS evidence for domain and URL indicators.
+      const dnsHost = data.type === "domain" ? data.indicator
+        : data.type === "url" ? new URL(data.indicator).hostname : null;
+      if (dnsHost && window.TIP_DNS && typeof window.TIP_DNS.inspectDomain === "function") {
+        await window.TIP_DNS.inspectDomain(dnsHost);
+      }
     } catch (error) {
       message.textContent = error instanceof TypeError
         ? "Unable to reach the API. Check your internet connection and the Worker URL in config.js."
