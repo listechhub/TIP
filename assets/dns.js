@@ -74,6 +74,29 @@
     report.hidden = false;
   }
 
+  async function checkConnection() {
+    if (!apiBase) {
+      status.textContent = "DNS API unavailable";
+      message.textContent = "The TIP API base URL is not configured.";
+      return;
+    }
+    status.textContent = "Checking DNS API…";
+    try {
+      const response = await fetch(apiBase + "/api/dns/health", { method: "GET", cache: "no-store" });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || data.ok !== true || data.authenticated !== true) {
+        throw new Error(data.error || data.detail || "DNS API health check failed (HTTP " + response.status + ").");
+      }
+      status.textContent = "RiskRadar DNS API connected";
+      message.textContent = "Cloudflare Worker, Render DNS API and API authentication are responding.";
+    } catch (error) {
+      status.textContent = "DNS API unavailable";
+      message.textContent = error.message || "The DNS API connection could not be verified.";
+    }
+  }
+
+  checkConnection();
+
   form.addEventListener("submit", async event => {
     event.preventDefault();
     const domain = domainInput.value.trim();
