@@ -106,6 +106,15 @@
     tlsSection.append(jsonDetails("SSL/TLS raw result", tls));
     report.append(tlsSection);
 
+    const modules = Array.isArray(data.modules) ? data.modules : [];
+    const moduleSection = heading("Inspection Modules · 18-module coverage", modules.length ? "reported" : "not available");
+    moduleSection.append(node("p", "", modules.length + " of 18 module statuses returned. Status reflects evidence availability, not a guarantee that every active test ran."));
+    moduleSection.append(modules.length
+      ? table(["#", "Inspection module", "Status", "Summary", "Findings / leads"], modules.map(item => [item.id, item.name, item.status, item.summary, Array.isArray(item.findings) ? item.findings.join(" · ") : "—"]))
+      : node("p", "empty-history", "Module coverage information was not returned."));
+    moduleSection.append(jsonDetails("All module results", modules));
+    report.append(moduleSection);
+
     const headersData = data.http_security_headers || {};
     const headersSection = heading("HTTP Security Headers", headersData.status || "unavailable");
     const headerSummary = headersData.summary || {};
