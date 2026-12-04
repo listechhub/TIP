@@ -47,7 +47,7 @@ class InspectRequest(BaseModel):
 
 
 def require_api_key(x_api_key: str | None) -> None:
-    # Health checks are public; inspection routes require a shared secret.
+    # The basic process health check is public; all DNS API routes require a shared secret.
     if not API_TOKEN:
         raise HTTPException(status_code=503, detail="DNS API is not configured.")
     if not x_api_key or not secrets.compare_digest(x_api_key, API_TOKEN):
