@@ -41,9 +41,7 @@ export default {
     }
     if (url.pathname === "/api/dns/inspect" && request.method === "POST") {
       if (origin && origin !== allowed) return json({ error: "Origin not allowed" }, 403, headers);
-      if (!env.RISKRADAR_DNS_API || !env.RISKRADAR_API_TOKEN) {
-        return json({ error: "RiskRadar DNS service is not configured on this Worker yet." }, 503, headers);
-      }
+      // Do not short-circuit: Cloudflare DNS must still run if Render is unavailable.
       if (!allowDnsRequest(request)) {
         return json({ error: "DNS inspection rate limit reached. Please wait one minute and try again." }, 429, headers);
       }
