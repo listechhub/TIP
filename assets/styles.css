@@ -455,3 +455,30 @@ footer{padding-top:20px;color:#8499b5}
 .dns-table th,.dns-table td{min-width:90px;max-width:360px;overflow-wrap:anywhere}
 .dns-json{max-height:340px;margin:0}
 @media(max-width:760px){.dns-workbench{padding:15px}.dns-form-row{grid-template-columns:1fr}.dns-form-row button{width:100%}.dns-result-section{padding:12px}}
+
+
+/* Unified scope workspace */
+.topbar-nav{display:flex;align-items:center;gap:18px}
+.scope-directory{margin:34px 0 28px;padding:26px;border:1px solid var(--line);border-radius:18px;background:linear-gradient(145deg,rgba(18,34,54,.96),rgba(9,19,32,.96));box-shadow:0 18px 48px rgba(0,0,0,.16)}
+.scope-intro{max-width:760px;color:var(--muted);line-height:1.65;margin:4px 0 20px}
+.scope-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.scope-card{min-height:174px;display:flex;flex-direction:column;align-items:flex-start;gap:9px;padding:18px;border:1px solid var(--line);border-radius:13px;background:rgba(14,27,44,.86);color:var(--text);text-decoration:none;transition:border-color .18s ease,transform .18s ease,background .18s ease}
+.scope-card:hover,.scope-card:focus-visible{border-color:var(--signal);background:rgba(19,43,64,.96);transform:translateY(-2px);outline:none}
+.scope-card strong{font-size:15px;letter-spacing:.01em}
+.scope-card>span:not(.scope-icon){font-size:12px;line-height:1.55;color:var(--muted)}
+.scope-card small{margin-top:auto;color:var(--signal);font:11px "IBM Plex Mono",monospace}
+.scope-icon{display:grid;place-items:center;width:36px;height:36px;border:1px solid rgba(77,210,225,.3);border-radius:10px;background:rgba(77,210,225,.09);color:var(--signal);font:600 11px "IBM Plex Mono",monospace}
+.scope-card-featured{border-color:rgba(77,210,225,.38);background:linear-gradient(150deg,rgba(21,54,72,.9),rgba(14,27,44,.92))}
+.scope-workflow{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:20px;padding-top:17px;border-top:1px solid var(--line);color:var(--muted);font:11px "IBM Plex Mono",monospace}
+.scope-workflow i{width:24px;height:1px;background:var(--signal);opacity:.65}
+.scope-report-overview{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:18px 0}
+.scope-report-card{padding:15px;border:1px solid var(--line);border-radius:12px;background:rgba(14,27,44,.72)}
+.scope-report-card strong{display:block;margin:7px 0 4px;font-size:15px}
+.scope-report-card span{display:block;color:var(--muted);font-size:11px;line-height:1.5}
+.scope-report-card small{font:10px "IBM Plex Mono",monospace;color:var(--signal);text-transform:uppercase;letter-spacing:.08em}
+.scope-report-card[data-state="partial"]{border-color:rgba(245,181,76,.35)}
+.scope-report-card[data-state="unavailable"]{border-color:rgba(255,110,110,.3)}
+.scope-report-note{grid-column:1/-1;color:var(--muted);font-size:11px;line-height:1.5;margin:0}
+@media(max-width:900px){.scope-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.scope-report-overview{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:620px){.topbar-nav{gap:9px}.topbar-nav .topbar-link{font-size:11px}.scope-directory{padding:17px}.scope-grid{grid-template-columns:1fr}.scope-card{min-height:140px}.scope-workflow{gap:8px}.scope-workflow i{width:12px}}
+@media print{.scope-directory,.topbar-nav,.scope-workflow{display:none!important}.scope-report-overview{break-inside:avoid}}
