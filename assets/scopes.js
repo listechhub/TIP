@@ -135,8 +135,20 @@
   }
 
   if (results) {
-    const observer = new MutationObserver(summarize);
-    observer.observe(results, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });
+    const visibilityObserver = new MutationObserver(summarize);
+    visibilityObserver.observe(results, { attributes: true, attributeFilter: ["hidden"] });
+
+    const sources = document.querySelector("#sources");
+    if (sources) {
+      const sourceObserver = new MutationObserver(summarize);
+      sourceObserver.observe(sources, { childList: true, subtree: true });
+    }
+
+    const enrichment = document.querySelector("#enrichment-content");
+    if (enrichment) {
+      const enrichmentObserver = new MutationObserver(summarize);
+      enrichmentObserver.observe(enrichment, { childList: true, subtree: true });
+    }
     summarize();
   }
 })();
