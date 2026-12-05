@@ -149,13 +149,21 @@ export default {
       const relatedDomainDiscovery = type === "domain"
         ? await discoverRelatedDomains(canonicalDomain, env)
         : undefined;
+      const relatedCandidates = relatedDomainDiscovery
+        ? [...(relatedDomainDiscovery.exactTldCandidates || []).slice(0, 5).map(domain => ({ domain, category: "Exact-name TLD" })),
+           ...(relatedDomainDiscovery.similarNameCandidates || []).slice(0, 5).map(domain => ({ domain, category: "Possible similar name" }))]
+        : [];
+      const relatedDomainResults = await Promise.all(relatedCandidates.map(async candidate => {
+        const candidateSources = await queryThreatProviders("domain", candidate.domain, env);
+        return { ...candidate, sources: candidateSources, riskAssessment: calculateReputationRisk(candidateSources) };
+      }));
       const sources = await queryThreatProviders(type, lookupIndicator, env);
       const riskAssessment = calculateReputationRisk(sources);
       return json({
         indicator, type, canonicalDomain: canonicalDomain || undefined,
         hostname: type === "domain" ? rawHost : undefined,
         checkedAt: new Date().toISOString(), sources, riskAssessment,
-        relatedDomainDiscovery
+        relatedDomainDiscovery, relatedDomainResults
       }, 200, headers);
     }
     return json({ error: "Not found" }, 404, headers);
