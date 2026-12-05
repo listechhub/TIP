@@ -270,3 +270,32 @@
 @media(max-width:640px){.ers-source-breakdown,.ers-module-breakdown{padding:11px}.ers-source-row,.ers-module-row{gap:5px 8px}}
 
 .ers-score-override{margin:10px 0 0;padding:10px 12px;border-left:3px solid #e5a23b;background:rgba(229,162,59,.09);color:#f5d59b;font-size:11px;line-height:1.5}
+
+
+/* Transparent investigation wait state: report stays hidden until all checks settle. */
+.analysis-progress{margin:22px 0 28px}
+.analysis-progress[hidden]{display:none!important}
+.analysis-progress-card{position:relative;overflow:hidden;max-width:860px;margin:0 auto;padding:clamp(22px,4vw,38px);border:1px solid rgba(88,213,245,.28);border-radius:20px;background:radial-gradient(ellipse at 50% 0,rgba(88,213,245,.12),transparent 55%),linear-gradient(145deg,rgba(13,27,43,.98),rgba(5,12,23,.99));text-align:center;box-shadow:0 22px 60px rgba(0,0,0,.28)}
+.analysis-progress-card h2{margin:8px 0;font:700 clamp(24px,3vw,32px) var(--grotesk);color:var(--text)}
+.analysis-progress-target{margin:8px 0;color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+.analysis-progress-target strong{color:var(--signal);font-family:var(--mono)}
+.analysis-progress-stage{min-height:22px;margin:18px 0 12px;color:var(--text);font:600 12px var(--mono)}
+.analysis-progress-track{height:5px;max-width:520px;margin:0 auto 22px;overflow:hidden;border-radius:99px;background:rgba(148,163,184,.16)}
+.analysis-progress-track span{display:block;width:38%;height:100%;border-radius:inherit;background:linear-gradient(90deg,var(--signal),#8b9cff);animation:tip-progress-sweep 1.6s ease-in-out infinite}
+@keyframes tip-progress-sweep{0%{transform:translateX(-110%)}100%{transform:translateX(290%)}}
+.analysis-progress-orbit{position:relative;width:62px;height:62px;margin:0 auto 16px;border:1px solid rgba(88,213,245,.22);border-radius:50%;box-shadow:0 0 34px rgba(88,213,245,.1)}
+.analysis-progress-orbit:before,.analysis-progress-orbit:after{content:"";position:absolute;inset:8px;border:1px dashed rgba(88,213,245,.45);border-radius:50%;animation:tip-orbit-spin 5s linear infinite}
+.analysis-progress-orbit:after{inset:17px;border-style:solid;animation-direction:reverse;animation-duration:3s}
+.analysis-progress-orbit span{position:absolute;top:8px;left:29px;width:5px;height:5px;border-radius:50%;background:var(--signal);box-shadow:0 0 12px var(--signal)}
+.analysis-progress-orbit i{position:absolute;top:28px;left:28px;width:6px;height:6px;border-radius:50%;background:var(--signal)}
+@keyframes tip-orbit-spin{to{transform:rotate(360deg)}}
+.analysis-progress-steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;max-width:720px;margin:0 auto;padding:0;list-style:none;text-align:left}
+.analysis-progress-steps li{display:flex;align-items:center;gap:8px;min-width:0;padding:11px 9px;border:1px solid rgba(148,163,184,.14);border-radius:10px;background:rgba(5,13,25,.5);color:var(--muted);font-size:11px;line-height:1.35}
+.analysis-progress-steps li span{flex:none;color:var(--dim);font:600 10px var(--mono)}
+.analysis-progress-steps li.is-active{border-color:rgba(88,213,245,.55);color:var(--text);background:rgba(88,213,245,.08)}
+.analysis-progress-steps li.is-active span{color:var(--signal)}
+.analysis-progress-steps li.is-complete{border-color:rgba(52,211,153,.3);color:#86efac}
+.analysis-progress-steps li.is-complete span{color:#86efac}
+.analysis-progress-note{max-width:620px;margin:18px auto 0;color:var(--muted);font-size:11px;line-height:1.5}
+@media(max-width:700px){.analysis-progress-steps{grid-template-columns:repeat(2,minmax(0,1fr))}.analysis-progress-steps li{font-size:10px}}
+@media(prefers-reduced-motion:reduce){.analysis-progress-track span,.analysis-progress-orbit:before,.analysis-progress-orbit:after{animation:none}}
