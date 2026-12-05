@@ -463,7 +463,7 @@ async function inspectSslTls(domain) {
 
 async function discoverSubdomains(domain) {
   // Passive Certificate Transparency discovery only; no brute-force or active probing.
-  const root = domain.toLowerCase().replace(/\\.$/, "");
+  const root = domain.toLowerCase().replace(/\.$/, "");
   try {
     const url = "https://crt.sh/?q=" + encodeURIComponent("%." + root) + "&output=json";
     const response = await fetch(url, { headers: { "accept": "application/json" }, signal: AbortSignal.timeout(10000) });
@@ -476,11 +476,11 @@ async function discoverSubdomains(domain) {
     }
     const found = new Set();
     for (const entry of payload) {
-      const names = String(entry.name_value || "").split(/[\\r\\n,]+/);
+      const names = String(entry.name_value || "").split(/[\r\n,]+/);
       for (const raw of names) {
-        const name = raw.trim().toLowerCase().replace(/^\\*\\./, "");
+        const name = raw.trim().toLowerCase().replace(/^\*\./, "");
         if (!name || name === root || !name.endsWith("." + root) || name.length > 253) continue;
-        if (/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,}$/.test(name)) found.add(name);
+        if (/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/.test(name)) found.add(name);
       }
     }
     const subdomains = [...found].sort().slice(0, 500);
@@ -704,8 +704,8 @@ async function discoverRelatedDomains(domain, env) {
     const similarPayload = similarResponse.ok ? await similarResponse.json() : [];
     const exact = new Set();
     for (const entry of Array.isArray(exactPayload) ? exactPayload : []) {
-      for (const raw of String(entry.name_value || entry.common_name || "").split(/[\\r\\n,]+/)) {
-        const name = raw.trim().toLowerCase().replace(/^\\*\\./, "");
+      for (const raw of String(entry.name_value || entry.common_name || "").split(/[\r\n,]+/)) {
+        const name = raw.trim().toLowerCase().replace(/^\*\./, "");
         const parts = name.split(".");
         if (parts.length === 2 && parts[0] === label && /^[a-z]{2,}$/.test(parts[1]) && isValidDomain(name)) exact.add(name);
       }
@@ -713,8 +713,8 @@ async function discoverRelatedDomains(domain, env) {
     result.exactTldCandidates = [...exact].filter(name => name !== root).sort().slice(0, 20);
     const similar = new Set();
     for (const entry of Array.isArray(similarPayload) ? similarPayload : []) {
-      for (const raw of String(entry.name_value || entry.common_name || "").split(/[\\r\\n,]+/)) {
-        const name = raw.trim().toLowerCase().replace(/^\\*\\./, "");
+      for (const raw of String(entry.name_value || entry.common_name || "").split(/[\r\n,]+/)) {
+        const name = raw.trim().toLowerCase().replace(/^\*\./, "");
         if (!isValidDomain(name)) continue;
         const registrable = getRegistrableDomain(name);
         const candidateLabel = registrable.split(".")[0];
