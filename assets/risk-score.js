@@ -8,8 +8,8 @@ var severity={Critical:96,Warning:76,Moderate:48,Informational:12,Secure:0};
 function el(tag,cls,txt){var n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined&&txt!==null)n.textContent=String(txt);return n;}
 function cap(n){return Math.max(0,Math.min(100,n));}
 function providerScore(s){
- if(!s||s.error||s.status==="not_configured"||!s.metrics)return null;
- var m=s.metrics,v=null,detail="";
+ if(!s||s.error||s.status==="not_configured")return null;
+ var m=s.metrics||{},v=null,detail="";
  if(s.name==="VirusTotal"&&Number(m.total)>0){v=cap((Number(m.malicious||0)+Number(m.suspicious||0)*.5)/Number(m.total)*100);detail=(m.malicious||0)+" malicious, "+(m.suspicious||0)+" suspicious of "+m.total+" engines";}
  else if(s.name==="AbuseIPDB"&&Number.isFinite(Number(m.abuseConfidenceScore))){v=cap(Number(m.abuseConfidenceScore));detail="Abuse confidence "+v+"/100";}
  else if(s.name==="AlienVault OTX"&&Number.isFinite(Number(m.pulseCount))){v=cap(Number(m.pulseCount)*20);detail=m.pulseCount+" related OTX pulse(s)";}
