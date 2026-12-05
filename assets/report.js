@@ -30,8 +30,11 @@
   /* ---------- sticky navigation ---------- */
   var TARGETS = [
     ['Overview', 'scope-report-overview'],
-    ['Risk', 'report-risk'],
-    ['Severity findings', 'evidence-risk-report']
+    ['Risk score', 'evidence-risk-report'],
+    ['Severity findings', 'scope-dns-evidence'],
+    ['Provider intelligence', 'scope-provider-results'],
+    ['DNS & registration', 'scope-infrastructure'],
+    ['Hosting', 'scope-hosting']
   ];
 
   function ensureNav() {
