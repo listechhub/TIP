@@ -19,7 +19,6 @@
     <nav class="topbar-nav" aria-label="Primary navigation">
       <a class="topbar-link active" href="./" aria-current="page">Dashboard</a>
       <a class="topbar-link" href="analysis.html">Deep analysis</a>
-      <a class="topbar-link" href="analysis.html#riskradar-dns">DNS inspection</a>
     </nav>
     <span class="status"><i></i> Community threat intelligence</span>
   </header>
@@ -30,8 +29,15 @@
         <p class="eyebrow">Security operations overview</p>
         <h1>Threat intelligence.<br><span>Clear priorities. Deeper answers.</span></h1>
         <p>Start with a focused security overview, identify what needs attention, then open the deep analysis workspace for module-by-module evidence and technical details.</p>
+        <form class="dashboard-quick-form" action="analysis.html" method="get">
+          <label for="dashboard-indicator">Quick indicator lookup</label>
+          <div class="dashboard-quick-row">
+            <input id="dashboard-indicator" name="indicator" type="text" autocomplete="off" placeholder="Enter IP address, domain or URL" required>
+            <button type="submit">Continue to deep analysis <span>→</span></button>
+          </div>
+          <p>Enter one indicator here. TIP will run checks only after you start the investigation on the next page.</p>
+        </form>
         <div class="home-actions">
-          <a class="primary-link" href="analysis.html#lookup-form">Start an investigation <span>→</span></a>
           <a class="secondary-link" href="analysis.html#scope-directory">Explore inspection coverage</a>
         </div>
       </div>
@@ -66,9 +72,6 @@
       <div class="workspace-grid">
         <a class="workspace-card workspace-featured" href="analysis.html#lookup-form">
           <span class="workspace-icon">IOC</span><div><span class="workspace-label">PRIMARY WORKSPACE</span><h3>Indicator investigation</h3><p>Look up IPv4, IPv6, domains and URLs. Review provider intelligence, provisional risk, DNS and registration enrichment.</p></div><span class="workspace-arrow">→</span>
-        </a>
-        <a class="workspace-card" href="analysis.html#riskradar-dns">
-          <span class="workspace-icon">DNS</span><div><span class="workspace-label">INFRASTRUCTURE</span><h3>DNS discovery &amp; validation</h3><p>Compare Cloudflare resolver evidence with the RiskRadar DNS inspection engine on Render.</p></div><span class="workspace-arrow">→</span>
         </a>
         <a class="workspace-card" href="analysis.html#scope-directory">
           <span class="workspace-icon">18</span><div><span class="workspace-label">TECHNICAL COVERAGE</span><h3>18 inspection modules</h3><p>Explore module coverage, detailed evidence, validation states and known inspection limitations.</p></div><span class="workspace-arrow">→</span>
