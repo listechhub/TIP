@@ -262,7 +262,7 @@
     window.dispatchEvent(new CustomEvent("tip:dns-inspection-complete", { detail: data }));
   }
 
-  async function inspectDomain(domain, selectors = []) {
+  async function inspectDomain(domain, selectors = [], hostname = domain) {
     if (!apiBase) {
       status.textContent = "DNS API unavailable";
       message.textContent = "The TIP API base URL is not configured.";
@@ -277,7 +277,7 @@
       const response = await fetch(apiBase + "/api/dns/inspect", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ domain: cleanDomain, dkim_selectors: selectors.slice(0, 10) })
+        body: JSON.stringify({ domain: cleanDomain, hostname: String(hostname || cleanDomain).trim(), dkim_selectors: selectors.slice(0, 10) })
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || data.detail || "DNS inspection failed (HTTP " + response.status + ").");
@@ -286,7 +286,7 @@
       status.textContent = overall === "both_available" ? "Cloudflare + Render DNS inspections complete"
         : overall === "partial" ? "DNS inspection partially complete · see both engine results"
         : "DNS inspection results returned";
-      message.textContent = "Both DNS engines were requested for " + (data.domain || cleanDomain) + ". Each result and any engine error is displayed separately; no successful result is discarded.";
+      message.textContent = "DNS records and registration were checked for " + (data.domain || cleanDomain) + "; web and TLS checks targeted " + (data.hostname || hostname || cleanDomain) + ". Each engine result and any error is displayed separately.";
 
       return { ok: true, data };
     } catch (error) {
