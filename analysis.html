@@ -17,9 +17,9 @@
 <link rel="stylesheet" href="assets/report.css?v=transparent-progress-20261205-1">
   <script src="config.js"></script>
   <script defer src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-  <script defer src="assets/app.js?v=transparent-progress-20261205-1"></script>
+  <script defer src="assets/app.js?v=domain-pattern-20261205-1"></script>
   <script defer src="assets/live.js?v=1"></script>
-  <script defer src="assets/dns.js?v=table-columns-20261205-2"></script>
+  <script defer src="assets/dns.js?v=domain-pattern-20261205-1"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
   <script defer src="assets/geomap.js?v=3"></script>
   
@@ -49,10 +49,10 @@
       <form id="lookup-form" class="search-panel">
         <label for="indicator">IP address, domain or URL</label>
         <div class="search-row">
-          <input id="indicator" name="indicator" autocomplete="off" placeholder="e.g. 8.8.8.8 or example.com" required>
+          <input id="indicator" name="indicator" autocomplete="off" placeholder="e.g. 8.8.8.8, www.example.com, *.example.com or example.*" required>
           <button id="lookup-button" type="submit">Run deep analysis</button>
         </div>
-        <p class="hint">Only submit indicators you are authorized to investigate. Submitted URLs are checked as indicators; this service does not visit them.</p>
+        <p class="hint">Supports IPs, domains, URLs, *.example.com subdomain scopes and example.* TLD patterns. Pattern results are passive candidate discovery, not proof of ownership. Only investigate assets you are authorized to assess.</p>
       </form>
     </section>
     <section id="scope-directory" hidden class="scope-directory" aria-labelledby="scope-directory-title">
