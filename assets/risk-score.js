@@ -1,7 +1,9 @@
 /* Composite evidence-based score. Unavailable checks reduce coverage, never risk. */
 (function(){
 "use strict";
-var root=document.getElementById("results"), state={lookup:null,dns:null,enrichmentError:null};
+var root=document.getElementById("results");
+var saved={};try{saved=JSON.parse(localStorage.getItem("tip-current-evidence-v1")||"{}");}catch(e){}
+var state={lookup:saved.lookup||null,dns:saved.dns||null,enrichmentError:saved.enrichmentError||null};
 if(!root)return;
 var weights={1:1.25,2:.65,3:1.2,4:1,5:1.25,6:1,7:.8,8:.8,9:.65,10:1.25,11:.9,12:.55,13:.65,14:.9,17:.85,18:1,19:.5};
 var severity={Critical:96,Warning:76,Moderate:48,Informational:0,Secure:0};
@@ -42,11 +44,9 @@ function render(){
  [[coverage===null?"—":coverage+"%","Module coverage"],[assessed.length+" / "+(modules.length||"—"),"Modules assessed"],[providers.length,"Providers with usable scores"],[evidence.length,"Risk evidence items"]].forEach(function(p){var c=el("div","ers-metric");c.append(el("strong","",p[0]),el("span","",p[1]));metrics.append(c);});
  var meter=el("div","ers-meter"),fill=el("span","");fill.style.width=score===null?"0%":score+"%";fill.dataset.level=level.toLowerCase();meter.append(fill);
  var note=el("p","ers-note",score===null?"No usable scoring evidence returned yet. Run applicable inspections and configure supported providers.":"A weighted estimate of returned evidence, not a certification. A severity floor prevents a serious finding being hidden by unrelated passing checks.");
- var countBox=el("div","ers-counts");Object.keys(counts).forEach(function(k){var b=el("button","ers-count ers-count-"+k.toLowerCase().replace(/\\s+/g,"-"),k+": "+counts[k]);b.type="button";b.setAttribute("aria-pressed","false");b.addEventListener("click",function(){var active=b.getAttribute("aria-pressed")!=="true";Array.prototype.forEach.call(countBox.children,function(x){x.setAttribute("aria-pressed","false");});b.setAttribute("aria-pressed",String(active));var rows=evidenceBox.querySelectorAll(".ers-evidence-item");Array.prototype.forEach.call(rows,function(row){row.hidden=active&&row.classList.contains("ers-evidence-"+k.toLowerCase())===false;});});countBox.append(b);});
- var evidenceBox=el("div","ers-evidence");evidenceBox.append(el("h4","","Evidence contributing to risk"));
- if(evidence.length){evidence.slice(0,30).forEach(function(x){var row=el("article","ers-evidence-item ers-evidence-"+x.level.toLowerCase());row.append(el("span","ers-evidence-level",x.level),el("strong","",x.title),el("p","",x.detail),el("small","",x.source));evidenceBox.append(row);});if(evidence.length>30)evidenceBox.append(el("p","ers-note","Showing 30 of "+evidence.length+" risk items; full evidence remains in the detailed module reports."));}
- else evidenceBox.append(el("p","ers-note","No risk-elevating evidence returned. This is not a clean bill of health; review coverage and the detailed module results."));
- var limits=el("div","ers-limitations");limits.append(el("strong","","Coverage & limitations"),el("p","","Error, unavailable, not assessed and not applicable checks are excluded from the score. They reduce coverage and confidence; they are never counted as passing."));
+ var countBox=el("div","ers-counts");Object.keys(counts).forEach(function(k){var b=el("button","ers-count ers-count-"+k.toLowerCase().replace(/\\s+/g,"-"),k+": "+counts[k]);b.type="button";b.setAttribute("aria-pressed","false");b.addEventListener("click",function(){if(k==="Error"||k==="Not assessed")return;window.location.href="evidence.html?severity="+encodeURIComponent(k.toLowerCase());});countBox.append(b);});
+ var evidenceBox=el("div","ers-evidence");evidenceBox.append(el("h4","","Detailed findings are in Evidence"),el("p","ers-note","Select a severity count above to open the matching technical findings and supporting evidence."));
+  var limits=el("div","ers-limitations");limits.append(el("strong","","Coverage & limitations"),el("p","","Error, unavailable, not assessed and not applicable checks are excluded from the score. They reduce coverage and confidence; they are never counted as passing."));
  var excluded=modules.filter(function(m){return !m||["Not assessed","Error"].includes(m.risk_level);}).length;
  if(excluded)limits.append(el("p","",excluded+" module(s) are unavailable, errored or not assessed. Some checks require an authorised active scanner or additional asset inventory."));
  if(state.enrichmentError)limits.append(el("p","","Infrastructure enrichment: "+state.enrichmentError));
