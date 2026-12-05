@@ -139,7 +139,7 @@ async function inspectRemainingModules(domain, headerResult, subdomainResult, cl
   const sourceMapFindings = [];
   if (page && html) {
     const pageUrl = new URL(page.url);
-    const scriptPaths = [...html.matchAll(/<script\\b[^>]*\\bsrc\\s*=\\s*["']([^"']+)["'][^>]*>/gi)]
+    const scriptPaths = [...html.matchAll(/<script\b[^>]*\bsrc\s*=\s*["']([^"']+)["'][^>]*>/gi)]
       .map(match => match[1]).slice(0, 8);
     const scriptUrls = scriptPaths.map(path => { try { return new URL(path, pageUrl); } catch { return null; } })
       .filter(url => url && url.origin === pageUrl.origin);
@@ -148,7 +148,7 @@ async function inspectRemainingModules(domain, headerResult, subdomainResult, cl
         const response = await fetch(scriptUrl.toString(), { redirect: "follow", signal: AbortSignal.timeout(5000) });
         if (!response.ok) return;
         const scriptText = await response.text();
-        const match = scriptText.slice(-200000).match(/(?:\\/\\/[#@]\\s*sourceMappingURL=|\\/\\*[#@]\\s*sourceMappingURL=)([^\\s*]+)/);
+        const match = scriptText.slice(-200000).match(/(?:\/\/[#@]\s*sourceMappingURL=|\/\\*[#@]\s*sourceMappingURL=)([^\s*]+)/);
         if (!match) return;
         const mapUrl = new URL(match[1], scriptUrl);
         if (mapUrl.origin !== pageUrl.origin) return;
@@ -223,7 +223,7 @@ async function inspectRemainingModules(domain, headerResult, subdomainResult, cl
       id: 19,
       name: "Public Disclosure & Metadata",
       status: page ? "informational" : "unavailable",
-      summary: "Public disclosure checks: security.txt " + (securityTxt ? "found" : "not found") + "; robots.txt " + (robots ? "available" : "not available") + "; sitemap.xml " + (sitemap ? "available" : "not available") + ". Public source-map files are not fetched or tested.",
+      summary: "Public disclosure checks: security.txt " + (securityTxt ? "found" : "not found") + "; robots.txt " + (robots ? "available" : "not available") + "; sitemap.xml " + (sitemap ? "available" : "not available") + ". Same-origin source-map references are checked for public accessibility; source-map contents are not downloaded.",
       findings: [
         ...(securityTxt ? ["security.txt published at " + securityTxtUrl] : []),
         ...(generator ? ["Generator metadata disclosed: " + generator] : []),
