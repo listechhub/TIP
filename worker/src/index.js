@@ -694,9 +694,18 @@ async function discoverRelatedDomains(domain, env) {
       discoverSubdomains(root)
     ]);
     const [exactResponse, subdomainDiscovery] = queries;
-    result.subdomains = subdomainDiscovery.subdomains || [];
+    const discoveredSubdomains = (subdomainDiscovery.subdomains || []).slice(0, 60);
     result.subdomainStatus = subdomainDiscovery.status;
     result.subdomainError = subdomainDiscovery.error || null;
+    const [activeTldCandidates, activeSubdomains] = await Promise.all([
+      validateActiveDomains(result.exactTldCandidates),
+      validateActiveDomains(discoveredSubdomains)
+    ]);
+    result.exactTldCandidates = activeTldCandidates.filter(item => item.active).map(item => item.domain);
+    result.subdomains = activeSubdomains.filter(item => item.active).map(item => item.domain);
+    result.inactiveTldCount = activeTldCandidates.filter(item => !item.active).length;
+    result.inactiveSubdomainCount = activeSubdomains.filter(item => !item.active).length;
+    result.activityValidation = "Public DNS A/AAAA resolution";
     const exactPayload = exactResponse.ok ? await exactResponse.json() : [];
     const exact = new Set();
     for (const entry of Array.isArray(exactPayload) ? exactPayload : []) {
@@ -712,6 +721,36 @@ async function discoverRelatedDomains(domain, env) {
   } catch (error) {
     return { ...result, status: "unavailable", error: error?.name === "TimeoutError" ? "Related-domain certificate search timed out." : "Related-domain certificate search failed." };
   }
+}
+
+async function validateActiveDomains(domains) {
+  const unique = [...new Set((domains || []).filter(domain => isValidDomain(domain)))];
+  const results = [];
+  const batchSize = 8;
+  for (let offset = 0; offset < unique.length; offset += batchSize) {
+    const batch = unique.slice(offset, offset + batchSize);
+    const checked = await Promise.all(batch.map(async domain => {
+      const checks = await Promise.all(["A", "AAAA"].map(async type => {
+        try {
+          const response = await fetch(
+            "https://cloudflare-dns.com/dns-query?name=" + encodeURIComponent(domain) + "&type=" + type,
+            { headers: { accept: "application/dns-json" }, signal: AbortSignal.timeout(5000) }
+          );
+          if (!response.ok) return [];
+          const data = await response.json();
+          return data.Status === 0 && Array.isArray(data.Answer)
+            ? data.Answer.filter(answer => answer.type === (type === "A" ? 1 : 28) && answer.data).map(answer => String(answer.data))
+            : [];
+        } catch {
+          return [];
+        }
+      }));
+      const addresses = [...new Set(checks.flat())];
+      return { domain, active: addresses.length > 0, addresses };
+    }));
+    results.push(...checked);
+  }
+  return results;
 }
 
 async function queryThreatProviders(type, indicator, env) {
