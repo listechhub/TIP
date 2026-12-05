@@ -215,6 +215,10 @@
 
     const list = document.querySelector("#sources");
     list.replaceChildren();
+    const domainDiscoveryPanel = document.querySelector("#scope-domain-discovery");
+    const domainDiscoveryList = document.querySelector("#domain-discovery-results");
+    if (domainDiscoveryList) domainDiscoveryList.replaceChildren();
+    if (domainDiscoveryPanel) domainDiscoveryPanel.hidden = true;
     if (data.inputMode === "tld_pattern") {
       const discoveryRow = document.createElement("div");
       discoveryRow.className = "source";
@@ -230,8 +234,8 @@
       discoveryRow.append(discoveryLeft, discoveryValue);
       list.append(discoveryRow);
     }
-    const renderSubdomainDiscovery = (headingText, discovery) => {
-      if (!discovery) return;
+    const renderSubdomainDiscovery = (headingText, discovery, target = list) => {
+      if (!discovery || !target) return;
       const row = document.createElement("div");
       row.className = "source";
       const left = document.createElement("div");
@@ -247,9 +251,11 @@
       right.className = "value";
       right.textContent = discovery.status === "unavailable" ? "Unavailable" : names.length + " found";
       row.append(left, right);
-      list.append(row);
+      target.append(row);
     };
     if (data.relatedDomainDiscovery) {
+      if (domainDiscoveryPanel) domainDiscoveryPanel.hidden = false;
+      const discoveryList = domainDiscoveryList || list;
       const related = data.relatedDomainDiscovery;
       const renderNameGroup = (title, names, note) => {
         const row = document.createElement("div");
@@ -264,7 +270,7 @@
         right.className = "value";
         right.textContent = names.length + " found";
         row.append(left, right);
-        list.append(row);
+        discoveryList.append(row);
       };
       renderNameGroup("Related exact-name TLD domains", related.exactTldCandidates || [],
         related.error || "No exact-name TLD candidates were returned by passive certificate records.");
@@ -299,12 +305,20 @@
           sourceDetail.textContent = source.error || source.summary || "No provider summary returned.";
           sourceLeft.append(sourceName, sourceDetail);
           sourceRow.append(sourceLeft);
-          list.append(sourceRow);
+          discoveryList.append(sourceRow);
         });
       });
     }
     if (data.inputMode === "subdomain_wildcard") {
-      renderSubdomainDiscovery("Passive subdomain discovery · " + (data.canonicalDomain || data.hostname), data.subdomainDiscovery);
+      if (domainDiscoveryPanel) domainDiscoveryPanel.hidden = false;
+      renderSubdomainDiscovery("Passive subdomain discovery · " + (data.canonicalDomain || data.hostname), data.subdomainDiscovery, domainDiscoveryList || list);
+    }
+    if (data.type === "domain" && !data.relatedDomainDiscovery && domainDiscoveryList) {
+      if (domainDiscoveryPanel) domainDiscoveryPanel.hidden = false;
+      const notice = document.createElement("p");
+      notice.className = "domain-discovery-notice";
+      notice.textContent = "Domain discovery data was not returned by the API. The Cloudflare Worker may need the latest domain-discovery update deployed. Provider reputation results are shown separately above.";
+      domainDiscoveryList.append(notice);
     }
     if (Array.isArray(data.patternResults) && data.patternResults.length) {
       data.patternResults.forEach(candidate => {
