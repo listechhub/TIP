@@ -274,11 +274,9 @@
       };
       renderNameGroup("Related exact-name TLD domains", related.exactTldCandidates || [],
         related.error || "No exact-name TLD candidates were returned by passive certificate records.");
-      renderNameGroup("Possible similar-name domains · unverified", related.similarNameCandidates || [],
-        related.error || "No similar-name candidates were returned by passive certificate records.");
       renderNameGroup("Discovered subdomains · " + (data.canonicalDomain || data.indicator),
         related.subdomains || [], related.subdomainError || "No subdomains were returned by passive certificate records.");
-      (data.relatedDomainResults || []).forEach(candidate => {
+      (data.relatedDomainResults || []).filter(candidate => candidate.category === "Exact-name TLD").forEach(candidate => {
         const row = document.createElement("div");
         row.className = "source";
         const left = document.createElement("div");
