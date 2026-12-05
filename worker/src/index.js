@@ -108,18 +108,25 @@ export default {
         const pattern = parseDomainPattern(indicator);
         if (pattern.kind === "subdomain_wildcard") {
           const canonicalDomain = getRegistrableDomain(pattern.rootDomain);
-          const sources = await queryThreatProviders("domain", canonicalDomain, env);
+          const [sources, subdomainDiscovery] = await Promise.all([
+            queryThreatProviders("domain", canonicalDomain, env),
+            discoverSubdomains(canonicalDomain)
+          ]);
           return json({
             indicator, type: "domain", inputMode: "subdomain_wildcard",
             canonicalDomain, hostname: pattern.rootDomain,
-            pattern: { kind: pattern.kind, scope: "All observed subdomains under " + pattern.rootDomain },
+            pattern: { kind: pattern.kind, scope: "All observed subdomains under " + canonicalDomain },
+            subdomainDiscovery,
             checkedAt: new Date().toISOString(), sources, riskAssessment: calculateReputationRisk(sources)
           }, 200, headers);
         }
         const discovery = await discoverTldPatternCandidates(pattern.label);
         const candidateResults = await Promise.all(discovery.candidates.map(async domain => {
-          const sources = await queryThreatProviders("domain", domain, env);
-          return { domain, sources, riskAssessment: calculateReputationRisk(sources) };
+          const [sources, subdomainDiscovery] = await Promise.all([
+            queryThreatProviders("domain", domain, env),
+            discoverSubdomains(domain)
+          ]);
+          return { domain, sources, riskAssessment: calculateReputationRisk(sources), subdomainDiscovery };
         }));
         const validScores = candidateResults.map(item => item.riskAssessment).filter(item => Number.isFinite(item.score));
         const worst = validScores.sort((a,b) => b.score - a.score)[0] || null;
@@ -649,7 +656,9 @@ async function discoverTldPatternCandidates(label) {
     for (const entry of payload) {
       for (const raw of String(entry.name_value || entry.common_name || "").split(/[\r\n,]+/)) {
         const name = raw.trim().toLowerCase().replace(/^\*\./, "");
-        if (name.startsWith(label + ".") && name.split(".").length === 2 && isValidDomain(name)) candidates.add(name);
+        // Exact label + exactly one public suffix label only; reject nested names and lookalike labels.
+        if (new RegExp("^" + label.replace(/[.*+?^${}()|[\]\\]/g, "\\        if (name.startsWith(label + ".") && name.split(".").length === 2 && isValidDomain(name)) candidates.add(name);") + "\\.[a-z]{2,}$").test(name) &&
+            name.split(".").length === 2 && isValidDomain(name)) candidates.add(name);
       }
     }
     return { status: "available", source: "crt.sh Certificate Transparency", candidates: [...candidates].sort().slice(0, 12), note: "Candidates are names observed in public certificate records. They require independent verification and are not proof of ownership or current reachability." };
