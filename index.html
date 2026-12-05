@@ -29,14 +29,15 @@
         <p class="eyebrow">Security operations overview</p>
         <h1>Threat intelligence.<br><span>Clear priorities. Deeper answers.</span></h1>
         <p>Start with a focused security overview, identify what needs attention, then open the deep analysis workspace for module-by-module evidence and technical details.</p>
-        <form class="dashboard-quick-form" action="analysis.html" method="get">
+        <form class="dashboard-quick-form" id="dashboard-quick-form">
           <label for="dashboard-indicator">Quick indicator lookup</label>
           <div class="dashboard-quick-row">
             <input id="dashboard-indicator" name="indicator" type="text" autocomplete="off" placeholder="Enter IP address, domain or URL" required>
-            <button type="submit">Continue to deep analysis <span>→</span></button>
+            <button id="dashboard-check-button" type="submit">Check reputation <span>→</span></button>
           </div>
-          <p>Enter one indicator here. TIP will run checks only after you start the investigation on the next page.</p>
+          <p>Get a quick reputation score here. Full technical inspection is optional and opens only when you choose it.</p>
         </form>
+        <section id="dashboard-quick-results" class="dashboard-quick-results" aria-live="polite" hidden></section>
         <div class="home-actions">
           <a class="secondary-link" href="analysis.html#scope-directory">Explore inspection coverage</a>
         </div>
@@ -99,5 +100,7 @@
     </section>
     <footer><span>Threat Intelligence Platform</span><span>Investigative context only · Validate findings before operational decisions.</span></footer>
   </main>
+  <script src="config.js"></script>
+  <script defer src="assets/dashboard-lookup.js?v=dashboard-reputation-20261205-1"></script>
 </body>
 </html>
