@@ -53,3 +53,24 @@
 .dashboard-quick-row button span{font-size:17px;margin-left:5px}
 .dashboard-quick-form>p{margin:9px 0 0;color:var(--muted);font-size:11px;line-height:1.5}
 @media(max-width:620px){.dashboard-quick-row{flex-direction:column}.dashboard-quick-row button{width:100%}}
+
+.dashboard-quick-results{max-width:760px;margin-top:14px;padding:18px;border:1px solid var(--line-2);border-radius:12px;background:#0b1726}
+.dashboard-quick-results[hidden]{display:none}
+.dashboard-result-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}
+.dashboard-result-indicator{margin:0;color:var(--muted);font:11px var(--mono);overflow-wrap:anywhere}
+.dashboard-result-score{display:flex;align-items:baseline;gap:9px;margin-top:8px}
+.dashboard-result-score strong{font:600 32px var(--mono);color:var(--signal)}
+.dashboard-result-score span{font-size:13px;color:var(--text)}
+.dashboard-result-meta{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:15px 0}
+.dashboard-result-meta>div{padding:11px;border:1px solid var(--line);border-radius:8px;background:rgba(255,255,255,.025)}
+.dashboard-result-meta strong,.dashboard-result-meta small{display:block}
+.dashboard-result-meta strong{font-size:13px}.dashboard-result-meta small{margin-top:4px;color:var(--muted);font-size:10px}
+.dashboard-reputation-list{display:grid;gap:7px;margin-top:12px}
+.dashboard-reputation-row{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid var(--line);font-size:11px}
+.dashboard-reputation-row span{color:var(--muted);text-align:right}
+.dashboard-result-actions{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:16px}
+.dashboard-deep-link{display:inline-flex;padding:10px 13px;border-radius:8px;background:var(--signal);color:#04202b;text-decoration:none;font-size:12px;font-weight:700}
+.dashboard-result-note,.dashboard-result-error{color:var(--muted);font-size:11px;line-height:1.55}
+.dashboard-result-error{color:#ff9d9d}
+.dashboard-quick-row button:disabled{opacity:.65;cursor:wait}
+@media(max-width:620px){.dashboard-result-meta{grid-template-columns:1fr}.dashboard-result-head{display:block}}
