@@ -109,7 +109,8 @@ export default {
         checkURLhaus(type, indicator, abuseKey),
         checkThreatFox(type, indicator, abuseKey)
       ]);
-      return json({ indicator, type, checkedAt: new Date().toISOString(), sources }, 200, headers);
+      const riskAssessment = calculateReputationRisk(sources);
+      return json({ indicator, type, checkedAt: new Date().toISOString(), sources, riskAssessment }, 200, headers);
     }
     return json({ error: "Not found" }, 404, headers);
   }
@@ -562,6 +563,76 @@ function detectType(value) {
   if (value.includes(":") && /^[0-9a-f:]+$/i.test(value) && value.length <= 45) return "ip";
   if (value.length <= 253 && /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/i.test(value)) return "domain";
   return null;
+}
+
+function calculateReputationRisk(sources) {
+  const signals = [];
+  const context = [];
+
+  for (const source of sources) {
+    if (!source || source.error || source.status === "not_configured") continue;
+    const m = source.metrics || {};
+
+    if (source.name === "VirusTotal" && Number(m.total) > 0) {
+      const malicious = Math.max(0, Number(m.malicious) || 0);
+      const suspicious = Math.max(0, Number(m.suspicious) || 0);
+      const score = Math.min(100, ((malicious + suspicious * 0.5) / Number(m.total)) * 100);
+      if (malicious > 0 || suspicious > 0) signals.push({ source: source.name, score, evidence: malicious + " malicious and " + suspicious + " suspicious detection(s) out of " + m.total + " engines", type: "detection_ratio" });
+      else context.push({ source: source.name, detail: "No malicious or suspicious detections in the returned engine report." });
+    } else if (source.name === "AbuseIPDB" && Number.isFinite(m.abuseConfidenceScore)) {
+      const score = Math.max(0, Math.min(100, Number(m.abuseConfidenceScore)));
+      if (score > 0) signals.push({ source: source.name, score, evidence: score + "% abuse confidence across " + (Number(m.totalReports) || 0) + " report(s)", type: "provider_confidence" });
+      else context.push({ source: source.name, detail: "Abuse confidence returned as 0%." });
+    } else if (source.name === "urlscan.io" && Array.isArray(source.results)) {
+      const malicious = source.results.filter(item => item.malicious === true);
+      if (malicious.length) {
+        const highest = Math.max(...malicious.map(item => Math.max(0, Math.min(100, Number(item.score) || 0))));
+        signals.push({ source: source.name, score: Math.max(80, highest), evidence: malicious.length + " of " + source.results.length + " recent returned scan(s) marked malicious", type: "malicious_verdict" });
+      } else if (source.results.length) context.push({ source: source.name, detail: "No malicious verdict among the recent returned scans." });
+    } else if (source.name === "abuse.ch URLhaus" && Array.isArray(source.results) && source.results.length) {
+      const online = source.results.filter(item => String(item.status || "").toLowerCase() === "online").length;
+      const offline = source.results.filter(item => String(item.status || "").toLowerCase() === "offline").length;
+      const score = online ? 95 : offline === source.results.length ? 60 : 80;
+      signals.push({ source: source.name, score, evidence: source.results.length + " malware URL record(s); " + online + " currently online and " + offline + " offline", type: "malware_database_match" });
+    } else if (source.name === "abuse.ch ThreatFox" && Array.isArray(source.results) && source.results.length) {
+      const confidence = Math.max(...source.results.map(item => Math.max(0, Math.min(100, Number(item.confidence) || 0))));
+      signals.push({ source: source.name, score: Math.max(70, confidence), evidence: source.results.length + " matching threat IOC(s); highest reported confidence " + confidence + "%", type: "threat_ioc_match" });
+    } else if (source.name === "AlienVault OTX" && Number(m.pulseCount) > 0) {
+      context.push({ source: source.name, detail: m.pulseCount + " associated pulse(s); pulse count is contextual and is not treated as proof of malicious activity." });
+    }
+  }
+
+  if (!signals.length) {
+    const usable = sources.filter(source => source && !source.error && source.status !== "not_configured").length;
+    return {
+      score: usable ? 0 : null,
+      level: usable ? "Low" : "Insufficient data",
+      status: usable ? "no_positive_malicious_match" : "insufficient_data",
+      confidence: usable ? "Limited" : "Unavailable",
+      contributingSources: [],
+      supportingContext: context,
+      explanation: usable
+        ? "No positive malicious evidence was returned by the usable sources. This is not proof that the indicator is safe."
+        : "No usable provider results were available to calculate a reputation score."
+    };
+  }
+
+  signals.sort((a, b) => b.score - a.score);
+  const strongest = signals[0];
+  const corroborationBonus = Math.min(15, (signals.length - 1) * 5);
+  const score = Math.min(100, Math.round(strongest.score + corroborationBonus));
+  const level = score >= 70 ? "Critical" : score >= 40 ? "High" : score >= 20 ? "Moderate" : "Low";
+  return {
+    score,
+    level,
+    status: "malicious_evidence_detected",
+    confidence: signals.length >= 2 ? "Corroborated" : "Single-source",
+    strongestSignal: strongest.source,
+    corroborationBonus,
+    contributingSources: signals,
+    supportingContext: context,
+    explanation: "The score starts with the strongest source-backed malicious signal and adds up to 15 points when independent providers corroborate the indicator. Informational pulse counts do not independently raise risk."
+  };
 }
 
 async function checkVirusTotal(type, value, key) {
