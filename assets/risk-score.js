@@ -24,7 +24,7 @@ function render(){
  var assessed=modules.filter(function(m){return m&&!["Not assessed","Error"].includes(m.risk_level);});
  var moduleScores=assessed.filter(function(m){return m.id!==15&&m.id!==16&&severity[m.risk_level]!==undefined;}).map(function(m){return{name:m.name||("Module "+m.id),score:severity[m.risk_level],weight:weights[m.id]||.75,level:m.risk_level,findings:Array.isArray(m.findings)?m.findings:[],summary:m.summary||"",source:"Inspection module"};});
  var providers=(state.lookup&&Array.isArray(state.lookup.sources)?state.lookup.sources:[]).map(providerScore).filter(Boolean);
- var all=moduleScores.concat(providers.map(function(p){return{name:p.name,score:p.score,weight:p.weight,level:p.score>=85?"Critical":p.score>=65?"Warning":p.score>=35?"Moderate":p.score>0?"Informational":"Secure",findings:[p.detail],summary:p.detail,source:"Reputation provider"}));
+ var all=moduleScores.concat(providers.map(function(p){return{name:p.name,score:p.score,weight:p.weight,level:p.score>=85?"Critical":p.score>=65?"Warning":p.score>=35?"Moderate":p.score>0?"Informational":"Secure",findings:[p.detail],summary:p.detail,source:"Reputation provider"};}));
  var weight=all.reduce(function(a,x){return a+x.weight;},0),mean=weight?all.reduce(function(a,x){return a+x.score*x.weight;},0)/weight:null;
  var peak=all.reduce(function(a,x){return Math.max(a,x.score);},0);
  var score=mean===null?null:Math.round(Math.max(mean,peak>=90?85:peak>=70?62:peak>=40?32:0));
