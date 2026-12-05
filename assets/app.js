@@ -79,6 +79,18 @@
       const inspectionDomain = data.canonicalDomain || (indicatorType === "domain" ? data.indicator.replace(/^\*\./, "") : null);
       const enrichmentIndicator = inspectionDomain || data.indicator;
       const tasks = data.inputMode === "tld_pattern" ? [] : [loadEnrichment(enrichmentIndicator)];
+      if (!inspectionDomain) {
+        const dnsStatus = document.querySelector("#dns-api-status");
+        const dnsMessage = document.querySelector("#dns-message");
+        const dnsReport = document.querySelector("#dns-report");
+        const enrichmentStatus = document.querySelector("#enrichment-status");
+        const enrichmentContent = document.querySelector("#enrichment-content");
+        if (dnsStatus) dnsStatus.textContent = "Not applicable to this input";
+        if (dnsMessage) dnsMessage.textContent = data.inputMode === "tld_pattern" ? "A TLD pattern produces candidate-domain reputation results. DNS, TLS and web checks require selecting one discovered candidate domain." : "DNS and hostname infrastructure inspection is not applicable to this indicator.";
+        if (dnsReport) { dnsReport.replaceChildren(); dnsReport.hidden = true; }
+        if (enrichmentStatus) enrichmentStatus.textContent = "Not applicable";
+        if (enrichmentContent) enrichmentContent.replaceChildren();
+      }
       if (inspectionDomain && window.TIP_DNS && typeof window.TIP_DNS.inspectDomain === "function") {
         tasks.push(window.TIP_DNS.inspectDomain(inspectionDomain, [], inspectionHostname || inspectionDomain));
       } else if (inspectionDomain) {
