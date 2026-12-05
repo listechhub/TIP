@@ -146,12 +146,16 @@ export default {
       const rawHost = type === "url" ? new URL(indicator).hostname : indicator;
       const canonicalDomain = type === "domain" || type === "url" ? getRegistrableDomain(rawHost) : null;
       const lookupIndicator = type === "domain" ? canonicalDomain : indicator;
+      const relatedDomainDiscovery = type === "domain"
+        ? await discoverRelatedDomains(canonicalDomain, env)
+        : undefined;
       const sources = await queryThreatProviders(type, lookupIndicator, env);
       const riskAssessment = calculateReputationRisk(sources);
       return json({
         indicator, type, canonicalDomain: canonicalDomain || undefined,
         hostname: type === "domain" ? rawHost : undefined,
-        checkedAt: new Date().toISOString(), sources, riskAssessment
+        checkedAt: new Date().toISOString(), sources, riskAssessment,
+        relatedDomainDiscovery
       }, 200, headers);
     }
     return json({ error: "Not found" }, 404, headers);
@@ -664,6 +668,57 @@ async function discoverTldPatternCandidates(label) {
     return { status: "available", source: "crt.sh Certificate Transparency", candidates: [...candidates].sort().slice(0, 12), note: "Candidates are names observed in public certificate records. They require independent verification and are not proof of ownership or current reachability." };
   } catch (error) {
     return { status: "unavailable", candidates: [], error: error?.name === "TimeoutError" ? "Certificate Transparency search timed out." : "Certificate Transparency search failed." };
+  }
+}
+
+async function discoverRelatedDomains(domain, env) {
+  const root = String(domain || "").toLowerCase();
+  const label = root.split(".")[0];
+  const result = {
+    status: "available",
+    source: "Passive Certificate Transparency (crt.sh)",
+    exactTldCandidates: [],
+    similarNameCandidates: [],
+    subdomains: [],
+    note: "Certificate records are discovery leads only. They do not establish common ownership, current reachability, or malicious activity."
+  };
+  try {
+    const queries = await Promise.all([
+      fetch("https://crt.sh/?q=" + encodeURIComponent(label + ".%") + "&output=json", { headers: { accept: "application/json" }, signal: AbortSignal.timeout(12000) }),
+      fetch("https://crt.sh/?q=" + encodeURIComponent("%" + label + "%") + "&output=json", { headers: { accept: "application/json" }, signal: AbortSignal.timeout(12000) }),
+      discoverSubdomains(root)
+    ]);
+    const [exactResponse, similarResponse, subdomainDiscovery] = queries;
+    result.subdomains = subdomainDiscovery.subdomains || [];
+    result.subdomainStatus = subdomainDiscovery.status;
+    result.subdomainError = subdomainDiscovery.error || null;
+    const exactPayload = exactResponse.ok ? await exactResponse.json() : [];
+    const similarPayload = similarResponse.ok ? await similarResponse.json() : [];
+    const exact = new Set();
+    for (const entry of Array.isArray(exactPayload) ? exactPayload : []) {
+      for (const raw of String(entry.name_value || entry.common_name || "").split(/[\\r\\n,]+/)) {
+        const name = raw.trim().toLowerCase().replace(/^\\*\\./, "");
+        const parts = name.split(".");
+        if (parts.length === 2 && parts[0] === label && /^[a-z]{2,}$/.test(parts[1]) && isValidDomain(name)) exact.add(name);
+      }
+    }
+    result.exactTldCandidates = [...exact].filter(name => name !== root).sort().slice(0, 20);
+    const similar = new Set();
+    for (const entry of Array.isArray(similarPayload) ? similarPayload : []) {
+      for (const raw of String(entry.name_value || entry.common_name || "").split(/[\\r\\n,]+/)) {
+        const name = raw.trim().toLowerCase().replace(/^\\*\\./, "");
+        if (!isValidDomain(name)) continue;
+        const registrable = getRegistrableDomain(name);
+        const candidateLabel = registrable.split(".")[0];
+        if (registrable === root || result.exactTldCandidates.includes(registrable)) continue;
+        if (candidateLabel.includes(label) && candidateLabel !== label) similar.add(registrable);
+      }
+    }
+    result.similarNameCandidates = [...similar].sort().slice(0, 20);
+    if (!exactResponse.ok && !similarResponse.ok) result.status = "unavailable";
+    return result;
+  } catch (error) {
+    return { ...result, status: "unavailable", error: error?.name === "TimeoutError" ? "Related-domain certificate search timed out." : "Related-domain certificate search failed." };
   }
 }
 
