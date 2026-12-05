@@ -230,6 +230,28 @@
       discoveryRow.append(discoveryLeft, discoveryValue);
       list.append(discoveryRow);
     }
+    const renderSubdomainDiscovery = (headingText, discovery) => {
+      if (!discovery) return;
+      const row = document.createElement("div");
+      row.className = "source";
+      const left = document.createElement("div");
+      const heading = document.createElement("b");
+      heading.textContent = headingText;
+      const detail = document.createElement("p");
+      const names = Array.isArray(discovery.subdomains) ? discovery.subdomains : [];
+      detail.textContent = discovery.error || (names.length
+        ? names.length + " subdomain name(s) found in passive Certificate Transparency records: " + names.join(", ")
+        : "No subdomains were returned by the available passive Certificate Transparency source.");
+      left.append(heading, detail);
+      const right = document.createElement("div");
+      right.className = "value";
+      right.textContent = discovery.status === "unavailable" ? "Unavailable" : names.length + " found";
+      row.append(left, right);
+      list.append(row);
+    };
+    if (data.inputMode === "subdomain_wildcard") {
+      renderSubdomainDiscovery("Passive subdomain discovery · " + (data.canonicalDomain || data.hostname), data.subdomainDiscovery);
+    }
     if (Array.isArray(data.patternResults) && data.patternResults.length) {
       data.patternResults.forEach(candidate => {
         const row = document.createElement("div");
@@ -246,6 +268,7 @@
         right.textContent = candidateRisk.score == null ? "Not scored" : candidateRisk.score + "/100";
         row.append(left, right);
         list.append(row);
+        renderSubdomainDiscovery("Subdomains · " + candidate.domain, candidate.subdomainDiscovery);
       });
     }
     sources.forEach(source => {
