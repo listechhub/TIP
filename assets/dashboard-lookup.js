@@ -100,11 +100,18 @@
         const line = el("div", "dashboard-reputation-row");
         line.append(el("b", "", item.domain), el("span", "", candidateRisk.score == null ? "Insufficient data" : (candidateRisk.level || "Unclassified") + " · " + candidateRisk.score + "/100"));
         candidates.append(line);
+        const discovered = item.subdomainDiscovery?.subdomains || [];
+        const subline = el("p", "dashboard-result-note", item.subdomainDiscovery?.error ||
+          (discovered.length ? "Subdomains found: " + discovered.join(", ") : "No subdomains returned by passive certificate records."));
+        candidates.append(subline);
       });
       panel.append(candidates);
     }
     if (data.inputMode === "subdomain_wildcard") {
-      panel.append(el("p", "dashboard-result-note", "Provider reputation is correlated to the registered root domain. Detailed subdomain discovery is available in Deep Analysis."));
+      const discovered = data.subdomainDiscovery?.subdomains || [];
+      panel.append(el("p", "dashboard-result-note", data.subdomainDiscovery?.error ||
+        (discovered.length ? "Passive subdomains found: " + discovered.join(", ") : "No subdomains returned by passive certificate records.")));
+      panel.append(el("p", "dashboard-result-note", "Provider reputation is correlated to the registered root domain. Discovered hostnames are leads; submit an individual hostname for full infrastructure inspection."));
     }
 
     const meta = el("div", "dashboard-result-meta");
