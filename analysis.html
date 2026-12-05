@@ -65,7 +65,7 @@
     <section id="riskradar-dns" class="dns-workbench" aria-labelledby="dns-workbench-title">
       <div class="dashboard-heading">
         <div><p class="eyebrow">RiskRadar · Passive DNS</p><h2 id="dns-workbench-title">DNS discovery &amp; validation</h2></div>
-        <span id="dns-api-status" class="local-note">Checking DNS API…</span>
+        <span id="dns-api-status" class="local-note">Not checked · runs on demand</span>
       </div>
       <form id="dns-inspect-form" class="dns-form">
         <label for="dns-domain">Domain name</label>
@@ -76,7 +76,7 @@
         </div>
         <p class="hint">Passive DNS checks only. Enter a domain you are authorized to assess. DKIM checks run only for selectors you provide.</p>
       </form>
-      <p id="dns-message" class="empty-history" role="status" aria-live="polite">Domain and URL lookups automatically run DNS discovery. Use this optional form only when you want to provide DKIM selectors or repeat a DNS inspection.</p>
+      <p id="dns-message" class="empty-history" role="status" aria-live="polite">No background DNS health check runs when this page opens. DNS inspection starts only after you submit an indicator lookup or choose Inspect DNS.</p>
       <div id="dns-report" class="dns-report" hidden></div>
     </section>
     <section class="dashboard" aria-label="Local dashboard statistics">
