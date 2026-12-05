@@ -45,8 +45,10 @@
     button.textContent = "Analyzing…";
     message.textContent = "";
     results.hidden = true;
+    showAnalysisProgress(value, "validation", "Validating the indicator and preparing connected checks…");
 
     try {
+      setAnalysisProgress("providers", "Querying connected threat-intelligence providers…");
       const response = await fetch(apiBase + "/api/lookup", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -63,10 +65,12 @@
         throw new Error("The API response is missing expected lookup data. Check the Worker deployment.");
       }
       render(data);
-    window.dispatchEvent(new CustomEvent("tip:lookup-complete", { detail: data }));
-      // Keep the complete investigation on this Analysis page: reputation lookup,
-      // public DNS inspection (domains/URLs), and DNS/RDAP enrichment run together.
-      loadEnrichment(data.indicator);
+      // Keep the newly rendered report hidden until every applicable investigation
+      // request has settled, so stale/partial content cannot be mistaken for final output.
+      results.hidden = true;
+      window.dispatchEvent(new CustomEvent("tip:lookup-complete", { detail: data }));
+      setAnalysisProgress("infrastructure", "Running DNS, registration and infrastructure enrichment…");
+      const tasks = [loadEnrichment(data.indicator)];
       const indicatorType = String(data.type || "").toLowerCase();
       let inspectionDomain = null;
       try {
@@ -74,14 +78,21 @@
         else if (indicatorType === "url") inspectionDomain = new URL(data.indicator).hostname;
       } catch (error) { inspectionDomain = null; }
       if (inspectionDomain && window.TIP_DNS && typeof window.TIP_DNS.inspectDomain === "function") {
-        window.TIP_DNS.inspectDomain(inspectionDomain);
+        tasks.push(window.TIP_DNS.inspectDomain(inspectionDomain));
       } else if (inspectionDomain) {
         const dnsStatus = document.querySelector("#dns-api-status");
         const dnsMessage = document.querySelector("#dns-message");
         if (dnsStatus) dnsStatus.textContent = "DNS inspection script unavailable";
         if (dnsMessage) dnsMessage.textContent = "The DNS inspection module did not load. Refresh the page and try again.";
       }
+      await Promise.allSettled(tasks);
+      setAnalysisProgress("report", "Finalizing the risk assessment and assembling the report…");
+      results.hidden = false;
+      hideAnalysisProgress();
+      results.scrollIntoView({ behavior: "smooth", block: "start" });
     } catch (error) {
+      hideAnalysisProgress();
+      results.hidden = true;
       message.textContent = error instanceof TypeError
         ? "Unable to reach the API. Check your internet connection and the Worker URL in config.js."
         : (error.message || "The lookup failed. Please try again.");
@@ -90,6 +101,31 @@
       button.innerHTML = 'Analyze indicator <span>→</span>';
     }
   });
+
+  function showAnalysisProgress(indicator, stage, detail) {
+    const panel = document.querySelector("#analysis-progress");
+    const target = document.querySelector("#progress-indicator");
+    if (target) target.textContent = indicator;
+    if (panel) panel.hidden = false;
+    setAnalysisProgress(stage, detail);
+  }
+
+  function setAnalysisProgress(stage, detail) {
+    const label = document.querySelector("#progress-stage");
+    if (label) label.textContent = detail;
+    const order = ["validation", "providers", "infrastructure", "report"];
+    const current = order.indexOf(stage);
+    document.querySelectorAll("[data-progress-step]").forEach(item => {
+      const index = order.indexOf(item.dataset.progressStep);
+      item.classList.toggle("is-complete", index >= 0 && index < current);
+      item.classList.toggle("is-active", index === current);
+    });
+  }
+
+  function hideAnalysisProgress() {
+    const panel = document.querySelector("#analysis-progress");
+    if (panel) panel.hidden = true;
+  }
 
   function calculateRisk(sources) {
     const candidates = [];
@@ -253,7 +289,6 @@
       : "";
     results.hidden = false;
     renderDashboard();
-    results.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
 
