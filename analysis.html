@@ -10,6 +10,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="assets/styles.css?v=unified-20261204-1">
+  <link rel="stylesheet" href="assets/analysis.css?v=analysis-console-20261205-2">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
   <script src="config.js"></script>
   <script defer src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
@@ -26,17 +27,18 @@
     <a class="brand" href="./"><span class="brand-mark">T</span><span>THREAT<span class="brand-light"> INTELLIGENCE</span></span></a>
     <nav class="topbar-nav" aria-label="Primary navigation">
       <a class="topbar-link" href="./">Dashboard</a>
-      <a class="topbar-link" href="#scope-directory">Analysis coverage</a>
+      <a class="topbar-link active" href="#lookup-form" aria-current="page">Analysis console</a>
       <a class="topbar-link" href="#riskradar-dns">DNS inspection</a>
       <a class="topbar-link" href="#results">Report</a>
     </nav><span class="status"><i></i> Community threat lookup</span>
   </header>
-  <main class="shell" id="main-content">
+  <main class="shell analysis-shell" id="main-content">
+    <div class="analysis-console-banner"><span class="console-index">TIP / WORKSPACE 02</span><strong>DEEP ANALYSIS CONSOLE</strong><span>Indicator investigation · Evidence · Validation</span></div>
     <section class="hero">
       <div class="radar" aria-hidden="true"><i class="sweep"></i><b style="--x:68%;--y:30%"></b><b style="--x:30%;--y:62%;--d:1.3s"></b><b style="--x:58%;--y:74%;--d:2.1s"></b><b style="--x:76%;--y:55%;--d:.6s"></b><em>Sensor sweep</em></div>
-      <p class="eyebrow">Deep inspection workspace</p>
-      <h1>Investigate an indicator<br>with full technical evidence.</h1>
-      <p class="hero-copy">Enter one indicator · IP, domain or URL. TIP automatically runs all applicable connected intelligence, DNS and registration checks in one report.</p>
+      <p class="eyebrow">Technical investigation</p>
+      <h1>Run an investigation.<br><span>Inspect the evidence.</span></h1>
+      <p class="hero-copy">This workspace runs connected threat-intelligence, DNS and registration checks, then presents detailed findings, source evidence, validation status and remediation guidance.</p>
       <form id="lookup-form" class="search-panel">
         <label for="indicator">IP address, domain or URL</label>
         <div class="search-row">
