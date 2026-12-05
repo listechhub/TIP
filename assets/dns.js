@@ -107,17 +107,17 @@
     report.append(tlsSection);
 
     const modules = Array.isArray(data.modules) ? data.modules : [];
-    const moduleSection = heading("Inspection Modules · 18-module coverage", modules.length ? "reported" : "not available");
+    const moduleSection = heading("Security Inspection Coverage", modules.length ? "reported" : "not available");
     const validation = data.validation || {};
     const counts = validation.counts || {};
-    moduleSection.append(node("p", "", "Overall observed risk: " + (validation.overall_risk || "Not assessed") + " · " + (validation.assessed_modules ?? 0) + " assessed of " + (validation.total_modules ?? modules.length) + " modules."));
+    moduleSection.append(node("p", "", "Overall observed risk: " + (validation.overall_risk || "Not assessed") + " · " + (validation.assessed_modules ?? 0) + " assessed of " + (validation.total_modules ?? modules.length) + " inspection areas."));
     moduleSection.append(node("p", "", ["Critical", "Warning", "Moderate", "Secure", "Informational", "Error", "Not assessed"].map(level => level + ": " + (counts[level] || 0)).join(" · ")));
     moduleSection.append(node("p", "empty-history", validation.scoring_note || "Classifications reflect returned evidence only; unavailable checks are not treated as secure."));
-    moduleSection.append(node("p", "", modules.length + " of 18 module statuses returned. Status reflects evidence availability, not a guarantee that every active test ran."));
+    moduleSection.append(node("p", "", modules.length + " inspection areas reported. Coverage can expand over time; status reflects returned evidence, not a guarantee that every active test ran."));
     moduleSection.append(modules.length
-      ? table(["#", "Inspection module", "Risk level", "Validation", "Module status", "Summary", "Findings / leads"], modules.map(item => [item.id, item.name, item.risk_level || "Not classified", item.validation_status || "—", item.status, item.summary, Array.isArray(item.findings) ? item.findings.join(" · ") : "—"]))
-      : node("p", "empty-history", "Module coverage information was not returned."));
-    moduleSection.append(jsonDetails("All module results", modules));
+      ? table(["#", "Inspection area", "Risk level", "Validation", "Status", "Summary", "Findings / leads"], modules.map(item => [item.id, item.name, item.risk_level || "Not classified", item.validation_status || "—", item.status, item.summary, Array.isArray(item.findings) ? item.findings.join(" · ") : "—"]))
+      : node("p", "empty-history", "Inspection coverage information was not returned."));
+    moduleSection.append(jsonDetails("All inspection results", modules));
     report.append(moduleSection);
 
     const headersData = data.http_security_headers || {};
