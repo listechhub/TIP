@@ -272,6 +272,36 @@
         related.error || "No similar-name candidates were returned by passive certificate records.");
       renderNameGroup("Discovered subdomains · " + (data.canonicalDomain || data.indicator),
         related.subdomains || [], related.subdomainError || "No subdomains were returned by passive certificate records.");
+      (data.relatedDomainResults || []).forEach(candidate => {
+        const row = document.createElement("div");
+        row.className = "source";
+        const left = document.createElement("div");
+        const heading = document.createElement("b");
+        heading.textContent = candidate.category + " · " + candidate.domain;
+        const detail = document.createElement("p");
+        const assessment = candidate.riskAssessment || {};
+        detail.textContent = "Independent provider assessment: " +
+          (assessment.score == null ? "Insufficient data" : (assessment.level || "Unclassified") + " · " + assessment.score + "/100") +
+          " · " + (candidate.sources || []).length + " provider result(s). This score applies only to this candidate.";
+        left.append(heading, detail);
+        const right = document.createElement("div");
+        right.className = "value";
+        right.textContent = assessment.score == null ? "Not scored" : assessment.score + "/100";
+        row.append(left, right);
+        list.append(row);
+        (candidate.sources || []).forEach(source => {
+          const sourceRow = document.createElement("div");
+          sourceRow.className = "source";
+          const sourceLeft = document.createElement("div");
+          const sourceName = document.createElement("b");
+          sourceName.textContent = candidate.domain + " · " + (source.name || "Provider");
+          const sourceDetail = document.createElement("p");
+          sourceDetail.textContent = source.error || source.summary || "No provider summary returned.";
+          sourceLeft.append(sourceName, sourceDetail);
+          sourceRow.append(sourceLeft);
+          list.append(sourceRow);
+        });
+      });
     }
     if (data.inputMode === "subdomain_wildcard") {
       renderSubdomainDiscovery("Passive subdomain discovery · " + (data.canonicalDomain || data.hostname), data.subdomainDiscovery);
