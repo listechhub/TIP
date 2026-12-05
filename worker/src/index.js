@@ -656,9 +656,9 @@ async function discoverTldPatternCandidates(label) {
     for (const entry of payload) {
       for (const raw of String(entry.name_value || entry.common_name || "").split(/[\r\n,]+/)) {
         const name = raw.trim().toLowerCase().replace(/^\*\./, "");
-        // Exact label + exactly one public suffix label only; reject nested names and lookalike labels.
-        if (new RegExp("^" + label.replace(/[.*+?^${}()|[\]\\]/g, "\\        if (name.startsWith(label + ".") && name.split(".").length === 2 && isValidDomain(name)) candidates.add(name);") + "\\.[a-z]{2,}$").test(name) &&
-            name.split(".").length === 2 && isValidDomain(name)) candidates.add(name);
+        // Exact label + exactly one alphabetic TLD label; reject nested names and lookalikes.
+        const parts = name.split(".");
+        if (parts.length === 2 && parts[0] === label && /^[a-z]{2,}$/.test(parts[1]) && isValidDomain(name)) candidates.add(name);
       }
     }
     return { status: "available", source: "crt.sh Certificate Transparency", candidates: [...candidates].sort().slice(0, 12), note: "Candidates are names observed in public certificate records. They require independent verification and are not proof of ownership or current reachability." };
