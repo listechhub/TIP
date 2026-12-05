@@ -456,3 +456,40 @@
 .analysis-page #scope-dns-evidence > .dashboard-heading .eyebrow, .analysis-page #dns-report > .dashboard-heading .eyebrow { color:#fde68a; }
 .analysis-page #results > .report-actions { padding:14px; border:1px dashed rgba(148,163,184,.28); border-radius:13px; background:rgba(15,23,42,.42); }
 @media (max-width:640px) { .analysis-page #scope-report-overview, .analysis-page #scope-provider-results { padding:12px; } .analysis-page #results > .risk-panel { border-left-width:3px; } }
+
+
+/* Dedicated, visible panel for discovered domain names and candidate assessments. */
+.analysis-page .domain-discovery-panel {
+  width:100%;
+  min-width:0;
+  margin:0;
+  padding:20px;
+  border:1px solid rgba(56,189,248,.28);
+  border-left:3px solid #38bdf8;
+  border-radius:13px;
+  background:linear-gradient(145deg,rgba(10,38,57,.94),rgba(9,19,32,.98));
+  box-shadow:0 12px 30px rgba(0,0,0,.16);
+}
+.analysis-page .domain-discovery-panel > .dashboard-heading { margin-bottom:10px; }
+.analysis-page .domain-discovery-panel h3 { margin:0; color:#e5f5ff; font-size:16px; }
+.analysis-page .domain-discovery-intro { margin:0 0 14px; color:#9eb8cd; font-size:12px; line-height:1.65; }
+.analysis-page .domain-discovery-results { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; min-width:0; }
+.analysis-page .domain-discovery-results > .source {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  align-content:start;
+  gap:10px 12px;
+  min-width:0;
+  margin:0;
+  padding:14px;
+  border:1px solid rgba(56,189,248,.18);
+  border-radius:10px;
+  background:rgba(5,18,31,.72);
+}
+.analysis-page .domain-discovery-results > .source > div { min-width:0; }
+.analysis-page .domain-discovery-results > .source b { display:block; color:#e3f2ff; font-size:12px; line-height:1.45; overflow-wrap:anywhere; }
+.analysis-page .domain-discovery-results > .source p { margin:6px 0 0; color:#a9bfd2; font-size:11px; line-height:1.6; overflow-wrap:anywhere; }
+.analysis-page .domain-discovery-results > .source .value { max-width:145px; align-self:start; color:#8edcf7; font:10px/1.5 var(--mono); text-align:right; overflow-wrap:anywhere; }
+.analysis-page .domain-discovery-notice { grid-column:1/-1; margin:0; padding:13px 15px; border:1px solid rgba(251,191,36,.28); border-radius:9px; color:#f5d69a; background:rgba(120,75,10,.12); font-size:12px; line-height:1.6; }
+@media(max-width:760px) { .analysis-page .domain-discovery-results { grid-template-columns:1fr; } }
+@media(max-width:640px) { .analysis-page .domain-discovery-panel { padding:14px; } .analysis-page .domain-discovery-results > .source { grid-template-columns:1fr; } .analysis-page .domain-discovery-results > .source .value { max-width:100%; text-align:left; } }
