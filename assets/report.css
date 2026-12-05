@@ -167,3 +167,19 @@
 .ers-evidence-item[hidden]{display:none!important}
 @media(max-width:700px){.analysis-page #results>#summary{grid-template-columns:repeat(2,minmax(0,1fr))}.evidence-page-link{margin-left:0}}
 @media print{.analysis-page #results>#scope-provider-results,.analysis-page #results>#scope-infrastructure,.analysis-page #results>#scope-hosting,.analysis-page #results>#scope-dns-evidence{display:block!important}}
+
+
+/* Unified single-page report: keep all inspection sections visible on Analysis. */
+.analysis-page #results>#scope-provider-results,
+.analysis-page #results>#scope-infrastructure,
+.analysis-page #results>#scope-hosting,
+.analysis-page #results>#scope-dns-evidence{display:block!important;visibility:visible!important}
+.analysis-page #results>#scope-provider-results{order:6}
+.analysis-page #results>#scope-infrastructure{order:7}
+.analysis-page #results>#scope-hosting{order:8}
+.analysis-page #results>#scope-dns-evidence{order:9}
+.analysis-page #results>.report-actions{order:10}
+.analysis-page #results>#scope-dns-evidence{min-width:0;overflow:hidden}
+.analysis-page #results>#scope-dns-evidence .dns-report{min-width:0}
+.severity-filter-note{margin:10px 0;padding:10px 13px;border:1px solid var(--signal);border-radius:9px;background:rgba(88,213,245,.07);color:var(--text);font-size:12px}
+.analysis-page #results>#scope-dns-evidence .inspection-area-card[hidden]{display:none!important}
