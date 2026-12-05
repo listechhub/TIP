@@ -697,8 +697,21 @@ async function discoverRelatedDomains(domain, env) {
     const discoveredSubdomains = (subdomainDiscovery.subdomains || []).slice(0, 60);
     result.subdomainStatus = subdomainDiscovery.status;
     result.subdomainError = subdomainDiscovery.error || null;
+
+    // Build exact-name TLD candidates before checking whether they resolve publicly.
+    const exactPayload = exactResponse.ok ? await exactResponse.json() : [];
+    const exact = new Set();
+    for (const entry of Array.isArray(exactPayload) ? exactPayload : []) {
+      for (const raw of String(entry.name_value || entry.common_name || "").split(/[\\r\\n,]+/)) {
+        const name = raw.trim().toLowerCase().replace(/^\\*\\./, "");
+        const parts = name.split(".");
+        if (parts.length === 2 && parts[0] === label && /^[a-z]{2,}$/.test(parts[1]) && isValidDomain(name)) exact.add(name);
+      }
+    }
+    const discoveredTldCandidates = [...exact].filter(name => name !== root).sort().slice(0, 20);
+
     const [activeTldCandidates, activeSubdomains] = await Promise.all([
-      validateActiveDomains(result.exactTldCandidates),
+      validateActiveDomains(discoveredTldCandidates),
       validateActiveDomains(discoveredSubdomains)
     ]);
     result.exactTldCandidates = activeTldCandidates.filter(item => item.active).map(item => item.domain);
@@ -706,16 +719,6 @@ async function discoverRelatedDomains(domain, env) {
     result.inactiveTldCount = activeTldCandidates.filter(item => !item.active).length;
     result.inactiveSubdomainCount = activeSubdomains.filter(item => !item.active).length;
     result.activityValidation = "Public DNS A/AAAA resolution";
-    const exactPayload = exactResponse.ok ? await exactResponse.json() : [];
-    const exact = new Set();
-    for (const entry of Array.isArray(exactPayload) ? exactPayload : []) {
-      for (const raw of String(entry.name_value || entry.common_name || "").split(/[\r\n,]+/)) {
-        const name = raw.trim().toLowerCase().replace(/^\*\./, "");
-        const parts = name.split(".");
-        if (parts.length === 2 && parts[0] === label && /^[a-z]{2,}$/.test(parts[1]) && isValidDomain(name)) exact.add(name);
-      }
-    }
-    result.exactTldCandidates = [...exact].filter(name => name !== root).sort().slice(0, 20);
     if (!exactResponse.ok) result.status = "unavailable";
     return result;
   } catch (error) {
