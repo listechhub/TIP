@@ -25,7 +25,7 @@ function render(){var raw=load();if(!raw){context.replaceChildren(el("strong",""
 async function runEvidenceInspection(){
  var raw=load();
  if(!raw||!raw.lookup){render();return;}
- var api=(window.TIP_CONFIG&&window.TIP_CONFIG.API_BASE||'').replace(/\\/$/,'');
+ var api=(window.TIP_CONFIG&&window.TIP_CONFIG.API_BASE||'').replace(/\/$/,'');
  if(!api){render();context.append(el('span','','API configuration is missing; inspection could not start.'));return;}
  var indicator=raw.lookup.indicator||'',type=String(raw.lookup.type||'').toLowerCase(),host=null;
  try{host=type==='domain'?indicator:type==='url'?new URL(indicator).hostname:null;}catch(e){}
