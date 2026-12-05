@@ -157,7 +157,7 @@
     summary.replaceChildren();
     const sources = data.sources || [];
     const responding = sources.filter(source => source.status !== "not_configured" && !source.error).length;
-    const backendRisk = data.riskAssessment && Number.isFinite(Number(data.riskAssessment.score))
+    const backendRisk = data.riskAssessment && data.riskAssessment.score !== null && data.riskAssessment.score !== undefined && Number.isFinite(Number(data.riskAssessment.score))
       ? data.riskAssessment : null;
     const scoreValue = backendRisk ? Number(backendRisk.score) : null;
     const derivedLevel = scoreValue === null ? null : scoreValue >= 70 ? "Critical" : scoreValue >= 40 ? "High" : scoreValue >= 20 ? "Moderate" : "Low";
@@ -201,6 +201,21 @@
 
     const list = document.querySelector("#sources");
     list.replaceChildren();
+    if (data.inputMode === "tld_pattern") {
+      const discoveryRow = document.createElement("div");
+      discoveryRow.className = "source";
+      const discoveryLeft = document.createElement("div");
+      const discoveryTitle = document.createElement("b");
+      discoveryTitle.textContent = "TLD pattern discovery";
+      const discoveryDetail = document.createElement("p");
+      discoveryDetail.textContent = data.discovery?.error || data.discovery?.note || "No candidate domains were found in the available passive certificate records.";
+      discoveryLeft.append(discoveryTitle, discoveryDetail);
+      const discoveryValue = document.createElement("div");
+      discoveryValue.className = "value";
+      discoveryValue.textContent = (data.discovery?.candidates || []).length + " candidates";
+      discoveryRow.append(discoveryLeft, discoveryValue);
+      list.append(discoveryRow);
+    }
     if (Array.isArray(data.patternResults) && data.patternResults.length) {
       data.patternResults.forEach(candidate => {
         const row = document.createElement("div");
