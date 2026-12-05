@@ -355,3 +355,75 @@
   .analysis-page #results > .geo-panel,
   .analysis-page #sources > .source { break-inside:avoid; box-shadow:none; }
 }
+
+
+/* Report sections use a shared SOC system with a distinct visual identity per subject. */
+.analysis-page #dns-report .dns-result-section {
+  --report-accent:#8aa4c4;
+  --report-tint:rgba(138,164,196,.09);
+  position:relative;
+  overflow:hidden;
+  border:1px solid color-mix(in srgb,var(--report-accent) 28%,#24364c);
+  border-left:3px solid var(--report-accent);
+  border-radius:13px;
+  background:linear-gradient(125deg,var(--report-tint),rgba(9,20,34,.96) 42%);
+  box-shadow:0 10px 26px rgba(0,0,0,.16);
+}
+.analysis-page #dns-report .dns-result-section > h3 {
+  display:flex;
+  align-items:center;
+  gap:10px;
+  margin:-1px -1px 14px;
+  padding:14px 17px;
+  border-bottom:1px solid color-mix(in srgb,var(--report-accent) 25%,transparent);
+  background:linear-gradient(90deg,var(--report-tint),transparent);
+  color:#edf5ff;
+  font-size:14px;
+  letter-spacing:.025em;
+}
+.analysis-page #dns-report .dns-result-section > h3::before {
+  content:"";
+  flex:0 0 8px;
+  width:8px;
+  height:8px;
+  border-radius:2px;
+  background:var(--report-accent);
+  box-shadow:0 0 12px color-mix(in srgb,var(--report-accent) 65%,transparent);
+}
+.analysis-page #dns-report .dns-result-section > :not(h3) { margin-left:16px; margin-right:16px; }
+.analysis-page #dns-report .dns-result-section > :last-child { margin-bottom:16px; }
+.analysis-page #dns-report .dns-result-section > .dns-result-section {
+  margin:12px 14px;
+  border-left-width:2px;
+  background:rgba(5,14,25,.48);
+  box-shadow:none;
+}
+.analysis-page #dns-report .dns-result-section > .dns-result-section > h3 {
+  margin:0 0 12px;
+  padding:10px 13px;
+  font-size:12px;
+}
+.analysis-page #dns-report .dns-result-section[data-report-type="dns"] { --report-accent:#38bdf8; --report-tint:rgba(56,189,248,.10); }
+.analysis-page #dns-report .dns-result-section[data-report-type="tls"] { --report-accent:#a78bfa; --report-tint:rgba(167,139,250,.10); }
+.analysis-page #dns-report .dns-result-section[data-report-type="coverage"] { --report-accent:#22c55e; --report-tint:rgba(34,197,94,.09); }
+.analysis-page #dns-report .dns-result-section[data-report-type="headers"] { --report-accent:#f59e0b; --report-tint:rgba(245,158,11,.09); }
+.analysis-page #dns-report .dns-result-section[data-report-type="discovery"] { --report-accent:#2dd4bf; --report-tint:rgba(45,212,191,.09); }
+.analysis-page #dns-report .dns-result-section[data-report-type="email"] { --report-accent:#60a5fa; --report-tint:rgba(96,165,250,.09); }
+.analysis-page #dns-report .dns-result-section[data-report-type="threat"] { --report-accent:#fb7185; --report-tint:rgba(251,113,133,.09); }
+.analysis-page #dns-report .dns-result-section[data-report-type="network"] { --report-accent:#f97316; --report-tint:rgba(249,115,22,.09); }
+.analysis-page #dns-report .dns-result-section[data-report-type="appsec"] { --report-accent:#e879f9; --report-tint:rgba(232,121,249,.09); }
+.analysis-page #dns-report .dns-result-section[data-report-type="infrastructure"] { --report-accent:#94a3b8; --report-tint:rgba(148,163,184,.09); }
+.analysis-page #dns-report .dns-result-section[data-report-type="privacy"] { --report-accent:#c084fc; --report-tint:rgba(192,132,252,.09); }
+.analysis-page #dns-report .dns-result-section[data-report-type="exposure"] { --report-accent:#fbbf24; --report-tint:rgba(251,191,36,.09); }
+.analysis-page #dns-report .dns-result-section[data-report-type="general"] { --report-accent:#8aa4c4; --report-tint:rgba(138,164,196,.07); }
+.analysis-page #dns-report .dns-result-section[data-report-type="coverage"] .inspection-area-card {
+  border-top:2px solid color-mix(in srgb,var(--report-accent) 65%,transparent);
+}
+.analysis-page #dns-report .dns-result-section[data-report-type="tls"] .dns-table thead th { color:#c4b5fd; }
+.analysis-page #dns-report .dns-result-section[data-report-type="headers"] .dns-table thead th { color:#fcd34d; }
+.analysis-page #dns-report .dns-result-section[data-report-type="threat"] .dns-table thead th { color:#fda4af; }
+@media (max-width:640px) {
+  .analysis-page #dns-report .dns-result-section > h3 { padding:12px; }
+  .analysis-page #dns-report .dns-result-section > :not(h3) { margin-left:10px; margin-right:10px; }
+  .analysis-page #dns-report .dns-result-section > .dns-result-section { margin:10px; }
+}
