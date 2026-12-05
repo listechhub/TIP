@@ -139,3 +139,13 @@
 .ers-limitations{margin-top:16px;padding:12px 14px;border:1px solid rgba(148,163,184,.18);border-radius:11px;background:rgba(5,13,25,.45)}.ers-limitations strong{font-size:12px;color:var(--text)}.ers-limitations p{margin:5px 0 0;color:var(--muted);font-size:11px;line-height:1.5}
 @media(max-width:700px){.ers-head{align-items:flex-start;flex-direction:column}.ers-score{grid-template-columns:auto auto;justify-items:start;align-items:center;min-width:0}.ers-score-label{grid-column:1/-1}.ers-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.ers-evidence-item{grid-template-columns:auto minmax(0,1fr)}.ers-evidence-item p,.ers-evidence-item small{grid-column:1/-1}}
 @media print{.evidence-risk-report,.ers-evidence-item{break-inside:avoid}}
+
+/* Place the composite score immediately after scope overview; label legacy score as provider-only. */
+.analysis-page #results > #evidence-risk-report{order:3}
+.analysis-page #results > .risk-panel{order:4}
+.analysis-page #results > #summary{order:5}
+.analysis-page #results > #scope-provider-results{order:6}
+.analysis-page #results > #scope-infrastructure{order:7}
+.analysis-page #results > #scope-hosting{order:8}
+.analysis-page #results > #scope-dns-evidence{order:9}
+.analysis-page #results > .report-actions{order:10}
