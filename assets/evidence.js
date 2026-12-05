@@ -22,5 +22,24 @@ function render(){var raw=load();if(!raw){context.replaceChildren(el("strong",""
  if(enrich){var s=section("DNS & registration enrichment","Public records and RDAP");pre(s,enrich);root.append(s);}else if(raw.enrichmentError)root.append(el("p","evidence-muted","Enrichment unavailable: "+raw.enrichmentError));
  if(dns)dnsSection(dns);else root.append(el("p","evidence-muted","No DNS inspection payload was returned for this indicator. DNS checks are applicable to domain and URL indicators."));
 }
-render();
+async function runEvidenceInspection(){
+ var raw=load();
+ if(!raw||!raw.lookup){render();return;}
+ var api=(window.TIP_CONFIG&&window.TIP_CONFIG.API_BASE||'').replace(/\\/$/,'');
+ if(!api){render();context.append(el('span','','API configuration is missing; inspection could not start.'));return;}
+ var indicator=raw.lookup.indicator||'',type=String(raw.lookup.type||'').toLowerCase(),host=null;
+ try{host=type==='domain'?indicator:type==='url'?new URL(indicator).hostname:null;}catch(e){}
+ context.replaceChildren(el('strong','',indicator),el('span','','Running detailed inspection · this page owns the evidence workflow'));
+ root.replaceChildren(el('p','evidence-muted','Running DNS discovery, validation and registration enrichment. Results will appear here as each service responds.'));
+ var jobs=[];
+ if(host){jobs.push(fetch(api+'/api/dns/inspect',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({domain:host,dkim_selectors:[]})}).then(async r=>{var d=await r.json();if(!r.ok)throw new Error(d.error||'DNS inspection failed');raw.dns=d;try{sessionStorage.setItem(KEY,JSON.stringify(raw));localStorage.setItem(KEY,JSON.stringify(raw));}catch(e){};}).catch(err=>{raw.dns={error:err.message,engines:{}};try{localStorage.setItem(KEY,JSON.stringify(raw));}catch(e){}}));}
+ else{raw.dns={notApplicable:true,reason:'DNS inspection applies to domain and URL indicators.'};}
+ jobs.push(fetch(api+'/api/enrich',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({indicator:indicator})}).then(async r=>{var d=await r.json();if(!r.ok)throw new Error(d.error||'Enrichment failed');raw.enrichment=d;raw.enrichmentError=null;try{sessionStorage.setItem(KEY,JSON.stringify(raw));localStorage.setItem(KEY,JSON.stringify(raw));}catch(e){}}).catch(err=>{raw.enrichmentError=err.message;try{localStorage.setItem(KEY,JSON.stringify(raw));}catch(e){}}));
+ await Promise.all(jobs);
+ try{sessionStorage.setItem(KEY,JSON.stringify(raw));localStorage.setItem(KEY,JSON.stringify(raw));}catch(e){}
+ render();
+ var filter=new URLSearchParams(location.search).get('severity');
+ if(filter){var wanted=filter.toLowerCase();root.querySelectorAll('[data-severity]').forEach(function(card){card.hidden=String(card.dataset.severity||'').toLowerCase()!==wanted;});var shown=root.querySelectorAll('[data-severity]:not([hidden])').length;context.append(el('span','','Severity filter: '+filter+' · '+shown+' matching module(s)'));}
+}
+runEvidenceInspection();
 })();
