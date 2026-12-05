@@ -249,6 +249,30 @@
       row.append(left, right);
       list.append(row);
     };
+    if (data.relatedDomainDiscovery) {
+      const related = data.relatedDomainDiscovery;
+      const renderNameGroup = (title, names, note) => {
+        const row = document.createElement("div");
+        row.className = "source";
+        const left = document.createElement("div");
+        const heading = document.createElement("b");
+        heading.textContent = title;
+        const detail = document.createElement("p");
+        detail.textContent = names.length ? names.join(", ") : note;
+        left.append(heading, detail);
+        const right = document.createElement("div");
+        right.className = "value";
+        right.textContent = names.length + " found";
+        row.append(left, right);
+        list.append(row);
+      };
+      renderNameGroup("Related exact-name TLD domains", related.exactTldCandidates || [],
+        related.error || "No exact-name TLD candidates were returned by passive certificate records.");
+      renderNameGroup("Possible similar-name domains · unverified", related.similarNameCandidates || [],
+        related.error || "No similar-name candidates were returned by passive certificate records.");
+      renderNameGroup("Discovered subdomains · " + (data.canonicalDomain || data.indicator),
+        related.subdomains || [], related.subdomainError || "No subdomains were returned by passive certificate records.");
+    }
     if (data.inputMode === "subdomain_wildcard") {
       renderSubdomainDiscovery("Passive subdomain discovery · " + (data.canonicalDomain || data.hostname), data.subdomainDiscovery);
     }
