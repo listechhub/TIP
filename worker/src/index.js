@@ -702,8 +702,8 @@ async function discoverRelatedDomains(domain, env) {
     const exactPayload = exactResponse.ok ? await exactResponse.json() : [];
     const exact = new Set();
     for (const entry of Array.isArray(exactPayload) ? exactPayload : []) {
-      for (const raw of String(entry.name_value || entry.common_name || "").split(/[\\r\\n,]+/)) {
-        const name = raw.trim().toLowerCase().replace(/^\\*\\./, "");
+      for (const raw of String(entry.name_value || entry.common_name || "").split(/[\r\n,]+/)) {
+        const name = raw.trim().toLowerCase().replace(/^\*\./, "");
         const parts = name.split(".");
         if (parts.length === 2 && parts[0] === label && /^[a-z]{2,}$/.test(parts[1]) && isValidDomain(name)) exact.add(name);
       }
