@@ -53,7 +53,7 @@ function render(){
  if(state.enrichmentError)limits.append(el("p","","Infrastructure enrichment: "+state.enrichmentError));
  box.replaceChildren(head,metrics,meter,note,countBox,evidenceBox,limits);
 }
-window.addEventListener("tip:lookup-complete",function(e){state.lookup=e.detail||null;render();});
+window.addEventListener("tip:lookup-complete",function(e){state.lookup=e.detail||null;state.dns=null;state.enrichmentError=null;render();});
 window.addEventListener("tip:dns-inspection-complete",function(e){state.dns=e.detail||null;render();});
 window.addEventListener("tip:enrichment-error",function(e){state.enrichmentError=e.detail&&e.detail.message||"Not available";render();});
 window.addEventListener("tip:enrichment-complete",function(){state.enrichmentError=null;render();});
