@@ -18,7 +18,7 @@ function render(){var raw=load();if(!raw){context.replaceChildren(el("strong",""
  if(lookup)context.append(el("strong","",lookup.indicator||"Current indicator"),el("span","",(lookup.type||"indicator").toUpperCase()+" · "+(lookup.checkedAt?new Date(lookup.checkedAt).toLocaleString():"Investigation")));
  else context.append(el("strong","","Investigation evidence"),el("span","","Some report sections were not returned."));
  root.replaceChildren();
- if(lookup){var intro=section("Investigation summary","Provider lookup");intro.append(el("p","","Indicator: "+(lookup.indicator||"—")+" · Type: "+(lookup.type||"—")));root.append(intro);providerSection(lookup);}
+ if(lookup){var intro=section("Inspection target","Current investigation");intro.append(el("p","","Indicator: "+(lookup.indicator||"—")+" · Type: "+(lookup.type||"—")));root.append(intro);}
  if(enrich){var s=section("DNS & registration enrichment","Public records and RDAP");pre(s,enrich);root.append(s);}else if(raw.enrichmentError)root.append(el("p","evidence-muted","Enrichment unavailable: "+raw.enrichmentError));
  if(dns)dnsSection(dns);else root.append(el("p","evidence-muted","No DNS inspection payload was returned for this indicator. DNS checks are applicable to domain and URL indicators."));
 }
