@@ -1,0 +1,128 @@
+/* TIP analysis report layout — loaded after theme.css on analysis.html.
+   Organises the loaded report: sticky section nav, grid rows, collapsible modules,
+   tidy tables, status chips, clamped long values and a filterable coverage grid. */
+
+:root{--tb:64px;--nav-h:56px}
+
+/* ---------- report grid & section order ---------- */
+@media (min-width:1000px){
+  .analysis-page #results{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:18px;align-items:start}
+  .analysis-page #results>*{grid-column:1/-1}
+  .analysis-page #results>.risk-panel{grid-column:1/9}
+  .analysis-page #results>#summary{grid-column:9/13;grid-template-columns:1fr;align-self:stretch}
+}
+.analysis-page #results>.results-heading{order:0}
+.analysis-page #results>.report-nav{order:1}
+.analysis-page #results>#scope-report-overview{order:2}
+.analysis-page #results>.risk-panel{order:3}
+.analysis-page #results>#summary{order:4}
+.analysis-page #results>#scope-provider-results{order:5}
+.analysis-page #results>#scope-infrastructure{order:6}
+.analysis-page #results>#scope-hosting{order:7}
+.analysis-page #results>#scope-dns-evidence{order:8}
+.analysis-page #results>.report-actions{order:9}
+.analysis-page #results>section,.analysis-page #results>.risk-panel,.analysis-page #results>#summary{scroll-margin-top:calc(var(--tb) + var(--nav-h) + 14px)}
+.analysis-page #summary>.summary-card{display:flex;flex-direction:column;justify-content:center;min-height:0;padding:12px 16px}
+.analysis-page #summary>.summary-card strong{font-size:18px}
+
+/* ---------- sticky report navigation ---------- */
+.report-nav{position:sticky;top:calc(var(--tb) + 8px);z-index:15;display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+  padding:8px 10px;border:1px solid var(--glass-line);border-radius:14px;background:rgba(4,10,20,.55);
+  -webkit-backdrop-filter:blur(16px) saturate(150%);backdrop-filter:blur(16px) saturate(150%);box-shadow:0 10px 30px rgba(0,0,0,.3)}
+.report-nav-chips{display:flex;gap:6px;flex:1 1 auto;min-width:0;overflow-x:auto;scrollbar-width:none}
+.report-nav-chips::-webkit-scrollbar{display:none}
+.report-nav a{flex:none;padding:7px 13px;border-radius:99px;border:1px solid transparent;color:var(--muted);font:600 12.5px var(--grotesk);white-space:nowrap;transition:background .2s,color .2s}
+.report-nav a:hover{color:var(--text);background:rgba(255,255,255,.06)}
+.report-nav a[aria-current="true"]{color:#04121c;background:linear-gradient(120deg,var(--signal),var(--accent2));font-weight:700}
+.report-nav-tools{display:flex;align-items:center;gap:6px;flex:none;flex-wrap:wrap}
+.report-nav .secondary-button,.report-nav .tool-btn{padding:6px 11px;font-size:12px;border-radius:8px;white-space:nowrap}
+.report-nav .report-actions{display:contents}
+.report-nav .report-actions .secondary-button{margin:0}
+.tool-btn{background:transparent;color:var(--text);border:1px solid var(--glass-line);cursor:pointer}
+.tool-btn:hover{border-color:var(--signal);color:var(--signal)}
+.report-nav .sep{width:1px;height:20px;background:var(--glass-line)}
+
+/* ---------- overview cards ---------- */
+.analysis-page .scope-report-card{position:relative;min-height:0;padding:14px 15px 14px 18px;border-left:3px solid var(--line-2)}
+.analysis-page .scope-report-card[data-state="available"]{border-left-color:var(--ok)}
+.analysis-page .scope-report-card[data-state="partial"]{border-left-color:var(--med)}
+.analysis-page .scope-report-card[data-state="unavailable"]{border-left-color:var(--crit)}
+.analysis-page .scope-report-card span{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.analysis-page .scope-report-note{font-size:11.5px}
+
+/* ---------- collapsible modules (inside DNS & security evidence) ---------- */
+.analysis-page #scope-dns-evidence>h3{display:flex;align-items:center;gap:10px;font:700 20px/1.2 var(--grotesk);margin:0 0 14px}
+.sec-tools-note{color:var(--muted);font-size:12px;margin:0 0 12px}
+.dns-report>.dns-result-section.is-module{padding:0;overflow:hidden}
+.dns-report>.dns-result-section.is-module>h3{display:block;margin:0;padding:0;border:0}
+.sec-toggle{display:flex;align-items:center;gap:12px;width:100%;padding:14px 18px;background:transparent;border:0;color:var(--text);text-align:left;cursor:pointer;font:700 15px/1.35 var(--grotesk)}
+.sec-toggle:hover{background:rgba(255,255,255,.04)}
+.sec-toggle:focus-visible{outline:2px solid var(--signal);outline-offset:-2px}
+.sec-title{flex:1;min-width:0;overflow-wrap:anywhere}
+.sec-badge{flex:none;padding:3px 10px;border-radius:99px;border:1px solid var(--glass-line);font:600 10.5px var(--mono);text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.sec-badge[data-s="available"],.sec-badge[data-s="reported"],.sec-badge[data-s="informational"]{color:var(--ok);border-color:rgba(61,220,151,.45);background:rgba(61,220,151,.08)}
+.sec-badge[data-s="partial"]{color:var(--med);border-color:rgba(242,204,75,.45);background:rgba(242,204,75,.08)}
+.sec-badge[data-s="unavailable"],.sec-badge[data-s="error"]{color:var(--crit);border-color:rgba(255,93,108,.45);background:rgba(255,93,108,.08)}
+.sec-chev{flex:none;width:9px;height:9px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);transition:transform .2s;margin:-3px 4px 0 2px}
+.sec-toggle[aria-expanded="true"] .sec-chev{transform:rotate(-135deg);margin-top:3px}
+.sec-body{padding:2px 18px 18px;border-top:1px solid var(--glass-line)}
+.sec-body[hidden]{display:none}
+.dns-report>.dns-result-section.is-module>h3::before,.dns-report>.dns-result-section.is-module>h3::after{display:none}
+
+/* ---------- tables ---------- */
+.analysis-page .dns-table{table-layout:auto;display:table}
+.analysis-page .dns-table th:nth-child(-n+2),.analysis-page .dns-table td:nth-child(-n+2){white-space:nowrap;width:1%}
+.analysis-page .dns-table td{vertical-align:top}
+.analysis-page .dns-table tbody tr:hover td{background:rgba(255,255,255,.03)}
+.st{display:inline-block;padding:2px 9px;border-radius:99px;font:600 11px var(--mono);border:1px solid var(--glass-line);color:var(--muted)}
+.st-ok{color:var(--ok);border-color:rgba(61,220,151,.45);background:rgba(61,220,151,.08)}
+.st-warn{color:var(--med);border-color:rgba(242,204,75,.45);background:rgba(242,204,75,.08)}
+.st-bad{color:var(--crit);border-color:rgba(255,93,108,.45);background:rgba(255,93,108,.08)}
+
+/* long values: clamp with a toggle */
+.clamp{max-height:5.4em;overflow:hidden;position:relative;-webkit-mask-image:linear-gradient(#000 55%,transparent);mask-image:linear-gradient(#000 55%,transparent)}
+.clamp.open{max-height:none;-webkit-mask-image:none;mask-image:none}
+.clamp-btn{display:inline-block;margin-top:4px;padding:0;background:none;border:0;color:var(--signal);font:600 11.5px var(--mono);cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.long-list{columns:2 200px;column-gap:24px}
+.long-list li{break-inside:avoid;overflow-wrap:anywhere}
+.long-list li[hidden]{display:none}
+
+/* infrastructure groups */
+.analysis-page .enrichment-group p{margin:0;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.07);display:grid;grid-template-columns:minmax(90px,150px) minmax(0,1fr);gap:12px;overflow-wrap:anywhere}
+.analysis-page .enrichment-group p:last-child{border-bottom:0}
+.analysis-page .enrichment-group>h4{margin:0 0 6px;font:700 13px var(--grotesk);color:var(--text)}
+.analysis-page .enrichment-group p>b{font-weight:500;color:var(--muted)}
+
+/* ---------- 19-area coverage grid ---------- */
+.area-filter{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0 0}
+.area-filter button{padding:5px 12px;border-radius:99px;border:1px solid var(--glass-line);background:transparent;color:var(--muted);font:600 11.5px var(--mono);cursor:pointer}
+.area-filter button:hover{color:var(--text);border-color:var(--signal)}
+.area-filter button[aria-pressed="true"]{color:#04121c;background:var(--signal);border-color:var(--signal)}
+.inspection-area-card[hidden]{display:none!important}
+.analysis-page .inspection-area-findings.is-empty{display:none}
+.analysis-page .inspection-area-meta .no-find{color:var(--dim)}
+.analysis-page .inspection-area-card{border-left:3px solid var(--line-2);padding:14px 16px}
+.analysis-page .inspection-area-card[data-risk-card*="informational"]{border-left-color:var(--signal)}
+.analysis-page .inspection-area-card[data-risk-card*="error"]{border-left-color:var(--crit)}
+.analysis-page .inspection-area-card[data-risk-card*="not assessed"]{border-left-color:var(--dim)}
+.analysis-page .inspection-area-card[data-risk-card*="secure"]{border-left-color:var(--ok)}
+.analysis-page .inspection-area-card[data-risk-card*="moderate"]{border-left-color:var(--med)}
+.analysis-page .inspection-area-card[data-risk-card*="critical"],.analysis-page .inspection-area-card[data-risk-card*="warning"]{border-left-color:var(--crit)}
+@media (min-width:1280px){.analysis-page .inspection-area-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+/* ---------- small screens ---------- */
+@media (max-width:700px){
+  .report-nav{top:calc(var(--tb) + 4px)}
+  .report-nav-tools{width:100%}
+  .sec-toggle{padding:12px 14px}.sec-body{padding:2px 12px 14px}
+  .analysis-page .enrichment-group p{grid-template-columns:1fr;gap:2px}
+}
+
+/* ---------- print: everything open, no chrome ---------- */
+@media print{
+  .report-nav,.area-filter,.clamp-btn{display:none!important}
+  .sec-body[hidden]{display:block!important}
+  .clamp{max-height:none;-webkit-mask-image:none;mask-image:none}
+  .long-list li[hidden]{display:list-item!important}
+  .sec-chev{display:none}
+}
