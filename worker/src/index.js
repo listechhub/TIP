@@ -204,7 +204,7 @@ async function inspectRemainingModules(domain, headerResult, subdomainResult, cl
       status: page ? "informational" : "unavailable",
       summary: "Public disclosure checks: security.txt " + (securityTxt ? "found" : "not found") + "; robots.txt " + (robots ? "available" : "not available") + "; sitemap.xml " + (sitemap ? "available" : "not available") + ". Public source-map files are not fetched or tested.",
       findings: [
-        ...(securityTxt ? ["security.txt published at " + securityTxtUrl] : ["security.txt not found at standard locations"]),
+        ...(securityTxt ? ["security.txt published at " + securityTxtUrl] : []),
         ...(generator ? ["Generator metadata disclosed: " + generator] : []),
         ...(poweredBy ? ["Server technology header disclosed: " + poweredBy] : []),
         ...(disclosedPaths.length ? [disclosedPaths.length + " public path or sitemap location(s) disclosed"] : [])
