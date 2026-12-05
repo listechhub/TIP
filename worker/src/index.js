@@ -99,18 +99,50 @@ export default {
       try { body = await request.json(); } catch { return json({ error: "Request body must be valid JSON" }, 400, headers); }
       const indicator = String(body.indicator || body.value || "").trim();
       const type = detectType(indicator);
-      if (!type) return json({ error: "Enter a valid public IP address, domain, or http/https URL." }, 400, headers);
-      const abuseKey = env.ABUSECH_API_KEY || env.ABUSE_CH_API_KEY || env.ABUSECH_AUTH_KEY;
-      const sources = await Promise.all([
-        checkVirusTotal(type, indicator, env.VIRUSTOTAL_API_KEY),
-        checkOTX(type, indicator, env.OTX_API_KEY),
-        ...(type === "ip" && indicator.includes(".") ? [checkAbuseIPDB(indicator, env.ABUSEIPDB_API_KEY)] : []),
-        checkUrlscan(type, indicator, env.URLSCAN_API_KEY || env.URLSCAN_KEY),
-        checkURLhaus(type, indicator, abuseKey),
-        checkThreatFox(type, indicator, abuseKey)
-      ]);
+      if (!type) return json({ error: "Enter a valid public IP address, domain, URL, *.domain wildcard, or label.* TLD pattern." }, 400, headers);
+
+      if (type === "domain_pattern") {
+        const pattern = parseDomainPattern(indicator);
+        if (pattern.kind === "subdomain_wildcard") {
+          const canonicalDomain = getRegistrableDomain(pattern.rootDomain);
+          const sources = await queryThreatProviders("domain", canonicalDomain, env);
+          return json({
+            indicator, type: "domain", inputMode: "subdomain_wildcard",
+            canonicalDomain, hostname: pattern.rootDomain,
+            pattern: { kind: pattern.kind, scope: "All observed subdomains under " + pattern.rootDomain },
+            checkedAt: new Date().toISOString(), sources, riskAssessment: calculateReputationRisk(sources)
+          }, 200, headers);
+        }
+        const discovery = await discoverTldPatternCandidates(pattern.label);
+        const candidateResults = await Promise.all(discovery.candidates.map(async domain => {
+          const sources = await queryThreatProviders("domain", domain, env);
+          return { domain, sources, riskAssessment: calculateReputationRisk(sources) };
+        }));
+        const validScores = candidateResults.map(item => item.riskAssessment).filter(item => Number.isFinite(item.score));
+        const worst = validScores.sort((a,b) => b.score - a.score)[0] || null;
+        const sources = candidateResults.flatMap(item => item.sources.map(source => ({
+          ...source, name: item.domain + " · " + source.name,
+          summary: source.summary || source.error || "Provider result for " + item.domain
+        })));
+        return json({
+          indicator, type: "domain_pattern", inputMode: "tld_pattern",
+          pattern: { kind: pattern.kind, scope: "Candidate domains matching " + indicator },
+          discovery, patternResults: candidateResults,
+          checkedAt: new Date().toISOString(), sources,
+          riskAssessment: worst ? { ...worst, aggregation: "highest candidate score", candidatesAssessed: candidateResults.length } : { score: null, level: "Insufficient data", confidence: "None", signals: [], context: [], status: "no_candidate_provider_data" }
+        }, 200, headers);
+      }
+
+      const rawHost = type === "url" ? new URL(indicator).hostname : indicator;
+      const canonicalDomain = type === "domain" ? getRegistrableDomain(rawHost) : null;
+      const lookupIndicator = type === "domain" ? canonicalDomain : indicator;
+      const sources = await queryThreatProviders(type, lookupIndicator, env);
       const riskAssessment = calculateReputationRisk(sources);
-      return json({ indicator, type, checkedAt: new Date().toISOString(), sources, riskAssessment }, 200, headers);
+      return json({
+        indicator, type, canonicalDomain: canonicalDomain || undefined,
+        hostname: type === "domain" ? rawHost : undefined,
+        checkedAt: new Date().toISOString(), sources, riskAssessment
+      }, 200, headers);
     }
     return json({ error: "Not found" }, 404, headers);
   }
@@ -556,13 +588,83 @@ function json(data, status, headers) {
 
 function detectType(value) {
   if (!value || value.length > 2048 || /[\s<>]/.test(value)) return null;
+  if (/^\*\./.test(value)) {
+    const root = value.slice(2).toLowerCase().replace(/\.$/, "");
+    return isValidDomain(root) ? "domain_pattern" : null;
+  }
+  if (/^[a-z0-9-]+\.\*$/i.test(value)) {
+    const label = value.slice(0, -2).toLowerCase();
+    return /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label) ? "domain_pattern" : null;
+  }
+  if (value.includes("*")) return null;
   if (/^https?:\/\//i.test(value)) {
     try { const u = new URL(value); return ["http:", "https:"].includes(u.protocol) ? "url" : null; } catch { return null; }
   }
   if (/^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)$/.test(value)) return "ip";
   if (value.includes(":") && /^[0-9a-f:]+$/i.test(value) && value.length <= 45) return "ip";
-  if (value.length <= 253 && /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/i.test(value)) return "domain";
+  if (isValidDomain(value)) return "domain";
   return null;
+}
+
+function isValidDomain(value) {
+  return typeof value === "string" && value.length <= 253 &&
+    /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/i.test(value);
+}
+
+function getRegistrableDomain(hostname) {
+  const host = String(hostname || "").toLowerCase().replace(/^www\./, "").replace(/\.$/, "");
+  const labels = host.split(".");
+  if (labels.length <= 2) return host;
+  const multiLabelSuffixes = new Set([
+    "co.uk","org.uk","me.uk","ac.uk","gov.uk",
+    "com.au","net.au","org.au","edu.au","gov.au",
+    "co.in","firm.in","net.in","org.in","gen.in","ind.in",
+    "co.nz","net.nz","org.nz","govt.nz",
+    "com.br","com.cn","com.sg","com.my","com.tr","com.mx",
+    "co.jp","ne.jp","or.jp","co.kr","com.tw","com.hk",
+    "com.ar","com.pl","com.ua","com.de"
+  ]);
+  const suffix2 = labels.slice(-2).join(".");
+  return labels.slice(-(multiLabelSuffixes.has(suffix2) ? 3 : 2)).join(".");
+}
+
+function parseDomainPattern(value) {
+  const input = String(value || "").toLowerCase();
+  if (input.startsWith("*.")) return { kind: "subdomain_wildcard", rootDomain: input.slice(2).replace(/\.$/, "") };
+  if (/^[a-z0-9-]+\.\*$/.test(input)) return { kind: "tld_pattern", label: input.slice(0, -2) };
+  return null;
+}
+
+async function discoverTldPatternCandidates(label) {
+  try {
+    const endpoint = "https://crt.sh/?q=" + encodeURIComponent(label + ".%") + "&output=json";
+    const response = await fetch(endpoint, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(12000) });
+    if (!response.ok) return { status: "unavailable", candidates: [], error: "Certificate Transparency search returned HTTP " + response.status };
+    const payload = await response.json();
+    if (!Array.isArray(payload)) return { status: "unavailable", candidates: [], error: "Certificate Transparency returned an unexpected response." };
+    const candidates = new Set();
+    for (const entry of payload) {
+      for (const raw of String(entry.name_value || entry.common_name || "").split(/[\r\n,]+/)) {
+        const name = raw.trim().toLowerCase().replace(/^\*\./, "");
+        if (name.startsWith(label + ".") && name.split(".").length === 2 && isValidDomain(name)) candidates.add(name);
+      }
+    }
+    return { status: "available", source: "crt.sh Certificate Transparency", candidates: [...candidates].sort().slice(0, 12), note: "Candidates are names observed in public certificate records. They require independent verification and are not proof of ownership or current reachability." };
+  } catch (error) {
+    return { status: "unavailable", candidates: [], error: error?.name === "TimeoutError" ? "Certificate Transparency search timed out." : "Certificate Transparency search failed." };
+  }
+}
+
+async function queryThreatProviders(type, indicator, env) {
+  const abuseKey = env.ABUSECH_API_KEY || env.ABUSE_CH_API_KEY || env.ABUSECH_AUTH_KEY;
+  return Promise.all([
+    checkVirusTotal(type, indicator, env.VIRUSTOTAL_API_KEY),
+    checkOTX(type, indicator, env.OTX_API_KEY),
+    ...(type === "ip" && indicator.includes(".") ? [checkAbuseIPDB(indicator, env.ABUSEIPDB_API_KEY)] : []),
+    checkUrlscan(type, indicator, env.URLSCAN_API_KEY || env.URLSCAN_KEY),
+    checkURLhaus(type, indicator, abuseKey),
+    checkThreatFox(type, indicator, abuseKey)
+  ]);
 }
 
 function calculateReputationRisk(sources) {
