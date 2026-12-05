@@ -93,3 +93,9 @@
 .dashboard-score-method-title{margin:12px 0 5px;color:var(--text);font-size:11px;font-weight:700}
 .dashboard-score-method{margin:0;padding-left:18px;color:var(--muted);font-size:10px;line-height:1.65}
 @media(max-width:620px){.dashboard-score-breakdown-head,.dashboard-score-breakdown-row{grid-template-columns:minmax(100px,1.2fr) repeat(3,minmax(55px,.8fr));gap:5px;padding:8px 6px;font-size:9px}}
+
+.dashboard-score-source-row{display:grid;grid-template-columns:minmax(120px,1fr) auto;gap:5px 12px;padding:10px;border-top:1px solid var(--line);font-size:11px}
+.dashboard-score-source-row:first-child{border-top:0}
+.dashboard-score-source-row>b{color:var(--text)}
+.dashboard-score-source-row>strong{color:var(--signal);font:600 12px var(--mono)}
+.dashboard-score-source-row>small{grid-column:1/-1;color:var(--muted);font-size:10px;line-height:1.5}
