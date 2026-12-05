@@ -42,3 +42,14 @@
 .topbar-nav .active{color:var(--signal)}
 @media(max-width:900px){.priority-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.workspace-grid{grid-template-columns:1fr}.home-hero{grid-template-columns:1fr}.home-hero-aside{max-width:620px;width:100%}}
 @media(max-width:620px){.home-shell{padding-top:18px}.home-hero{padding-top:28px}.home-hero h1{font-size:37px}.section-heading,.home-bottom{align-items:flex-start;flex-direction:column}.priority-grid,.capability-grid{grid-template-columns:1fr}.priority-card{min-height:0}.topbar-nav{gap:10px}.topbar-nav .topbar-link{font-size:11px}.topbar>.status{display:none}.home-bottom .primary-link{width:100%;justify-content:center}}
+
+/* Dashboard hand-off form: collect an indicator without running a scan here. */
+.dashboard-quick-form{max-width:760px;margin-top:25px;padding:18px;border:1px solid var(--line-2);border-radius:12px;background:linear-gradient(145deg,#122239,#0c1726)}
+.dashboard-quick-form label{display:block;margin-bottom:9px;color:var(--text);font-size:13px;font-weight:700}
+.dashboard-quick-row{display:flex;gap:10px}
+.dashboard-quick-row input{flex:1;min-width:0;padding:13px 14px;border:1px solid var(--line-2);border-radius:8px;background:#081321;color:var(--text);font:13px var(--mono);outline:none}
+.dashboard-quick-row input:focus{border-color:var(--signal)}
+.dashboard-quick-row button{padding:12px 16px;border:0;border-radius:8px;background:var(--signal);color:#04202b;font-weight:700;cursor:pointer}
+.dashboard-quick-row button span{font-size:17px;margin-left:5px}
+.dashboard-quick-form>p{margin:9px 0 0;color:var(--muted);font-size:11px;line-height:1.5}
+@media(max-width:620px){.dashboard-quick-row{flex-direction:column}.dashboard-quick-row button{width:100%}}
