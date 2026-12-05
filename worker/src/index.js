@@ -47,24 +47,27 @@ export default {
       }
       let body;
       try { body = await request.json(); } catch { return json({ error: "Request body must be valid JSON" }, 400, headers); }
-      const domain = String(body.domain || "").trim();
-      if (!domain || domain.length > 253 || /[\s/<>:@]/.test(domain)) {
-        return json({ error: "Enter a valid domain name (not a URL or IP address)." }, 400, headers);
+      const domain = String(body.domain || "").trim().toLowerCase();
+      if (!isValidDomain(domain)) {
+        return json({ error: "Enter a valid root domain name (not a URL or IP address)." }, 400, headers);
       }
+      const hostname = String(body.hostname || domain).trim().toLowerCase();
+      if (!isValidDomain(hostname)) return json({ error: "Enter a valid hostname for web and TLS inspection." }, 400, headers);
       const selectors = Array.isArray(body.dkim_selectors) ? body.dkim_selectors.slice(0, 10) : [];
       const [cloudflareResult, renderResult, subdomainResult, tlsResult, headersResult] = await Promise.all([
         inspectWithCloudflareDns(domain),
         inspectWithRenderDns(env, domain, selectors),
         discoverSubdomains(domain),
-        inspectSslTls(domain),
-        inspectHttpSecurityHeaders(domain)
+        inspectSslTls(hostname),
+        inspectHttpSecurityHeaders(hostname)
       ]);
-      const moduleInspection = await inspectRemainingModules(domain, headersResult, subdomainResult, cloudflareResult, renderResult, tlsResult);
+      const moduleInspection = await inspectRemainingModules(hostname, headersResult, subdomainResult, cloudflareResult, renderResult, tlsResult);
       const moduleResults = moduleInspection.modules;
       const renderHttpOk = renderResult.ok === true;
       const cloudflareOk = cloudflareResult.status === "available";
       return json({
         domain,
+        hostname,
         inspected_at: new Date().toISOString(),
         engines: {
           cloudflare: { name: "Cloudflare DNS", status: cloudflareOk ? "available" : "unavailable", data: cloudflareResult },
