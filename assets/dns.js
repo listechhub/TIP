@@ -15,8 +15,25 @@
     if (value !== undefined && value !== null) el.textContent = String(value);
     return el;
   }
+  function reportType(title) {
+    const value = String(title || "").toLowerCase();
+    if (/cloudflare|render|dns|resolver|dnssec|record/.test(value)) return "dns";
+    if (/ssl|tls|certificate|https/.test(value)) return "tls";
+    if (/inspection coverage|inspection area/.test(value)) return "coverage";
+    if (/http security|header/.test(value)) return "headers";
+    if (/subdomain|discovery|certificate transparency/.test(value)) return "discovery";
+    if (/email|spf|dkim|dmarc/.test(value)) return "email";
+    if (/reputation|threat|abuse|provider|urlhaus|threatfox/.test(value)) return "threat";
+    if (/port|service|network/.test(value)) return "network";
+    if (/vulnerab|misconfig|application|api security/.test(value)) return "appsec";
+    if (/hosting|location|geograph|infrastructure/.test(value)) return "infrastructure";
+    if (/privacy|cookie/.test(value)) return "privacy";
+    if (/exposure|public file|metadata|disclosure/.test(value)) return "exposure";
+    return "general";
+  }
   function section(title, content) {
     const wrap = node("section", "dns-result-section");
+    wrap.dataset.reportType = reportType(title);
     wrap.append(node("h3", "", title), content);
     return wrap;
   }
@@ -48,6 +65,7 @@
 
     function heading(title, state) {
       const wrap = node("section", "dns-result-section");
+      wrap.dataset.reportType = reportType(title);
       const status = state || "unavailable";
       wrap.append(node("h3", "", title + " · " + status.replace(/_/g, " ")));
       return wrap;
