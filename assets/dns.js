@@ -241,6 +241,7 @@
       report.append(missing);
     }
     report.hidden = false;
+    window.dispatchEvent(new CustomEvent("tip:dns-inspection-complete", { detail: data }));
   }
 
   async function inspectDomain(domain, selectors = []) {
