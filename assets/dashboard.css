@@ -74,3 +74,22 @@
 .dashboard-result-error{color:#ff9d9d}
 .dashboard-quick-row button:disabled{opacity:.65;cursor:wait}
 @media(max-width:620px){.dashboard-result-meta{grid-template-columns:1fr}.dashboard-result-head{display:block}}
+
+
+/* Explainable dashboard reputation score */
+.dashboard-score-explanation{margin:14px 0;padding:12px 14px;border:1px solid var(--line);border-radius:9px;background:rgba(255,255,255,.025)}
+.dashboard-score-explanation>summary{color:var(--signal);font-size:12px;font-weight:700;cursor:pointer;list-style:none}
+.dashboard-score-explanation>summary::-webkit-details-marker{display:none}
+.dashboard-score-explanation>summary:after{content:"＋";float:right;font:14px var(--mono)}
+.dashboard-score-explanation[open]>summary:after{content:"−"}
+.dashboard-score-intro,.dashboard-score-equation,.dashboard-score-caveat{color:var(--muted);font-size:11px;line-height:1.6}
+.dashboard-score-breakdown{margin-top:12px;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.dashboard-score-breakdown-head,.dashboard-score-breakdown-row{display:grid;grid-template-columns:minmax(130px,1.4fr) repeat(3,minmax(75px,.8fr));gap:8px;align-items:center;padding:9px 10px}
+.dashboard-score-breakdown-head{background:rgba(76,201,240,.07);color:var(--muted);font-size:10px;font-weight:700}
+.dashboard-score-breakdown-row{border-top:1px solid var(--line);font:11px var(--mono)}
+.dashboard-score-breakdown-row>b{font-family:var(--sans);color:var(--text)}
+.dashboard-score-breakdown-row>strong{color:var(--signal)}
+.dashboard-score-breakdown-row>small{grid-column:1/-1;color:var(--muted);font:10px/1.5 var(--sans)}
+.dashboard-score-method-title{margin:12px 0 5px;color:var(--text);font-size:11px;font-weight:700}
+.dashboard-score-method{margin:0;padding-left:18px;color:var(--muted);font-size:10px;line-height:1.65}
+@media(max-width:620px){.dashboard-score-breakdown-head,.dashboard-score-breakdown-row{grid-template-columns:minmax(100px,1.2fr) repeat(3,minmax(55px,.8fr));gap:5px;padding:8px 6px;font-size:9px}}
