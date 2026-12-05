@@ -137,7 +137,7 @@ export default {
       }
 
       const rawHost = type === "url" ? new URL(indicator).hostname : indicator;
-      const canonicalDomain = type === "domain" ? getRegistrableDomain(rawHost) : null;
+      const canonicalDomain = type === "domain" || type === "url" ? getRegistrableDomain(rawHost) : null;
       const lookupIndicator = type === "domain" ? canonicalDomain : indicator;
       const sources = await queryThreatProviders(type, lookupIndicator, env);
       const riskAssessment = calculateReputationRisk(sources);
