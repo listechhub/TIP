@@ -78,7 +78,7 @@
       if (!inspectionHostname && indicatorType === "domain") inspectionHostname = data.indicator.replace(/^\\*\\./, "");
       const inspectionDomain = data.canonicalDomain || (indicatorType === "domain" ? data.indicator.replace(/^\\*\\./, "") : null);
       const enrichmentIndicator = inspectionDomain || data.indicator;
-      const tasks = [loadEnrichment(enrichmentIndicator)];
+      const tasks = data.inputMode === "tld_pattern" ? [] : [loadEnrichment(enrichmentIndicator)];
       if (inspectionDomain && window.TIP_DNS && typeof window.TIP_DNS.inspectDomain === "function") {
         tasks.push(window.TIP_DNS.inspectDomain(inspectionDomain, [], inspectionHostname || inspectionDomain));
       } else if (inspectionDomain) {
