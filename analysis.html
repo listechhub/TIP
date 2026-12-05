@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="A unified threat intelligence platform for IP, domain, URL and DNS investigation with consolidated scope-based reports.">
+  <meta name="theme-color" content="#080f1b">
+  <title>Deep Analysis | TIP Threat Intelligence Platform</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/styles.css?v=unified-20261204-1">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+  <script src="config.js"></script>
+  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+  <script defer src="assets/app.js?v=unified-20261204-2"></script>
+  <script defer src="assets/live.js?v=1"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+  <script defer src="assets/geomap.js?v=3"></script>
+  <script defer src="assets/dns.js?v=risk-validation-20261204-1"></script>
+  <script defer src="assets/scopes.js?v=unified-20261204-2"></script>
+</head>
+<body class="analysis-page">
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="topbar">
+    <a class="brand" href="./"><span class="brand-mark">T</span><span>THREAT<span class="brand-light"> INTELLIGENCE</span></span></a>
+    <nav class="topbar-nav" aria-label="Primary navigation">
+      <a class="topbar-link" href="./">Dashboard</a>
+      <a class="topbar-link" href="#scope-directory">Analysis coverage</a>
+      <a class="topbar-link" href="#riskradar-dns">DNS inspection</a>
+      <a class="topbar-link" href="#results">Report</a>
+    </nav><span class="status"><i></i> Community threat lookup</span>
+  </header>
+  <main class="shell" id="main-content">
+    <section class="hero">
+      <div class="radar" aria-hidden="true"><i class="sweep"></i><b style="--x:68%;--y:30%"></b><b style="--x:30%;--y:62%;--d:1.3s"></b><b style="--x:58%;--y:74%;--d:2.1s"></b><b style="--x:76%;--y:55%;--d:.6s"></b><em>Sensor sweep</em></div>
+      <p class="eyebrow">Deep inspection workspace</p>
+      <h1>Investigate an indicator<br>with full technical evidence.</h1>
+      <p class="hero-copy">Enter one indicator · IP, domain or URL. TIP automatically runs all applicable connected intelligence, DNS and registration checks in one report.</p>
+      <form id="lookup-form" class="search-panel">
+        <label for="indicator">IP address, domain or URL</label>
+        <div class="search-row">
+          <input id="indicator" name="indicator" autocomplete="off" placeholder="e.g. 8.8.8.8 or example.com" required>
+          <button id="lookup-button" type="submit">Run deep analysis</button>
+        </div>
+        <p class="hint">Only submit indicators you are authorized to investigate. Submitted URLs are checked as indicators; this service does not visit them.</p>
+      </form>
+    </section>
+    <section id="scope-directory" class="scope-directory" aria-labelledby="scope-directory-title">
+      <div class="dashboard-heading">
+        <div><p class="eyebrow">Investigation workspace</p><h2 id="scope-directory-title">Automatic analysis coverage</h2></div>
+        <span class="local-note">One input · One consolidated report</span>
+      </div>
+      <p class="scope-intro">Submit one indicator once. TIP detects its type and runs all relevant reputation feeds, URL threat checks, infrastructure enrichment and passive DNS discovery automatically where applicable.</p>
+      <div class="scope-grid">
+        <a class="scope-card" href="#lookup-form" data-scope="ip"><span class="scope-icon">IP</span><strong>IP intelligence</strong><span>Reputation, abuse reports, network and hosting context</span><small>IPv4 · IPv6</small></a>
+        <a class="scope-card" href="#lookup-form" data-scope="domain"><span class="scope-icon">DNS</span><strong>Domain intelligence</strong><span>Domain reputation, registration and infrastructure enrichment</span><small>Domains · Hostnames</small></a>
+        <a class="scope-card" href="#lookup-form" data-scope="url"><span class="scope-icon">URL</span><strong>URL intelligence</strong><span>URLScan, URLhaus and ThreatFox intelligence where available</span><small>HTTP · HTTPS</small></a>
+        <a class="scope-card scope-card-featured" href="#riskradar-dns" data-scope="dns"><span class="scope-icon">RD</span><strong>DNS discovery &amp; validation</strong><span>Records, email security, DNSSEC and resolver comparison</span><small>RiskRadar passive DNS</small></a>
+      </div>
+      <div class="scope-workflow"><span>01 · Submit once</span><i></i><span>Automatic checks</span><i></i><span>03 · Consolidated report</span></div>
+    </section>
+    <section id="riskradar-dns" class="dns-workbench" aria-labelledby="dns-workbench-title">
+      <div class="dashboard-heading">
+        <div><p class="eyebrow">RiskRadar · Passive DNS</p><h2 id="dns-workbench-title">DNS discovery &amp; validation</h2></div>
+        <span id="dns-api-status" class="local-note">Checking DNS API…</span>
+      </div>
+      <form id="dns-inspect-form" class="dns-form">
+        <label for="dns-domain">Domain name</label>
+        <div class="dns-form-row">
+          <input id="dns-domain" name="domain" autocomplete="off" placeholder="e.g. example.com" required maxlength="253">
+          <input id="dns-selectors" name="selectors" autocomplete="off" placeholder="DKIM selectors (optional, comma-separated)">
+          <button id="dns-inspect-button" type="submit">Inspect DNS</button>
+        </div>
+        <p class="hint">Passive DNS checks only. Enter a domain you are authorized to assess. DKIM checks run only for selectors you provide.</p>
+      </form>
+      <p id="dns-message" class="empty-history" role="status" aria-live="polite">Domain and URL lookups automatically run DNS discovery. Use this optional form only when you want to provide DKIM selectors or repeat a DNS inspection.</p>
+      <div id="dns-report" class="dns-report" hidden></div>
+    </section>
+    <section class="dashboard" aria-label="Local dashboard statistics">
+      <div class="dashboard-heading"><div><p class="eyebrow">Overview</p><h2>Investigation dashboard</h2></div><span class="local-note">This browser only</span></div>
+      <div class="dashboard-grid">
+        <article class="dashboard-card"><span>Total scans</span><strong id="stat-scans">0</strong></article>
+        <article class="dashboard-card"><span>High-risk findings</span><strong id="stat-high">0</strong></article>
+        <article class="dashboard-card"><span>Low-risk findings</span><strong id="stat-low">0</strong></article>
+        <article class="dashboard-card"><span>Unique indicators</span><strong id="stat-unique">0</strong></article>
+      </div>
+    </section>
+    <section class="live-panel" aria-label="Live telemetry">
+      <div class="dashboard-heading"><div><p class="eyebrow">Live telemetry</p><h2>Session monitor</h2></div><span class="local-note"><span id="clock-utc">--:--:-- UTC</span></span></div>
+      <div class="live-grid">
+        <article class="live-card"><h3>Risk mix</h3><div class="donut-wrap"><svg id="donut" viewBox="0 0 100 100" role="img" aria-label="Risk mix of scans"><circle class="d-track" cx="50" cy="50" r="40"/><circle class="d-seg" id="d-other" cx="50" cy="50" r="40"/><circle class="d-seg" id="d-low" cx="50" cy="50" r="40"/><circle class="d-seg" id="d-high" cx="50" cy="50" r="40"/></svg><div class="donut-center"><strong id="donut-total">0</strong><span>scans</span></div></div><ul class="legend"><li><i style="background:var(--crit)"></i>High <b id="lg-high">0</b></li><li><i style="background:var(--ok)"></i>Low <b id="lg-low">0</b></li><li><i style="background:var(--signal)"></i>Other <b id="lg-other">0</b></li></ul></article>
+        <article class="live-card"><h3>Lookups, last 60 s</h3><div id="bars" class="bars" aria-hidden="true"></div><p class="bars-note"><span id="rate">0</span> in the last minute</p></article>
+        <article class="live-card log-card"><h3>Event stream</h3><ol id="event-log" class="event-log" aria-live="polite"><li><time>--:--:--</time><span>Console ready. Waiting for a lookup.</span></li></ol></article>
+      </div>
+    </section>
+
+    <section id="message" class="message" role="status" aria-live="polite"></section>
+    <section id="results" class="results" hidden>
+      <div class="results-heading"><div><p class="eyebrow">Analysis report</p><h2 id="result-title">Indicator</h2></div><span id="result-kind" class="pill"></span></div>
+      <div id="scope-report-overview" class="scope-report-overview" aria-live="polite"></div>
+      <div class="risk-panel">
+        <div><p class="eyebrow">Provisional risk score</p><div class="risk-line"><strong id="risk-score">—</strong><span id="risk-level" class="risk-pill">Insufficient data</span></div><p id="risk-note" class="risk-note">Risk scoring requires usable provider data.</p></div>
+        <div class="risk-meter" role="img" aria-label="Provisional risk score"><span id="risk-meter-fill"></span></div>
+      </div>
+      <div id="summary" class="summary-grid"></div>
+      <section id="scope-infrastructure" class="enrichment-panel" aria-live="polite">
+        <div class="dashboard-heading"><div><p class="eyebrow">DNS &amp; registration</p><h3>Infrastructure enrichment</h3></div><span id="enrichment-status" class="local-note">Waiting for lookup</span></div>
+        <div id="enrichment-content"><p class="empty-history">DNS records and registration details will appear after an indicator lookup.</p></div>
+      </section>
+      <section id="scope-hosting" class="geo-panel" aria-live="polite">
+        <div class="dashboard-heading"><div><p class="eyebrow">Hosting location</p><h3>Where it is hosted</h3></div><span id="geo-status" class="local-note">Waiting for lookup</span></div>
+        <div class="geo-layout"><div id="geo-map" class="geo-map" role="img" aria-label="Map of the hosting location"></div><div id="geo-detail" class="geo-detail"><p class="empty-history">Location, network and owner appear after a lookup.</p></div></div>
+        <div id="geo-graph" class="geo-graph"></div>
+        <p class="geo-note">Approximate IP geolocation. CDN and cloud addresses show the provider's edge, not the origin server. No API keys are used: domains are resolved with Cloudflare DNS, IPs are located with ipwho.is (with GeoJS and ipapi.co as backups), and the map is drawn from Natural Earth country outlines instead of map tiles.</p>
+      </section>
+      <div id="scope-provider-results" class="source-list"><h3>Provider intelligence</h3><div id="sources"></div></div>
+      <div class="report-actions"><button id="save-indicator" type="button" class="secondary-button">☆ Save indicator</button><button id="print-report" type="button" class="secondary-button">Print / Save PDF</button></div>
+    </section>
+    <section id="saved-indicators" class="history-panel saved-panel">
+      <div class="dashboard-heading"><div><p class="eyebrow">Indicator management</p><h2>Saved indicators</h2></div><span id="saved-count" class="local-note">0 saved</span></div>
+      <div class="saved-toolbar">
+        <input id="saved-filter" type="search" placeholder="Search saved indicators…" aria-label="Search saved indicators">
+        <button id="export-json" type="button" class="secondary-button">Export JSON</button>
+        <button id="export-csv" type="button" class="secondary-button">Export CSV</button>
+      </div>
+      <div id="saved-list" class="history-list"><p class="empty-history">No saved indicators yet. Analyze an indicator and select Save indicator.</p></div>
+    </section>
+    <section class="history-panel">
+      <div class="dashboard-heading"><div><p class="eyebrow">Recent activity</p><h2>Recent investigations</h2></div><button id="clear-history" type="button" class="text-button">Clear history</button></div>
+      <div id="history-list" class="history-list"><p class="empty-history">No investigations saved in this browser yet.</p></div>
+    </section>
+    <section class="info-grid">
+      <article><span class="info-icon">⌁</span><h3>IP reputation</h3><p>Review available abuse and threat intelligence context for IPv4 and IPv6 indicators.</p></article>
+      <article><span class="info-icon">◎</span><h3>Domain intelligence</h3><p>Look up domain reputation and associated threat reports from connected providers.</p></article>
+      <article><span class="info-icon">↗</span><h3>URL analysis</h3><p>Check URL indicators without opening or navigating to the submitted destination.</p></article>
+    </section>
+    <footer><span>Threat Intelligence Platform</span><span>Use results as investigative context, not as a sole basis for decisions.</span></footer>
+  </main>
+</body>
+</html>
