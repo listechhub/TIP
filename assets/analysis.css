@@ -427,3 +427,32 @@
   .analysis-page .dns-result-section > :not(h3) { margin-left:10px; margin-right:10px; }
   .analysis-page .dns-result-section > .dns-result-section { margin:10px; }
 }
+
+
+/* Distinct visual identities for each analysis report section */
+.analysis-page #results > .results-heading { padding:4px 2px 16px; border-bottom:1px solid rgba(148,163,184,.22); }
+.analysis-page #results > .results-heading .eyebrow { color:#7dd3fc; }
+.analysis-page #results > .results-heading h2 { letter-spacing:-.025em; }
+.analysis-page #scope-report-overview { border:1px solid rgba(56,189,248,.28); border-radius:16px; padding:16px; background:radial-gradient(ellipse at 100% 0,rgba(56,189,248,.12),transparent 48%),linear-gradient(145deg,rgba(13,34,52,.94),rgba(8,18,31,.94)); }
+.analysis-page #scope-report-overview > * { border-radius:11px; border:1px solid rgba(125,211,252,.15); background:rgba(5,17,30,.68); }
+.analysis-page #results > .risk-panel { border:1px solid rgba(251,146,60,.34); border-left:4px solid #fb923c; border-radius:15px; background:radial-gradient(ellipse at 0 50%,rgba(251,146,60,.12),transparent 55%),linear-gradient(110deg,rgba(48,29,19,.62),rgba(13,21,33,.96)); box-shadow:0 12px 28px rgba(0,0,0,.16); }
+.analysis-page #results > .risk-panel .eyebrow { color:#fdba74; }
+.analysis-page #results > .risk-panel .risk-meter { background:rgba(251,146,60,.13); border:1px solid rgba(251,146,60,.18); }
+.analysis-page #results > #summary { gap:12px; }
+.analysis-page #results > #summary > * { position:relative; overflow:hidden; border:1px solid rgba(167,139,250,.23); border-top:3px solid rgba(167,139,250,.78); border-radius:13px; background:linear-gradient(155deg,rgba(35,27,59,.72),rgba(12,19,34,.96)); }
+.analysis-page #results > #summary > *::after { content:""; position:absolute; right:-24px; bottom:-34px; width:90px; height:90px; border-radius:50%; background:rgba(167,139,250,.07); pointer-events:none; }
+.analysis-page #scope-infrastructure { border:1px solid rgba(45,212,191,.28); border-top:3px solid #2dd4bf; border-radius:16px; background:linear-gradient(135deg,rgba(8,47,48,.42),transparent 52%),rgba(9,20,32,.94); }
+.analysis-page #scope-infrastructure > .dashboard-heading .eyebrow { color:#5eead4; }
+.analysis-page #scope-infrastructure .enrichment-group { border:1px solid rgba(45,212,191,.18); background:rgba(4,25,30,.54); border-radius:12px; }
+.analysis-page #scope-hosting { border:1px solid rgba(96,165,250,.30); border-top:3px solid #60a5fa; border-radius:16px; background:radial-gradient(ellipse at 95% 10%,rgba(96,165,250,.13),transparent 42%),rgba(9,19,34,.96); }
+.analysis-page #scope-hosting > .dashboard-heading .eyebrow { color:#93c5fd; }
+.analysis-page #scope-hosting .geo-map { border:1px solid rgba(96,165,250,.25); border-radius:13px; background-color:rgba(7,26,46,.82); }
+.analysis-page #scope-hosting .geo-detail { border:1px solid rgba(96,165,250,.19); border-radius:13px; background:rgba(7,24,42,.68); padding:14px; }
+.analysis-page #scope-provider-results { border:1px solid rgba(244,114,182,.25); border-left:4px solid #f472b6; border-radius:16px; padding:16px; background:linear-gradient(135deg,rgba(76,5,42,.22),transparent 48%),rgba(12,18,31,.96); }
+.analysis-page #scope-provider-results > h3 { display:flex; align-items:center; gap:10px; margin:0 0 15px; color:#fbcfe8; font-size:16px; }
+.analysis-page #scope-provider-results > h3::before { content:""; width:9px; height:9px; border-radius:3px; background:#f472b6; box-shadow:0 0 12px rgba(244,114,182,.5); }
+.analysis-page #scope-provider-results #sources > .source { border:1px solid rgba(244,114,182,.17); border-radius:12px; background:linear-gradient(145deg,rgba(45,19,39,.52),rgba(12,20,33,.88)); }
+.analysis-page #scope-dns-evidence, .analysis-page #dns-report { border:1px solid rgba(250,204,21,.27); border-top:3px solid #facc15; border-radius:16px; background:radial-gradient(ellipse at 100% 0,rgba(250,204,21,.09),transparent 44%),rgba(12,20,31,.97); }
+.analysis-page #scope-dns-evidence > .dashboard-heading .eyebrow, .analysis-page #dns-report > .dashboard-heading .eyebrow { color:#fde68a; }
+.analysis-page #results > .report-actions { padding:14px; border:1px dashed rgba(148,163,184,.28); border-radius:13px; background:rgba(15,23,42,.42); }
+@media (max-width:640px) { .analysis-page #scope-report-overview, .analysis-page #scope-provider-results { padding:12px; } .analysis-page #results > .risk-panel { border-left-width:3px; } }
