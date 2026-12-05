@@ -268,3 +268,5 @@
 .ers-source-row p,.ers-module-row p{grid-column:1/-1;margin:0;color:#9fb4c9;font-size:11px;line-height:1.55;overflow-wrap:anywhere}
 .ers-module-row span{color:#c4b5fd}
 @media(max-width:640px){.ers-source-breakdown,.ers-module-breakdown{padding:11px}.ers-source-row,.ers-module-row{gap:5px 8px}}
+
+.ers-score-override{margin:10px 0 0;padding:10px 12px;border-left:3px solid #e5a23b;background:rgba(229,162,59,.09);color:#f5d59b;font-size:11px;line-height:1.5}
