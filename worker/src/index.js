@@ -148,7 +148,7 @@ async function inspectRemainingModules(domain, headerResult, subdomainResult, cl
         const response = await fetch(scriptUrl.toString(), { redirect: "follow", signal: AbortSignal.timeout(5000) });
         if (!response.ok) return;
         const scriptText = await response.text();
-        const match = scriptText.slice(-200000).match(/(?:\/\/[#@]\s*sourceMappingURL=|\/\\*[#@]\s*sourceMappingURL=)([^\s*]+)/);
+        const match = scriptText.slice(-200000).match(/(?:\/\/[#@]\s*sourceMappingURL=|\/\*[#@]\s*sourceMappingURL=)([^\s*]+)/);
         if (!match) return;
         const mapUrl = new URL(match[1], scriptUrl);
         if (mapUrl.origin !== pageUrl.origin) return;
