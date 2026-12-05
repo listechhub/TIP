@@ -12,6 +12,10 @@
   let currentIndicator = null;
   let enrichmentRequestId = 0;
 
+  // Prefill an indicator passed from the dashboard; never launch a lookup automatically.
+  const requestedIndicator = new URLSearchParams(window.location.search).get("indicator");
+  if (requestedIndicator) input.value = requestedIndicator.trim().slice(0, 2048);
+
   document.querySelector("#print-report").addEventListener("click", () => window.print());
   document.querySelector("#save-indicator").addEventListener("click", saveCurrentIndicator);
   document.querySelector("#saved-filter").addEventListener("input", renderSavedIndicators);
