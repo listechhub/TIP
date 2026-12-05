@@ -88,6 +88,8 @@
         if (dnsStatus) dnsStatus.textContent = "Not applicable to this input";
         if (dnsMessage) dnsMessage.textContent = data.inputMode === "tld_pattern" ? "A TLD pattern produces candidate-domain reputation results. DNS, TLS and web checks require selecting one discovered candidate domain." : "DNS and hostname infrastructure inspection is not applicable to this indicator.";
         if (dnsReport) { dnsReport.replaceChildren(); dnsReport.hidden = true; }
+        const staleDnsEvidence = document.querySelector("#scope-dns-evidence");
+        if (staleDnsEvidence) staleDnsEvidence.remove();
         if (enrichmentStatus) enrichmentStatus.textContent = "Not applicable";
         if (enrichmentContent) enrichmentContent.replaceChildren();
       }
