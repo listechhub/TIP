@@ -64,6 +64,23 @@
       }
       render(data);
     window.dispatchEvent(new CustomEvent("tip:lookup-complete", { detail: data }));
+      // Keep the complete investigation on this Analysis page: reputation lookup,
+      // public DNS inspection (domains/URLs), and DNS/RDAP enrichment run together.
+      loadEnrichment(data.indicator);
+      const indicatorType = String(data.type || "").toLowerCase();
+      let inspectionDomain = null;
+      try {
+        if (indicatorType === "domain") inspectionDomain = data.indicator;
+        else if (indicatorType === "url") inspectionDomain = new URL(data.indicator).hostname;
+      } catch (error) { inspectionDomain = null; }
+      if (inspectionDomain && window.TIP_DNS && typeof window.TIP_DNS.inspectDomain === "function") {
+        window.TIP_DNS.inspectDomain(inspectionDomain);
+      } else if (inspectionDomain) {
+        const dnsStatus = document.querySelector("#dns-api-status");
+        const dnsMessage = document.querySelector("#dns-message");
+        if (dnsStatus) dnsStatus.textContent = "DNS inspection script unavailable";
+        if (dnsMessage) dnsMessage.textContent = "The DNS inspection module did not load. Refresh the page and try again.";
+      }
     } catch (error) {
       message.textContent = error instanceof TypeError
         ? "Unable to reach the API. Check your internet connection and the Worker URL in config.js."
