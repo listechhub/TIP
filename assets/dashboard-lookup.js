@@ -85,13 +85,27 @@
     panel.replaceChildren();
     const head = el("div", "dashboard-result-head");
     const left = document.createElement("div");
-    left.append(el("p", "dashboard-result-indicator", "QUICK REPUTATION · " + data.type.toUpperCase()), el("h3", "", data.indicator));
+    left.append(el("p", "dashboard-result-indicator", "QUICK REPUTATION · " + (data.inputMode === "tld_pattern" ? "TLD PATTERN" : data.inputMode === "subdomain_wildcard" ? "SUBDOMAIN SCOPE" : data.type.toUpperCase())), el("h3", "", data.indicator));
     const score = el("div", "dashboard-result-score");
     score.append(el("strong", "", risk.score === null ? "—" : risk.score + "/100"), el("span", "", risk.level));
     left.append(score);
     head.append(left);
     panel.append(head);
     panel.append(scoreExplanation(risk));
+    if (Array.isArray(data.patternResults) && data.patternResults.length) {
+      panel.append(el("h4", "", "Discovered candidate domains"));
+      const candidates = el("div", "dashboard-reputation-list");
+      data.patternResults.forEach(item => {
+        const candidateRisk = item.riskAssessment || {};
+        const line = el("div", "dashboard-reputation-row");
+        line.append(el("b", "", item.domain), el("span", "", candidateRisk.score == null ? "Insufficient data" : (candidateRisk.level || "Unclassified") + " · " + candidateRisk.score + "/100"));
+        candidates.append(line);
+      });
+      panel.append(candidates);
+    }
+    if (data.inputMode === "subdomain_wildcard") {
+      panel.append(el("p", "dashboard-result-note", "Provider reputation is correlated to the registered root domain. Detailed subdomain discovery is available in Deep Analysis."));
+    }
 
     const meta = el("div", "dashboard-result-meta");
     const responding = sources.filter(s => s.status !== "not_configured" && !s.error).length;
