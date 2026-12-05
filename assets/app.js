@@ -332,6 +332,29 @@
     }
   }
 
+  window.addEventListener("tip:composite-risk-updated", (event) => {
+    const assessment = event.detail || {};
+    if (!assessment.indicator || !document.querySelector("#result-title") ||
+        document.querySelector("#result-title").textContent !== assessment.indicator) return;
+    const items = readHistory();
+    const index = items.findIndex(item => item.indicator === assessment.indicator);
+    if (index < 0) return;
+    items[index] = {
+      ...items[index],
+      score: assessment.score,
+      level: assessment.level,
+      scoreType: "composite",
+      scoreUpdatedAt: new Date().toISOString()
+    };
+    saveHistory(items);
+    if (currentIndicator && currentIndicator.indicator === assessment.indicator) {
+      currentIndicator.score = assessment.score;
+      currentIndicator.level = assessment.level;
+      currentIndicator.scoreType = "composite";
+    }
+    renderDashboard();
+  });
+
   function readHistory() {
     try {
       const value = JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]");
