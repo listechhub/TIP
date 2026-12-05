@@ -114,9 +114,44 @@
     moduleSection.append(node("p", "", ["Critical", "Warning", "Moderate", "Secure", "Informational", "Error", "Not assessed"].map(level => level + ": " + (counts[level] || 0)).join(" · ")));
     moduleSection.append(node("p", "empty-history", validation.scoring_note || "Classifications reflect returned evidence only; unavailable checks are not treated as secure."));
     moduleSection.append(node("p", "", modules.length + " inspection areas reported. Coverage can expand over time; status reflects returned evidence, not a guarantee that every active test ran."));
-    moduleSection.append(modules.length
-      ? table(["#", "Inspection area", "Risk level", "Validation", "Status", "Summary", "Findings / leads"], modules.map(item => [item.id, item.name, item.risk_level || "Not classified", item.validation_status || "—", item.status, item.summary, Array.isArray(item.findings) ? item.findings.join(" · ") : "—"]))
-      : node("p", "empty-history", "Inspection coverage information was not returned."));
+    if (modules.length) {
+      const cards = node("div", "inspection-area-grid");
+      modules.forEach(item => {
+        const risk = String(item.risk_level || "not assessed").toLowerCase().replace(/[^a-z0-9]+/g, "-");
+        const card = node("article", "inspection-area-card");
+        card.dataset.risk = risk;
+        const top = node("div", "inspection-area-top");
+        const identity = node("div", "inspection-area-identity");
+        identity.append(node("span", "inspection-area-number", "AREA " + String(item.id ?? "—").padStart(2, "0")));
+        identity.append(node("h4", "", item.name || "Inspection area"));
+        const state = node("span", "inspection-area-risk", item.risk_level || "Not assessed");
+        state.dataset.risk = risk;
+        top.append(identity, state);
+        card.append(top);
+        const meta = node("div", "inspection-area-meta");
+        meta.append(
+          node("span", "inspection-area-status", "Status · " + (item.status || "Not returned")),
+          node("span", "inspection-area-validation", "Validation · " + (item.validation_status || "Not available"))
+        );
+        card.append(meta);
+        if (item.summary) card.append(node("p", "inspection-area-summary", item.summary));
+        const findings = Array.isArray(item.findings) ? item.findings.filter(Boolean) : [];
+        const findingBlock = node("div", "inspection-area-findings");
+        findingBlock.append(node("strong", "", findings.length ? "Findings / evidence" : "Findings"));
+        if (findings.length) {
+          const list = node("ul", "");
+          findings.forEach(finding => list.append(node("li", "", finding)));
+          findingBlock.append(list);
+        } else {
+          findingBlock.append(node("p", "", "No specific findings were returned for this area."));
+        }
+        card.append(findingBlock);
+        cards.append(card);
+      });
+      moduleSection.append(cards);
+    } else {
+      moduleSection.append(node("p", "empty-history", "Inspection coverage information was not returned."));
+    }
     moduleSection.append(jsonDetails("All inspection results", modules));
     report.append(moduleSection);
 
