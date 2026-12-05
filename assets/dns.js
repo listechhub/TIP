@@ -44,6 +44,24 @@
   }
   function table(headers, rows) {
     const tableEl = node("table", "dns-table");
+    tableEl.style.width = "100%";
+    tableEl.style.tableLayout = "fixed";
+    const widths = headers.length === 4
+      ? ["19%", "13%", "32%", "36%"]
+      : headers.length === 3
+        ? ["23%", "17%", "60%"]
+        : headers.length === 2
+          ? ["28%", "72%"]
+          : headers.length === 5
+            ? ["18%", "26%", "20%", "18%", "18%"]
+            : headers.map(() => (100 / headers.length) + "%");
+    const colgroup = document.createElement("colgroup");
+    widths.forEach(width => {
+      const col = document.createElement("col");
+      col.style.width = width;
+      colgroup.append(col);
+    });
+    tableEl.append(colgroup);
     const thead = document.createElement("thead");
     const headRow = document.createElement("tr");
     headers.forEach(label => headRow.append(node("th", "", label)));
