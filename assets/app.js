@@ -117,7 +117,7 @@
     riskLevel.textContent = risk.level;
     riskLevel.dataset.level = risk.level.toLowerCase().replace(/\s+/g, "-");
     riskNote.textContent = risk.count
-      ? "Heuristic estimate from " + risk.count + " usable provider result(s). This is investigative context, not a definitive verdict."
+      ? "Provider-only component based on " + risk.count + " usable provider result(s); it is not the composite module score."
       : "Not enough configured provider data to calculate a risk estimate. Missing or failed sources are not treated as clean.";
     meter.style.width = risk.score === null ? "0%" : risk.score + "%";
     meter.dataset.level = risk.level.toLowerCase();
