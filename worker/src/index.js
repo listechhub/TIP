@@ -136,6 +136,27 @@ async function inspectRemainingModules(domain, headerResult, subdomainResult, cl
     ? await securityTxtResponse.text().then(v => v.slice(0, 20000)).catch(() => "")
     : rootSecurityResponse?.ok ? await rootSecurityResponse.text().then(v => v.slice(0, 20000)).catch(() => "") : "";
   const securityTxtUrl = securityTxtResponse?.ok ? securityTxtResponse.url : rootSecurityResponse?.ok ? rootSecurityResponse.url : null;
+  const sourceMapFindings = [];
+  if (page && html) {
+    const pageUrl = new URL(page.url);
+    const scriptPaths = [...html.matchAll(/<script\\b[^>]*\\bsrc\\s*=\\s*["']([^"']+)["'][^>]*>/gi)]
+      .map(match => match[1]).slice(0, 8);
+    const scriptUrls = scriptPaths.map(path => { try { return new URL(path, pageUrl); } catch { return null; } })
+      .filter(url => url && url.origin === pageUrl.origin);
+    await Promise.all(scriptUrls.map(async scriptUrl => {
+      try {
+        const response = await fetch(scriptUrl.toString(), { redirect: "follow", signal: AbortSignal.timeout(5000) });
+        if (!response.ok) return;
+        const scriptText = await response.text();
+        const match = scriptText.slice(-200000).match(/(?:\\/\\/[#@]\\s*sourceMappingURL=|\\/\\*[#@]\\s*sourceMappingURL=)([^\\s*]+)/);
+        if (!match) return;
+        const mapUrl = new URL(match[1], scriptUrl);
+        if (mapUrl.origin !== pageUrl.origin) return;
+        const mapResponse = await fetch(mapUrl.toString(), { method: "HEAD", redirect: "follow", signal: AbortSignal.timeout(5000) });
+        if (mapResponse.ok) sourceMapFindings.push(mapUrl.toString());
+      } catch { /* Public source-map inspection is best-effort and passive. */ }
+    }));
+  }
   const records = async result => {
     if (result.status !== "fulfilled" || !result.value.ok) return [];
     const data = await result.value.json().catch(() => ({}));
@@ -207,9 +228,10 @@ async function inspectRemainingModules(domain, headerResult, subdomainResult, cl
         ...(securityTxt ? ["security.txt published at " + securityTxtUrl] : []),
         ...(generator ? ["Generator metadata disclosed: " + generator] : []),
         ...(poweredBy ? ["Server technology header disclosed: " + poweredBy] : []),
-        ...(disclosedPaths.length ? [disclosedPaths.length + " public path or sitemap location(s) disclosed"] : [])
+        ...(disclosedPaths.length ? [disclosedPaths.length + " public path or sitemap location(s) disclosed"] : []),
+        ...sourceMapFindings.map(url => "Public source map accessible: " + url)
       ],
-      evidence: { security_txt_url: securityTxtUrl, security_txt_excerpt: securityTxt.slice(0, 3000), robots_txt_available: Boolean(robots), sitemap_available: Boolean(sitemap), disclosed_paths: disclosedPaths }
+      evidence: { security_txt_url: securityTxtUrl, security_txt_excerpt: securityTxt.slice(0, 3000), robots_txt_available: Boolean(robots), sitemap_available: Boolean(sitemap), disclosed_paths: disclosedPaths, public_source_maps: sourceMapFindings }
     }
   ];
   // Normalize every module into a consistent risk classification.
