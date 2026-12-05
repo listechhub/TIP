@@ -150,8 +150,7 @@ export default {
         ? await discoverRelatedDomains(canonicalDomain, env)
         : undefined;
       const relatedCandidates = relatedDomainDiscovery
-        ? [...(relatedDomainDiscovery.exactTldCandidates || []).slice(0, 5).map(domain => ({ domain, category: "Exact-name TLD" })),
-           ...(relatedDomainDiscovery.similarNameCandidates || []).slice(0, 5).map(domain => ({ domain, category: "Possible similar name" }))]
+        ? (relatedDomainDiscovery.exactTldCandidates || []).slice(0, 5).map(domain => ({ domain, category: "Exact-name TLD" }))
         : [];
       const relatedDomainResults = await Promise.all(relatedCandidates.map(async candidate => {
         const candidateSources = await queryThreatProviders("domain", candidate.domain, env);
@@ -686,22 +685,19 @@ async function discoverRelatedDomains(domain, env) {
     status: "available",
     source: "Passive Certificate Transparency (crt.sh)",
     exactTldCandidates: [],
-    similarNameCandidates: [],
     subdomains: [],
     note: "Certificate records are discovery leads only. They do not establish common ownership, current reachability, or malicious activity."
   };
   try {
     const queries = await Promise.all([
       fetch("https://crt.sh/?q=" + encodeURIComponent(label + ".%") + "&output=json", { headers: { accept: "application/json" }, signal: AbortSignal.timeout(12000) }),
-      fetch("https://crt.sh/?q=" + encodeURIComponent("%" + label + "%") + "&output=json", { headers: { accept: "application/json" }, signal: AbortSignal.timeout(12000) }),
       discoverSubdomains(root)
     ]);
-    const [exactResponse, similarResponse, subdomainDiscovery] = queries;
+    const [exactResponse, subdomainDiscovery] = queries;
     result.subdomains = subdomainDiscovery.subdomains || [];
     result.subdomainStatus = subdomainDiscovery.status;
     result.subdomainError = subdomainDiscovery.error || null;
     const exactPayload = exactResponse.ok ? await exactResponse.json() : [];
-    const similarPayload = similarResponse.ok ? await similarResponse.json() : [];
     const exact = new Set();
     for (const entry of Array.isArray(exactPayload) ? exactPayload : []) {
       for (const raw of String(entry.name_value || entry.common_name || "").split(/[\r\n,]+/)) {
@@ -711,19 +707,7 @@ async function discoverRelatedDomains(domain, env) {
       }
     }
     result.exactTldCandidates = [...exact].filter(name => name !== root).sort().slice(0, 20);
-    const similar = new Set();
-    for (const entry of Array.isArray(similarPayload) ? similarPayload : []) {
-      for (const raw of String(entry.name_value || entry.common_name || "").split(/[\r\n,]+/)) {
-        const name = raw.trim().toLowerCase().replace(/^\*\./, "");
-        if (!isValidDomain(name)) continue;
-        const registrable = getRegistrableDomain(name);
-        const candidateLabel = registrable.split(".")[0];
-        if (registrable === root || result.exactTldCandidates.includes(registrable)) continue;
-        if (candidateLabel.includes(label) && candidateLabel !== label) similar.add(registrable);
-      }
-    }
-    result.similarNameCandidates = [...similar].sort().slice(0, 20);
-    if (!exactResponse.ok && !similarResponse.ok) result.status = "unavailable";
+    if (!exactResponse.ok) result.status = "unavailable";
     return result;
   } catch (error) {
     return { ...result, status: "unavailable", error: error?.name === "TimeoutError" ? "Related-domain certificate search timed out." : "Related-domain certificate search failed." };
