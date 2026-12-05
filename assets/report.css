@@ -149,3 +149,21 @@
 .analysis-page #results > #scope-hosting{order:8}
 .analysis-page #results > #scope-dns-evidence{order:9}
 .analysis-page #results > .report-actions{order:10}
+
+/* Console-first information hierarchy: score and severity summary stay here;
+   detailed provider, infrastructure and DNS payloads live on Evidence. */
+.analysis-page #results>#evidence-risk-report{order:3;grid-column:1/-1}
+.analysis-page #results>.risk-panel{display:none!important}
+.analysis-page #results>#summary{order:4;grid-column:1/-1;grid-template-columns:repeat(3,minmax(0,1fr))}
+.analysis-page #results>#scope-provider-results,
+.analysis-page #results>#scope-infrastructure,
+.analysis-page #results>#scope-hosting,
+.analysis-page #results>#scope-dns-evidence{display:none!important}
+.analysis-page #results>.report-actions{order:8}
+.evidence-page-link{display:inline-flex;align-items:center;justify-content:center;padding:10px 14px;border:1px solid var(--signal);border-radius:10px;color:var(--signal);text-decoration:none;font:700 12px var(--grotesk);white-space:nowrap;background:rgba(88,213,245,.07)}
+.evidence-page-link:hover{background:rgba(88,213,245,.14)}
+.ers-count{cursor:pointer;font:600 10px var(--mono)}
+.ers-count[aria-pressed="true"]{background:rgba(88,213,245,.16);border-color:var(--signal);color:var(--text)}
+.ers-evidence-item[hidden]{display:none!important}
+@media(max-width:700px){.analysis-page #results>#summary{grid-template-columns:repeat(2,minmax(0,1fr))}.evidence-page-link{margin-left:0}}
+@media print{.analysis-page #results>#scope-provider-results,.analysis-page #results>#scope-infrastructure,.analysis-page #results>#scope-hosting,.analysis-page #results>#scope-dns-evidence{display:block!important}}
