@@ -71,6 +71,14 @@ function render(){
  if(excluded)limits.append(el("p","",excluded+" module(s) are unavailable, errored or not assessed. Some checks require an authorised active scanner or additional asset inventory."));
  if(state.enrichmentError)limits.append(el("p","","Infrastructure enrichment: "+state.enrichmentError));
  box.replaceChildren(head,metrics,meter,note,overallBox,breakdown,moduleBox,countBox,evidenceBox,limits);
+ if(state.lookup&&state.lookup.indicator){
+  window.dispatchEvent(new CustomEvent("tip:composite-risk-updated",{detail:{
+   indicator:state.lookup.indicator,
+   score:score,
+   level:level,
+   checkedAt:state.lookup.checkedAt||null
+  }}));
+ }
 }
 window.addEventListener("tip:lookup-complete",function(e){state.lookup=e.detail||null;state.dns=null;state.enrichmentError=null;render();});
 window.addEventListener("tip:dns-inspection-complete",function(e){state.dns=e.detail||null;render();});
