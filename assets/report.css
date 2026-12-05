@@ -183,3 +183,51 @@
 .analysis-page #results>#scope-dns-evidence .dns-report{min-width:0}
 .severity-filter-note{margin:10px 0;padding:10px 13px;border:1px solid var(--signal);border-radius:9px;background:rgba(88,213,245,.07);color:var(--text);font-size:12px}
 .analysis-page #results>#scope-dns-evidence .inspection-area-card[hidden]{display:none!important}
+
+
+/* ---------- unified report table alignment fix ---------- */
+/* Prevent long recommendation/evidence text from collapsing the final column
+   into a narrow strip and stretching each report row vertically. */
+.analysis-page .dns-result-section .dns-table {
+  display: table;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  table-layout: fixed !important;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.analysis-page .dns-result-section .dns-table th,
+.analysis-page .dns-result-section .dns-table td {
+  box-sizing: border-box;
+  min-width: 0;
+  width: auto;
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  vertical-align: top;
+}
+.analysis-page .dns-result-section .dns-table th:nth-child(-n+2),
+.analysis-page .dns-result-section .dns-table td:nth-child(-n+2) {
+  width: auto !important;
+  white-space: normal !important;
+}
+.analysis-page .dns-result-section .dns-table:has(th:nth-child(4):last-child) th:nth-child(1),
+.analysis-page .dns-result-section .dns-table:has(th:nth-child(4):last-child) td:nth-child(1) { width: 19% !important; }
+.analysis-page .dns-result-section .dns-table:has(th:nth-child(4):last-child) th:nth-child(2),
+.analysis-page .dns-result-section .dns-table:has(th:nth-child(4):last-child) td:nth-child(2) { width: 13% !important; }
+.analysis-page .dns-result-section .dns-table:has(th:nth-child(4):last-child) th:nth-child(3),
+.analysis-page .dns-result-section .dns-table:has(th:nth-child(4):last-child) td:nth-child(3) { width: 32% !important; }
+.analysis-page .dns-result-section .dns-table:has(th:nth-child(4):last-child) th:nth-child(4),
+.analysis-page .dns-result-section .dns-table:has(th:nth-child(4):last-child) td:nth-child(4) { width: 36% !important; }
+.analysis-page .dns-result-section .dns-table:has(th:nth-child(3):last-child) th:nth-child(1),
+.analysis-page .dns-result-section .dns-table:has(th:nth-child(3):last-child) td:nth-child(1) { width: 23% !important; }
+.analysis-page .dns-result-section .dns-table:has(th:nth-child(3):last-child) th:nth-child(2),
+.analysis-page .dns-result-section .dns-table:has(th:nth-child(3):last-child) td:nth-child(2) { width: 17% !important; }
+.analysis-page .dns-result-section .dns-table:has(th:nth-child(3):last-child) th:nth-child(3),
+.analysis-page .dns-result-section .dns-table:has(th:nth-child(3):last-child) td:nth-child(3) { width: 60% !important; }
+@media (max-width: 700px) {
+  .analysis-page .dns-result-section .dns-table { font-size: 10px; }
+  .analysis-page .dns-result-section .dns-table th,
+  .analysis-page .dns-result-section .dns-table td { padding: 7px 6px; }
+}
