@@ -73,3 +73,109 @@
   .analysis-console-banner > span:last-child { margin-left: 0; }
   .analysis-page .scope-directory, .analysis-page .dns-workbench, .analysis-page .history-panel { padding: 14px; }
 }
+
+
+/* Deep-analysis report layout: readable cards, consistent spacing and safe wrapping. */
+.analysis-page .results {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.analysis-page .results > * { min-width: 0; }
+.analysis-page .results-heading { align-items: center; flex-wrap: wrap; gap: 12px 20px; }
+.analysis-page #result-title { overflow-wrap: anywhere; }
+.analysis-page .risk-panel,
+.analysis-page .summary-grid,
+.analysis-page .enrichment-panel,
+.analysis-page .geo-panel,
+.analysis-page .source-list,
+.analysis-page .dns-report { min-width: 0; }
+.analysis-page .dns-report { display: grid; gap: 16px; }
+.analysis-page .dns-result-section {
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid #263d59;
+  border-radius: 12px;
+  background: linear-gradient(145deg, rgba(17,31,49,.98), rgba(10,22,37,.98));
+  box-shadow: 0 10px 26px rgba(0,0,0,.12);
+}
+.analysis-page .dns-result-section > h3 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #263d59;
+  font-size: 15px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.analysis-page .dns-result-section h4 { margin: 18px 0 9px; color: #c8d9eb; font-size: 12px; letter-spacing: .04em; }
+.analysis-page .dns-result-section p { line-height: 1.65; overflow-wrap: anywhere; }
+.analysis-page .dns-table {
+  display: table;
+  width: 100%;
+  min-width: 0;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  font: 12px/1.55 var(--mono);
+}
+.analysis-page .dns-table th,
+.analysis-page .dns-table td {
+  min-width: 0;
+  max-width: none;
+  padding: 10px 11px;
+  border-bottom: 1px solid rgba(67,94,124,.42);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  white-space: normal;
+}
+.analysis-page .dns-table th { background: rgba(25,43,64,.72); color: #a9bfd5; font-size: 10px; text-transform: uppercase; letter-spacing: .05em; }
+.analysis-page .dns-table tr:last-child td { border-bottom: 0; }
+.analysis-page .dns-result-section > .dns-table,
+.analysis-page .dns-result-section > .dns-result-section { margin-top: 10px; }
+.analysis-page .dns-json { max-width: 100%; max-height: 300px; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
+.analysis-page .dns-raw-details { margin-top: 14px; padding-top: 12px; border-top: 1px solid #263d59; }
+.analysis-page .dns-raw-details summary { color: #9eb6ce; cursor: pointer; font-size: 12px; }
+.analysis-page .inspection-area-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; margin-top: 14px; }
+.analysis-page .inspection-area-card {
+  min-width: 0; padding: 16px; border: 1px solid #2a405a; border-radius: 11px;
+  background: linear-gradient(145deg,#0d1b2c,#0a1625);
+}
+.analysis-page .inspection-area-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.analysis-page .inspection-area-identity { min-width: 0; }
+.analysis-page .inspection-area-number { color: var(--signal); font: 10px var(--mono); letter-spacing: .08em; }
+.analysis-page .inspection-area-identity h4 { margin: 5px 0 0; color: #e7f2ff; font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
+.analysis-page .inspection-area-risk { flex: 0 0 auto; padding: 5px 8px; border: 1px solid #40546b; border-radius: 6px; color: #b8c8d9; background: rgba(90,110,130,.12); font: 10px var(--mono); text-transform: uppercase; }
+.analysis-page .inspection-area-risk[data-risk*="critical"],
+.analysis-page .inspection-area-risk[data-risk*="warning"] { border-color: rgba(255,110,110,.45); color: #ff999f; background: rgba(255,93,108,.09); }
+.analysis-page .inspection-area-risk[data-risk*="moderate"] { border-color: rgba(242,204,75,.4); color: #f2cc4b; background: rgba(242,204,75,.08); }
+.analysis-page .inspection-area-risk[data-risk*="secure"] { border-color: rgba(61,220,151,.4); color: #62dda9; background: rgba(61,220,151,.08); }
+.analysis-page .inspection-area-meta { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 12px; color: #91a7bf; font: 10px/1.5 var(--mono); }
+.analysis-page .inspection-area-summary { margin: 12px 0 0; color: #c0d0e1; font-size: 12px; line-height: 1.65; }
+.analysis-page .inspection-area-findings { margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(67,94,124,.42); }
+.analysis-page .inspection-area-findings strong { color: #a9bfd5; font-size: 10px; letter-spacing: .06em; text-transform: uppercase; }
+.analysis-page .inspection-area-findings ul { display: grid; gap: 6px; margin: 8px 0 0; padding-left: 18px; color: #aebfd1; font-size: 11px; line-height: 1.55; }
+.analysis-page .inspection-area-findings p { margin: 7px 0 0; color: #8298b1; font-size: 11px; }
+.analysis-page #sources .source { min-width: 0; }
+.analysis-page #sources .source > div { min-width: 0; }
+.analysis-page #sources .source .value { white-space: normal; text-align: right; overflow-wrap: anywhere; }
+.analysis-page #sources .abuse-report-details { overflow-wrap: anywhere; }
+.analysis-page .scope-report-overview { grid-template-columns: repeat(4,minmax(0,1fr)); }
+@media (max-width: 900px) {
+  .analysis-page .inspection-area-grid { grid-template-columns: 1fr; }
+  .analysis-page .scope-report-overview { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media (max-width: 640px) {
+  .analysis-page .dns-result-section { padding: 13px; }
+  .analysis-page .dns-table { font-size: 11px; }
+  .analysis-page .dns-table th, .analysis-page .dns-table td { padding: 8px 7px; }
+  .analysis-page .inspection-area-top { flex-direction: column; }
+  .analysis-page .inspection-area-risk { align-self: flex-start; }
+  .analysis-page .scope-report-overview { grid-template-columns: 1fr 1fr; }
+}
+@media print {
+  .analysis-page .dns-result-section, .analysis-page .inspection-area-card { break-inside: avoid; box-shadow: none; }
+  .analysis-page .dns-table { font-size: 9px; }
+}
