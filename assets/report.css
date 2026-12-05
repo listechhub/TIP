@@ -256,3 +256,15 @@
   word-break: normal;
   vertical-align: top;
 }
+
+
+/* Dashboard-aligned source evidence and independent inspection-module breakdown */
+.ers-source-breakdown,.ers-module-breakdown{margin:14px 0;padding:14px;border:1px solid rgba(76,201,240,.2);border-radius:12px;background:rgba(8,22,38,.55)}
+.ers-source-breakdown h4,.ers-module-breakdown h4{margin:0 0 8px;color:#bdefff;font-size:13px}
+.ers-source-row,.ers-module-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 12px;padding:10px 0;border-top:1px solid rgba(148,163,184,.14)}
+.ers-source-row:first-of-type,.ers-module-row:first-of-type{border-top:0}
+.ers-source-row strong,.ers-module-row strong{color:#e5f4ff;font-size:12px}
+.ers-source-row span,.ers-module-row span{color:#67dff5;font:600 12px var(--mono)}
+.ers-source-row p,.ers-module-row p{grid-column:1/-1;margin:0;color:#9fb4c9;font-size:11px;line-height:1.55;overflow-wrap:anywhere}
+.ers-module-row span{color:#c4b5fd}
+@media(max-width:640px){.ers-source-breakdown,.ers-module-breakdown{padding:11px}.ers-source-row,.ers-module-row{gap:5px 8px}}
