@@ -31,10 +31,7 @@
   var TARGETS = [
     ['Overview', 'scope-report-overview'],
     ['Risk', 'report-risk'],
-    ['Providers', 'scope-provider-results'],
-    ['Infrastructure', 'scope-infrastructure'],
-    ['Hosting', 'scope-hosting'],
-    ['DNS & security', 'scope-dns-evidence']
+    ['Severity findings', 'evidence-risk-report']
   ];
 
   function ensureNav() {
