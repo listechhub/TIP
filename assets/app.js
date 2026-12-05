@@ -70,15 +70,17 @@
       results.hidden = true;
       window.dispatchEvent(new CustomEvent("tip:lookup-complete", { detail: data }));
       setAnalysisProgress("infrastructure", "Running DNS, registration and infrastructure enrichment…");
-      const tasks = [loadEnrichment(data.indicator)];
       const indicatorType = String(data.type || "").toLowerCase();
-      let inspectionDomain = null;
-      try {
-        if (indicatorType === "domain") inspectionDomain = data.indicator;
-        else if (indicatorType === "url") inspectionDomain = new URL(data.indicator).hostname;
-      } catch (error) { inspectionDomain = null; }
+      let inspectionHostname = data.hostname || null;
+      if (!inspectionHostname && indicatorType === "url") {
+        try { inspectionHostname = new URL(data.indicator).hostname; } catch { inspectionHostname = null; }
+      }
+      if (!inspectionHostname && indicatorType === "domain") inspectionHostname = data.indicator.replace(/^\\*\\./, "");
+      const inspectionDomain = data.canonicalDomain || (indicatorType === "domain" ? data.indicator.replace(/^\\*\\./, "") : null);
+      const enrichmentIndicator = inspectionDomain || data.indicator;
+      const tasks = [loadEnrichment(enrichmentIndicator)];
       if (inspectionDomain && window.TIP_DNS && typeof window.TIP_DNS.inspectDomain === "function") {
-        tasks.push(window.TIP_DNS.inspectDomain(inspectionDomain));
+        tasks.push(window.TIP_DNS.inspectDomain(inspectionDomain, [], inspectionHostname || inspectionDomain));
       } else if (inspectionDomain) {
         const dnsStatus = document.querySelector("#dns-api-status");
         const dnsMessage = document.querySelector("#dns-message");
@@ -150,12 +152,18 @@
 
   function render(data) {
     document.querySelector("#result-title").textContent = data.indicator;
-    document.querySelector("#result-kind").textContent = data.type;
+    document.querySelector("#result-kind").textContent = data.inputMode === "subdomain_wildcard" ? "Domain · wildcard scope" : data.inputMode === "tld_pattern" ? "Domain pattern · TLD candidates" : data.type;
     const summary = document.querySelector("#summary");
     summary.replaceChildren();
     const sources = data.sources || [];
     const responding = sources.filter(source => source.status !== "not_configured" && !source.error).length;
-    const risk = calculateRisk(sources);
+    const backendRisk = data.riskAssessment && Number.isFinite(Number(data.riskAssessment.score))
+      ? data.riskAssessment : null;
+    const scoreValue = backendRisk ? Number(backendRisk.score) : null;
+    const derivedLevel = scoreValue === null ? null : scoreValue >= 70 ? "Critical" : scoreValue >= 40 ? "High" : scoreValue >= 20 ? "Moderate" : "Low";
+    const risk = backendRisk
+      ? { score: scoreValue, level: backendRisk.level || derivedLevel, count: Array.isArray(backendRisk.signals) ? backendRisk.signals.length : (backendRisk.candidatesAssessed || 1) }
+      : calculateRisk(sources);
     const riskScore = document.querySelector("#risk-score");
     const riskLevel = document.querySelector("#risk-level");
     const riskNote = document.querySelector("#risk-note");
@@ -163,9 +171,15 @@
     riskScore.textContent = risk.score === null ? "—" : risk.score + "/100";
     riskLevel.textContent = risk.level;
     riskLevel.dataset.level = risk.level.toLowerCase().replace(/\s+/g, "-");
-    riskNote.textContent = risk.count
-      ? "Provider-only component based on " + risk.count + " usable provider result(s); it is not the composite module score."
-      : "Not enough configured provider data to calculate a risk estimate. Missing or failed sources are not treated as clean.";
+    riskNote.textContent = data.inputMode === "tld_pattern"
+      ? "Highest observed candidate-domain provider score across " + (data.patternResults || []).length + " candidate(s). Each candidate is assessed independently; this is not a single-domain certification."
+      : data.inputMode === "subdomain_wildcard"
+        ? "Domain-level provider intelligence is correlated to the wildcard root. Subdomain discovery and exact-host infrastructure evidence are shown separately."
+        : data.canonicalDomain && data.hostname && data.canonicalDomain !== data.hostname
+          ? "Provider intelligence is normalized to registered domain " + data.canonicalDomain + "; hostname-specific infrastructure checks remain separate."
+          : risk.count
+            ? "Provider-only component based on " + risk.count + " usable provider result(s); it is not the composite module score."
+            : "Not enough configured provider data to calculate a risk estimate. Missing or failed sources are not treated as clean.";
     meter.style.width = risk.score === null ? "0%" : risk.score + "%";
     meter.dataset.level = risk.level.toLowerCase();
 
@@ -187,6 +201,24 @@
 
     const list = document.querySelector("#sources");
     list.replaceChildren();
+    if (Array.isArray(data.patternResults) && data.patternResults.length) {
+      data.patternResults.forEach(candidate => {
+        const row = document.createElement("div");
+        row.className = "source";
+        const left = document.createElement("div");
+        const name = document.createElement("b");
+        name.textContent = "Candidate domain · " + candidate.domain;
+        const detail = document.createElement("p");
+        const candidateRisk = candidate.riskAssessment || {};
+        detail.textContent = "Independent provider assessment: " + (candidateRisk.score == null ? "Insufficient data" : (candidateRisk.level || "Unclassified") + " · " + candidateRisk.score + "/100") + " · " + (candidate.sources || []).length + " provider result(s).";
+        left.append(name, detail);
+        const right = document.createElement("div");
+        right.className = "value";
+        right.textContent = candidateRisk.score == null ? "Not scored" : candidateRisk.score + "/100";
+        row.append(left, right);
+        list.append(row);
+      });
+    }
     sources.forEach(source => {
       const row = document.createElement("div");
       row.className = "source";
