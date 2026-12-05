@@ -274,7 +274,21 @@
     } catch (error) {
       status.textContent = "DNS inspection failed";
       message.textContent = error.message || "DNS inspection could not be completed.";
-      return { ok: false, error: message.textContent };
+      // Keep failures inside the consolidated report too; do not leave the DNS
+      // evidence area empty just because one request failed.
+      const failure = {
+        domain: cleanDomain,
+        overall_status: "unavailable",
+        error: message.textContent,
+        engines: {
+          cloudflare: { name: "Cloudflare DNS", status: "unavailable", error: message.textContent },
+          render: { name: "RiskRadar DNS (Render)", status: "unavailable", error: message.textContent }
+        },
+        modules: [],
+        validation: { overall_risk: "Not assessed", assessed_modules: 0, total_modules: 0 }
+      };
+      render(failure);
+      return { ok: false, error: message.textContent, data: failure };
     }
   }
 
