@@ -272,10 +272,18 @@
         row.append(left, right);
         discoveryList.append(row);
       };
-      renderNameGroup("Related exact-name TLD domains", related.exactTldCandidates || [],
-        related.error || "No exact-name TLD candidates were returned by passive certificate records.");
-      renderNameGroup("Discovered subdomains · " + (data.canonicalDomain || data.indicator),
-        related.subdomains || [], related.subdomainError || "No subdomains were returned by passive certificate records.");
+      const tldActive = related.exactTldCandidates || [];
+      const subdomainsActive = related.subdomains || [];
+      renderNameGroup("Active exact-name TLD domains · DNS verified", tldActive,
+        related.error || "No exact-name TLD candidates currently resolve in public DNS.");
+      renderNameGroup("Active subdomains · DNS verified · " + (data.canonicalDomain || data.indicator),
+        subdomainsActive, related.subdomainError || "No discovered subdomains currently resolve in public DNS.");
+      const activityNote = document.createElement("p");
+      activityNote.className = "domain-discovery-notice";
+      activityNote.textContent = "Activity check: public DNS A/AAAA records. Excluded " +
+        (Number(related.inactiveTldCount) || 0) + " non-resolving TLD candidate(s) and " +
+        (Number(related.inactiveSubdomainCount) || 0) + " non-resolving subdomain(s). DNS resolution confirms an active DNS name, not that its website is reachable.";
+      discoveryList.append(activityNote);
       (data.relatedDomainResults || []).filter(candidate => candidate.category === "Exact-name TLD").forEach(candidate => {
         const row = document.createElement("div");
         row.className = "source";
