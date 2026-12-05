@@ -63,6 +63,7 @@
         throw new Error("The API response is missing expected lookup data. Check the Worker deployment.");
       }
       render(data);
+    window.dispatchEvent(new CustomEvent("tip:lookup-complete", { detail: data }));
       // Automatically include passive DNS evidence for domain and URL indicators.
       const dnsHost = data.type === "domain" ? data.indicator
         : data.type === "url" ? new URL(data.indicator).hostname : null;
@@ -306,6 +307,7 @@
         reg.append(heading, note); groups.push(reg);
       }
       groups.forEach(group => content.append(group));
+      window.dispatchEvent(new CustomEvent("tip:enrichment-complete", { detail: data }));
       if (!groups.length) {
         const empty = document.createElement("p"); empty.className = "empty-history";
         empty.textContent = "No public DNS or registration details were returned."; content.append(empty);
@@ -317,6 +319,7 @@
       const note = document.createElement("p"); note.className = "empty-history";
       note.textContent = error.message || "DNS and registration enrichment could not be completed.";
       content.append(note);
+      window.dispatchEvent(new CustomEvent("tip:enrichment-error", { detail: { message: note.textContent } }));
     }
   }
 
