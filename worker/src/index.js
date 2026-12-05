@@ -130,6 +130,12 @@ async function inspectRemainingModules(domain, headerResult, subdomainResult, cl
   const html = page ? await page.text().then(v => v.slice(0, 750000)).catch(() => "") : "";
   const robots = robotsResult.status === "fulfilled" && robotsResult.value.ok ? await robotsResult.value.text().then(v => v.slice(0, 100000)).catch(() => "") : "";
   const sitemap = sitemapResult.status === "fulfilled" && sitemapResult.value.ok ? await sitemapResult.value.text().then(v => v.slice(0, 250000)).catch(() => "") : "";
+  const securityTxtResponse = await fetch("https://" + domain + "/.well-known/security.txt", { method: "GET", redirect: "follow", signal: AbortSignal.timeout(7000) }).catch(() => null);
+  const rootSecurityResponse = securityTxtResponse?.ok ? null : await fetch("https://" + domain + "/security.txt", { method: "GET", redirect: "follow", signal: AbortSignal.timeout(7000) }).catch(() => null);
+  const securityTxt = securityTxtResponse?.ok
+    ? await securityTxtResponse.text().then(v => v.slice(0, 20000)).catch(() => "")
+    : rootSecurityResponse?.ok ? await rootSecurityResponse.text().then(v => v.slice(0, 20000)).catch(() => "") : "";
+  const securityTxtUrl = securityTxtResponse?.ok ? securityTxtResponse.url : rootSecurityResponse?.ok ? rootSecurityResponse.url : null;
   const records = async result => {
     if (result.status !== "fulfilled" || !result.value.ok) return [];
     const data = await result.value.json().catch(() => ({}));
@@ -191,7 +197,20 @@ async function inspectRemainingModules(domain, headerResult, subdomainResult, cl
     unavailable(15, "IP Reputation", "Handled by the existing VirusTotal, AbuseIPDB and OTX indicator lookup providers when supported; see Provider Intelligence results."),
     unavailable(16, "Domain Reputation", "Handled by the existing VirusTotal, OTX, URLhaus, ThreatFox and urlscan provider lookup results when supported; see Provider Intelligence results."),
     { id: 17, name: "Web Privacy & Cookies", status: page ? (cookies.length ? "informational" : "partial") : "unavailable", summary: cookies.length ? cookies.length + " Set-Cookie value(s) visible to this Worker response." : "No Set-Cookie header was exposed on the inspected response.", findings: cookieFindings.filter(cookie => !cookie.secure || !cookie.httpOnly || !cookie.sameSite).map(cookie => cookie.name + ": " + [!cookie.secure && "Secure missing", !cookie.httpOnly && "HttpOnly missing", !cookie.sameSite && "SameSite missing"].filter(Boolean).join(", ")) },
-    { id: 18, name: "Security Misconfiguration", status: page ? "informational" : "unavailable", summary: page ? "Reviewed HTTPS redirect outcome, response metadata, mixed-content references and security headers on the homepage only." : "Homepage could not be retrieved.", findings: [...(page && new URL(page.url).protocol !== "https:" ? ["Final response is not HTTPS"] : []), ...(mixedContent ? ["Mixed-content references detected"] : []), ...(missingHeaderCount ? ["Security headers need review"] : []), ...(poweredBy ? ["Technology disclosure via X-Powered-By"] : [])] }
+    { id: 18, name: "Security Misconfiguration", status: page ? "informational" : "unavailable", summary: page ? "Reviewed HTTPS redirect outcome, response metadata, mixed-content references and security headers on the homepage only." : "Homepage could not be retrieved.", findings: [...(page && new URL(page.url).protocol !== "https:" ? ["Final response is not HTTPS"] : []), ...(mixedContent ? ["Mixed-content references detected"] : []), ...(missingHeaderCount ? ["Security headers need review"] : []), ...(poweredBy ? ["Technology disclosure via X-Powered-By"] : [])] },
+    {
+      id: 19,
+      name: "Public Disclosure & Metadata",
+      status: page ? "informational" : "unavailable",
+      summary: "Public disclosure checks: security.txt " + (securityTxt ? "found" : "not found") + "; robots.txt " + (robots ? "available" : "not available") + "; sitemap.xml " + (sitemap ? "available" : "not available") + ". Public source-map files are not fetched or tested.",
+      findings: [
+        ...(securityTxt ? ["security.txt published at " + securityTxtUrl] : ["security.txt not found at standard locations"]),
+        ...(generator ? ["Generator metadata disclosed: " + generator] : []),
+        ...(poweredBy ? ["Server technology header disclosed: " + poweredBy] : []),
+        ...(disclosedPaths.length ? [disclosedPaths.length + " public path or sitemap location(s) disclosed"] : [])
+      ],
+      evidence: { security_txt_url: securityTxtUrl, security_txt_excerpt: securityTxt.slice(0, 3000), robots_txt_available: Boolean(robots), sitemap_available: Boolean(sitemap), disclosed_paths: disclosedPaths }
+    }
   ];
   // Normalize every module into a consistent risk classification.
   const classify = module => {
