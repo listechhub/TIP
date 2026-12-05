@@ -32,7 +32,7 @@ function render(){
  var counts={"Critical":0,"Warning":0,"Moderate":0,"Informational":0,"Secure":0,"Error":0,"Not assessed":0};
  modules.forEach(function(m){var k=m.risk_level||"Not assessed";if(counts[k]!==undefined)counts[k]++;});
  var evidence=[];
- moduleScores.forEach(function(m){if(m.findings.length)m.findings.forEach(function(x){evidence.push({level:m.level,title:m.name,detail:String(x),source:m.source});});else if(["Critical","Warning","Moderate"].includes(m.level))evidence.push({level:m.level,title:m.name,detail:m.summary,source:m.source});});
+ moduleScores.forEach(function(m){if(m.findings.length)m.findings.forEach(function(x){evidence.push({level:m.level,title:m.name,detail:String(x),source:m.source});});else if(m.summary)evidence.push({level:m.level,title:m.name,detail:m.summary,source:m.source});});
  providers.forEach(function(p){if(p.score>=35)evidence.push({level:p.score>=85?"Critical":p.score>=65?"Warning":"Moderate",title:p.name,detail:p.detail,source:"Reputation provider"});});
  evidence.sort(function(a,b){return(severity[b.level]||0)-(severity[a.level]||0);});
  var head=el("div","ers-head"),intro=el("div","");
