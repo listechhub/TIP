@@ -14,10 +14,10 @@
   <link rel="stylesheet" href="assets/analysis.css?v=section-visuals-20261205-3">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <link rel="stylesheet" href="assets/theme.css?v=live-20261205-1">
-<link rel="stylesheet" href="assets/report.css?v=combined-risk-20261205-1">
+<link rel="stylesheet" href="assets/report.css?v=transparent-progress-20261205-1">
   <script src="config.js"></script>
   <script defer src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-  <script defer src="assets/app.js?v=history-composite-20261205-1"></script>
+  <script defer src="assets/app.js?v=transparent-progress-20261205-1"></script>
   <script defer src="assets/live.js?v=1"></script>
   <script defer src="assets/dns.js?v=table-columns-20261205-2"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
@@ -105,6 +105,23 @@
     </section>
 
     <section id="message" class="message" role="status" aria-live="polite"></section>
+    <section id="analysis-progress" class="analysis-progress" role="status" aria-live="polite" aria-atomic="true" hidden>
+      <div class="analysis-progress-card">
+        <div class="analysis-progress-orbit" aria-hidden="true"><span></span><i></i></div>
+        <p class="eyebrow">TIP · Investigation engine</p>
+        <h2>Analysis in progress</h2>
+        <p class="analysis-progress-target">Preparing investigation for <strong id="progress-indicator">—</strong></p>
+        <p id="progress-stage" class="analysis-progress-stage">Validating indicator…</p>
+        <div class="analysis-progress-track" aria-hidden="true"><span></span></div>
+        <ol class="analysis-progress-steps">
+          <li data-progress-step="validation" class="is-active"><span>01</span> Input validation</li>
+          <li data-progress-step="providers"><span>02</span> Provider intelligence</li>
+          <li data-progress-step="infrastructure"><span>03</span> DNS &amp; infrastructure checks</li>
+          <li data-progress-step="report"><span>04</span> Risk scoring &amp; report preparation</li>
+        </ol>
+        <p class="analysis-progress-note">Please keep this page open. The previous report is hidden while the new investigation is being generated.</p>
+      </div>
+    </section>
     <section id="results" class="results" hidden>
       <div class="results-heading"><div><p class="eyebrow">Analysis report</p><h2 id="result-title">Indicator</h2></div><span id="result-kind" class="pill"></span></div>
       <div id="scope-report-overview" class="scope-report-overview" aria-live="polite"></div>
