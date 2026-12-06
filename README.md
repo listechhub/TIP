@@ -109,6 +109,27 @@ The main search accepts one IPv4/IPv6 address, domain, or HTTP/HTTPS URL. The Cl
 Not configured, unavailable, no match, and not run are distinct outcomes and must not be treated as a clean verdict. File-hash analysis is not currently implemented.
 
 
+## Deep Search public-source integrations
+
+Deep Search is a separate domain-exposure workspace and report. Its public-source coverage is intentionally passive and does not perform brute-force discovery, authenticated scanning, or credential harvesting.
+
+Optional Cloudflare Worker secrets:
+- `HIBP_API_KEY`: Have I Been Pwned domain breach metadata. Requires an eligible HIBP subscription and verified domain ownership.
+- `URLSCAN_API_KEY`: searches public urlscan.io scan metadata. Account access and provider quotas/terms apply.
+- `GITHUB_TOKEN`: authenticated GitHub code search, restricted to public repositories. Use a least-privilege token; GitHub search quotas apply.
+
+Common Crawl document URL indexing is queried without an API key and is subject to archive coverage and rate limits.
+
+Add optional keys in Cloudflare Worker **Settings → Variables and Secrets** as encrypted secrets. Never place provider keys in GitHub files or browser JavaScript. The site continues to work without optional keys; those source sections show **Not configured** rather than implying a clean result.
+
+Safety and coverage:
+- GitHub results are public code references containing the domain, not confirmed exposed secrets.
+- urlscan results are public scan metadata, not proof of compromise.
+- Common Crawl results are historical archive URL metadata; documents are not downloaded or parsed.
+- Email addresses, passwords, tokens, API keys and secret values are not returned.
+- A missing match is not proof that no exposure exists.
+- Deep Search does not merge with Analysis Console inputs, history or reports.
+
 ## Deep Search workspace
 
 Deep Search is a separate domain-exposure investigation workspace at `deep-search.html`. It has its own domain input, API request, report rendering and browser-local history; it does not call or merge the Analysis Console input, inspection flow, or report state.
