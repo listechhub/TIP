@@ -22,16 +22,16 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname === "/api/health" && request.method === "GET") {
-      return json({ ok: true, service: "tip-threat-api", version: "2026-12-06-cloudflare-native-limits-v1", time: new Date().toISOString() }, 200, headers);
+      return json({ ok: true, service: "tip-threat-api", version: "2026-12-06-deepsearch-v1", time: new Date().toISOString() }, 200, headers);
     }
     if (url.pathname === "/api/deepsearch" && request.method === "POST") {
       if (origin && origin !== allowed) return json({ error: "Origin not allowed" }, 403, headers);
-      if (!(await allowApiRequest(request, "/api/domain-discovery", 12, env))) {
+      if (!(await allowApiRequest(request, "/api/deepsearch", 6, env))) {
         return json({ error: "Deep Search rate limit reached. Please wait one minute and try again." }, 429, { ...headers, "retry-after": "60" });
       }
       let body;
       try { body = await request.json(); } catch { return json({ error: "Request body must be valid JSON" }, 400, headers); }
-      const domain = String(body.domain || "").trim().toLowerCase().replace(/\\.$/, "");
+      const domain = String(body.domain || "").trim().toLowerCase().replace(/\.$/, "");
       if (!isValidDomain(domain) || getRegistrableDomain(domain) !== domain) {
         return json({ error: "Enter a valid registrable root domain (for example, example.com)." }, 400, headers);
       }
@@ -1064,7 +1064,8 @@ async function allowApiRequest(request, route, limit, env) {
     "/api/lookup": "TIP_LOOKUP_LIMITER",
     "/api/enrich": "TIP_ENRICH_LIMITER",
     "/api/domain-discovery": "TIP_DISCOVERY_LIMITER",
-    "/api/related-assess": "TIP_RELATED_LIMITER"
+    "/api/related-assess": "TIP_RELATED_LIMITER",
+    "/api/deepsearch": "TIP_DEEPSEARCH_LIMITER"
   };
   const limiter = env[bindings[route]];
   if (limiter && typeof limiter.limit === "function") {
