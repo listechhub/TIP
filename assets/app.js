@@ -452,7 +452,21 @@
   function renderConsolidatedRelatedReport(target) {
     const assessments = relatedAssessmentResults.slice();
     if (!target || !assessments.length) return;
+    let evidenceSection = document.querySelector("#scope-dns-evidence");
+    if (!evidenceSection) {
+      evidenceSection = document.createElement("section");
+      evidenceSection.id = "scope-dns-evidence";
+      evidenceSection.className = "enrichment-panel";
+      const providerSection = document.querySelector("#scope-provider-results");
+      document.querySelector("#results").insertBefore(evidenceSection, providerSection || null);
+    }
+    const oldUnified = evidenceSection.querySelector("#consolidated-correlated-evidence");
+    if (oldUnified) oldUnified.remove();
+    const primaryCopy = evidenceSection.querySelector("#unified-dns-report-copy");
+    if (primaryCopy) primaryCopy.hidden = true;
+
     const report = document.createElement("section");
+    report.id = "consolidated-correlated-evidence";
     report.className = "related-assessment-details consolidated-domain-report";
     const heading = document.createElement("h3");
     heading.textContent = "Consolidated inspection findings";
@@ -529,10 +543,11 @@
     const severityOrder = { Critical: 6, Warning: 5, Moderate: 4, Informational: 3, Secure: 2, Error: 1, "Not assessed": 0 };
     Array.from(moduleGroups.values()).sort((a,b) => Number(a.id || 0) - Number(b.id || 0)).forEach(groupData => {
       const card = document.createElement("article");
-      card.className = "consolidated-report-finding";
+      card.className = "inspection-area-card consolidated-report-finding";
       const levels = groupData.entries.map(item => item.level);
       const overallLevel = levels.reduce((best, level) =>
         (severityOrder[level] || 0) > (severityOrder[best] || 0) ? level : best, "Not assessed");
+      card.dataset.riskCard = overallLevel.toLowerCase();
       const title = document.createElement("b");
       title.textContent = (groupData.id ? "Inspection " + groupData.id + " · " : "") + groupData.name + " · " + overallLevel;
       card.append(title);
@@ -555,7 +570,11 @@
     scoreSummary.textContent = assessments.length + " discovered hostname/domain assessment(s) merged into this report. Per-domain scores are not presented as separate reports; the composite score above is calculated from the combined evidence set.";
     scoreSection.append(scoreTitle, scoreSummary);
     report.append(scoreSection);
-    target.append(report);
+    evidenceSection.append(report);
+    const consolidationNote = document.createElement("p");
+    consolidationNote.className = "domain-discovery-notice";
+    consolidationNote.textContent = "All primary and discovered-asset inspection findings are now grouped above by inspection title. The separate per-domain assessment cards have been replaced by this consolidated view.";
+    target.append(consolidationNote);
     window.dispatchEvent(new CustomEvent("tip:related-assessments-complete", {
       detail: { assessments: assessments }
     }));
