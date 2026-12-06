@@ -306,6 +306,7 @@ async function inspectRemainingModules(domain, headerResult, subdomainResult, cl
     { id: 2, name: "Subdomain Discovery", status: subdomainResult?.status || "unavailable", summary: (subdomainResult?.count ?? 0) + " passive Certificate Transparency name(s) returned.", findings: [] },
     { id: 3, name: "SSL/TLS Security", status: tlsResult?.status || "unavailable", summary: "Live HTTPS: " + (tlsResult?.live_https?.status || "not checked") + " · Certificate Transparency: " + (tlsResult?.certificate_transparency?.status || "not checked") + ". Live certificate expiry and negotiated TLS details are not exposed by this Worker check.", findings: tlsFindings },
     { id: 4, name: "HTTP Security Headers", status: headerResult?.status || "unavailable", summary: missingHeaderCount + " missing or review header check(s).", findings: headerChecks.filter(item => item.status === "missing" || item.status === "review").map(item => item.name) },
+    { id: 20, name: "Web Application Hardening", status: headerResult?.hardening ? (headerResult.hardening.findings?.length ? "findings" : headerResult.status || "partial") : "unavailable", summary: "Passive policy-quality review covering CSP directives, HSTS preload readiness, CORS preflight behaviour and advertised HTTP methods. Only OPTIONS was used for method discovery.", findings: headerResult?.hardening?.findings || [] },
     { id: 5, name: "Web Application Security", status: page ? "informational" : "unavailable", summary: page ? "Passive homepage review: " + page.status + " response; " + forms.length + " form(s); " + mixedContent + " insecure resource reference(s)." : "Homepage response could not be retrieved.", findings: [...(insecureForms.length ? ["Password form submits to HTTP"] : []), ...(mixedContent ? [mixedContent + " HTTP resource reference(s)"] : []), ...(missingHeaderCount ? [missingHeaderCount + " security header issue(s)"] : [])] },
     { id: 6, name: "API Security", status: page ? "informational" : "unavailable", summary: page ? apiHints.length + " API or API-documentation reference(s) identified in homepage markup; endpoints are not probed." : "Homepage unavailable; API reference discovery not performed.", findings: apiHints },
     unavailable(7, "Open Port Inspection", "Not run: Cloudflare Workers do not provide arbitrary TCP port scanning. Requires an explicitly authorized scanner and target scope."),
@@ -347,8 +348,8 @@ async function inspectRemainingModules(domain, headerResult, subdomainResult, cl
     }
     const all = items.join(" ");
     const critical = /password form submits to http|exposed (?:secret|credential|private key)|publicly writable|critical vulnerability/.test(all);
-    const warning = /final response is not https|mixed.content|dnssec.*(?:invalid|bogus)|tls.*(?:failed|rejected)|https connection failed|critical|high.severity|malware|phishing|confirmed exposure/.test(all);
-    const moderate = /missing|not found|needs review|insecure|weak|without (?:secure|httponly|samesite)|review header|spf|dmarc|mx record/.test(all);
+    const warning = /final response is not https|mixed.content|dnssec.*(?:invalid|bogus)|tls.*(?:failed|rejected)|https connection failed|critical|high.severity|malware|phishing|confirmed exposure|advertised potentially dangerous http method|credentialed cors/.test(all);
+    const moderate = /missing|not found|needs review|insecure|weak|without (?:secure|httponly|samesite)|review header|spf|dmarc|mx record|unsafe-inline|unsafe-eval|broad or insecure source|does not define (?:default-src|object-src|base-uri|frame-ancestors)|wildcard|reflected origin|preload readiness|state-changing method/.test(all);
     if (critical) return { risk_level: "Critical", validation_status: "Finding", risk_reason: "A potentially severe issue was identified; review the evidence and remediation." };
     if (warning) return { risk_level: "Warning", validation_status: "Finding", risk_reason: "A significant security concern was identified." };
     if (moderate) return { risk_level: "Moderate", validation_status: "Finding", risk_reason: "A configuration weakness or recommended improvement was identified." };
@@ -380,8 +381,8 @@ async function inspectRemainingModules(domain, headerResult, subdomainResult, cl
 
 async function inspectHttpSecurityHeaders(domain) {
   const definitions = [
-    ["strict-transport-security", "HSTS", "Enforces HTTPS for future visits. Configure a suitable max-age; add includeSubDomains/preload only when all subdomains are HTTPS-ready."],
-    ["content-security-policy", "Content Security Policy", "Restricts permitted content sources and helps reduce cross-site scripting impact. Start with a report-only policy before enforcement if needed."],
+    ["strict-transport-security", "HSTS", "Enforces HTTPS for future visits. Use an appropriate max-age; enable includeSubDomains/preload only when every affected hostname is HTTPS-ready."],
+    ["content-security-policy", "Content Security Policy", "Restricts permitted content sources and helps reduce cross-site scripting impact. Start with report-only before enforcement if needed."],
     ["x-content-type-options", "X-Content-Type-Options", "Set to nosniff to prevent MIME-type sniffing."],
     ["x-frame-options", "X-Frame-Options", "Use DENY or SAMEORIGIN, or an appropriate CSP frame-ancestors directive, to control framing."],
     ["referrer-policy", "Referrer-Policy", "Use a privacy-conscious policy such as strict-origin-when-cross-origin."],
@@ -401,6 +402,7 @@ async function inspectHttpSecurityHeaders(domain) {
     }
     const values = Object.fromEntries(definitions.map(([key]) => [key, response.headers.get(key)]));
     const csp = values["content-security-policy"] || "";
+    const cspReportOnly = response.headers.get("content-security-policy-report-only") || "";
     const hasFrameAncestors = /(?:^|;)\s*frame-ancestors\s+[^;]+/i.test(csp);
     const checks = definitions.map(([key, name, recommendation]) => {
       const value = values[key];
@@ -421,19 +423,136 @@ async function inspectHttpSecurityHeaders(domain) {
       }
       return { header: key, name, status, value: value || null, detail, recommendation };
     });
+
+    const hardening = { checked_at: new Date().toISOString(), cors: null, methods: null, csp: null, hsts: null, findings: [] };
+    const cspPolicy = csp || "";
+    if (!cspPolicy && cspReportOnly) {
+      hardening.csp = { status: "review", enforced: false, report_only: true, issues: ["Only Content-Security-Policy-Report-Only was observed; it reports violations but does not enforce a policy."] };
+    } else if (!cspPolicy) {
+      hardening.csp = { status: "missing", enforced: false, report_only: Boolean(cspReportOnly), issues: ["No enforced Content-Security-Policy header was observed."] };
+    } else {
+      const directives = new Map();
+      cspPolicy.split(";").map(part => part.trim()).filter(Boolean).forEach(part => {
+        const bits = part.split(/\s+/);
+        directives.set(bits[0].toLowerCase(), bits.slice(1).join(" "));
+      });
+      const issues = [];
+      const sourceDirectives = ["default-src", "script-src", "style-src", "img-src", "connect-src", "font-src", "object-src", "frame-src"];
+      const weakTokens = [];
+      directives.forEach((value, key) => {
+        if (!sourceDirectives.includes(key)) return;
+        if (/(?:^|\s)(?:\*|https?:\*|data:|http:)(?:\s|$)/i.test(value)) weakTokens.push(key + " contains a broad or insecure source");
+        if (/'unsafe-inline'/i.test(value)) weakTokens.push(key + " allows 'unsafe-inline'");
+        if (/'unsafe-eval'/i.test(value)) weakTokens.push(key + " allows 'unsafe-eval'");
+      });
+      if (!directives.has("default-src")) issues.push("CSP does not define default-src; define an explicit fallback source policy.");
+      if (!directives.has("object-src")) issues.push("CSP does not define object-src; consider object-src 'none'.");
+      if (!directives.has("base-uri")) issues.push("CSP does not define base-uri; restrict document base URL changes.");
+      if (!directives.has("frame-ancestors")) issues.push("CSP does not define frame-ancestors; explicitly control which sites may frame the application.");
+      issues.push(...weakTokens);
+      hardening.csp = { status: issues.length ? "review" : "present", enforced: true, report_only: Boolean(cspReportOnly), directives: [...directives.keys()], issues };
+    }
+
+    const hsts = values["strict-transport-security"] || "";
+    if (!hsts) {
+      hardening.hsts = { status: "missing", max_age: null, include_subdomains: false, preload_token: false, issues: ["HSTS is not present on the inspected response."] };
+    } else {
+      const maxAgeMatch = /max-age\s*=\s*(\d+)/i.exec(hsts);
+      const maxAge = maxAgeMatch ? Number(maxAgeMatch[1]) : null;
+      const includeSubDomains = /(?:^|;)\s*includeSubDomains(?:\s*;|$)/i.test(hsts);
+      const preloadToken = /(?:^|;)\s*preload(?:\s*;|$)/i.test(hsts);
+      const issues = [];
+      if (maxAge === null) issues.push("HSTS max-age could not be parsed.");
+      else if (maxAge < 31536000) issues.push("HSTS max-age is below the one-year preload-readiness threshold.");
+      if (!includeSubDomains) issues.push("HSTS does not include includeSubDomains; enable only after confirming all subdomains support HTTPS.");
+      if (!preloadToken) issues.push("HSTS does not include the preload token; this is a preload-readiness observation, not proof that the domain should be submitted.");
+      hardening.hsts = { status: issues.length ? "review" : "present", max_age: maxAge, include_subdomains: includeSubDomains, preload_token: preloadToken, issues };
+    }
+
+    let corsResponse = null;
+    try {
+      corsResponse = await fetch("https://" + domain + "/", {
+        method: "OPTIONS",
+        headers: {
+          "Origin": "https://tip-audit.invalid",
+          "Access-Control-Request-Method": "GET",
+          "Access-Control-Request-Headers": "content-type"
+        },
+        redirect: "manual",
+        signal: AbortSignal.timeout(7000)
+      });
+    } catch { /* A failed preflight probe is reported as not assessed, not secure. */ }
+    if (corsResponse) {
+      const allowOrigin = corsResponse.headers.get("access-control-allow-origin") || "";
+      const allowCredentials = (corsResponse.headers.get("access-control-allow-credentials") || "").toLowerCase() === "true";
+      const vary = corsResponse.headers.get("vary") || "";
+      const wildcard = allowOrigin.trim() === "*";
+      const reflectsProbe = allowOrigin.trim() === "https://tip-audit.invalid";
+      const issues = [];
+      if (wildcard) issues.push("CORS returned Access-Control-Allow-Origin: * for the synthetic audit origin; review whether public cross-origin reads are intended.");
+      if (reflectsProbe) issues.push("CORS returned the synthetic audit Origin; verify that arbitrary Origin values are not reflected without an allowlist.");
+      if (allowCredentials && (wildcard || reflectsProbe)) issues.push("Credentialed CORS was advertised with a wildcard or reflected origin; validate the allowlist and sensitive response exposure.");
+      hardening.cors = {
+        status: issues.length ? "review" : allowOrigin ? "observed" : "not_assessed",
+        response_status: corsResponse.status,
+        allow_origin: allowOrigin || null,
+        allow_credentials: allowCredentials,
+        vary: vary || null,
+        issues,
+        note: "One synthetic-origin OPTIONS preflight was observed. This does not establish the policy on every route or prove that sensitive data is exposed."
+      };
+    } else {
+      hardening.cors = { status: "not_assessed", issues: [], note: "The OPTIONS preflight could not be completed; CORS is not treated as secure or insecure." };
+    }
+
+    const allowMethods = corsResponse?.headers.get("access-control-allow-methods") || corsResponse?.headers.get("allow") || "";
+    const methodList = allowMethods.split(",").map(value => value.trim().toUpperCase()).filter(Boolean);
+    const riskyMethods = methodList.filter(method => ["TRACE", "CONNECT"].includes(method));
+    const reviewMethods = methodList.filter(method => ["PUT", "DELETE", "PATCH"].includes(method));
+    hardening.methods = {
+      status: !corsResponse ? "not_assessed" : riskyMethods.length ? "review" : "observed",
+      advertised: methodList,
+      risky_methods: riskyMethods,
+      review_methods: reviewMethods,
+      issues: [
+        ...(riskyMethods.length ? ["OPTIONS advertised potentially dangerous HTTP method(s): " + riskyMethods.join(", ") + ". No such method was invoked."] : []),
+        ...(reviewMethods.length ? ["OPTIONS advertised state-changing method(s): " + reviewMethods.join(", ") + "; verify that authorization and CSRF protections are enforced."] : [])
+      ],
+      note: "Only OPTIONS response headers were inspected. No TRACE, CONNECT, PUT, DELETE or PATCH request was sent."
+    };
+
+    hardening.findings = [
+      ...(hardening.csp?.issues || []),
+      ...(hardening.hsts?.issues || []),
+      ...(hardening.cors?.issues || []),
+      ...(hardening.methods?.issues || [])
+    ];
+    const hardeningChecks = [
+      { header: "content-security-policy-quality", name: "CSP directive quality", status: hardening.csp.status, value: csp || cspReportOnly || null, detail: (hardening.csp.issues || []).join(" ") || "No obvious weak or missing baseline directives were detected in the observed policy.", recommendation: "Define restrictive default-src, object-src, base-uri and frame-ancestors directives; avoid unsafe-inline, unsafe-eval and broad sources. Validate against application dependencies." },
+      { header: "hsts-preload-readiness", name: "HSTS preload readiness", status: hardening.hsts.status, value: hsts || null, detail: (hardening.hsts.issues || []).join(" ") || "The observed HSTS directives meet the basic one-year, includeSubDomains and preload-token readiness checks.", recommendation: "Only opt into preload after verifying every affected hostname is HTTPS-ready and reviewing preload submission requirements." },
+      { header: "cors-policy", name: "CORS origin policy", status: hardening.cors.status, value: hardening.cors.allow_origin || null, detail: (hardening.cors.issues || []).join(" ") || hardening.cors.note, recommendation: "Use an explicit origin allowlist for sensitive resources. Avoid reflecting arbitrary Origin values; do not combine credentialed access with broad origin policies." },
+      { header: "http-method-advertisement", name: "HTTP method advertisement", status: hardening.methods.status, value: methodList.join(", ") || null, detail: (hardening.methods.issues || []).join(" ") || hardening.methods.note, recommendation: "Disable methods the application does not require. Enforce authorization and CSRF controls for state-changing methods." }
+    ];
+    checks.push(...hardeningChecks);
+
     const missing = checks.filter(item => item.status === "missing").length;
     const review = checks.filter(item => item.status === "review").length;
+    const notAssessed = checks.filter(item => item.status === "not_assessed").length;
     return {
       status: review ? "findings" : missing ? "informational" : "completed",
       http_status: response.status,
       final_url: response.url,
       redirected: response.redirected,
       checked_at: new Date().toISOString(),
-      summary: { total: checks.length, present: checks.length - missing, missing, review },
+      summary: { total: checks.length, present: checks.length - missing - notAssessed, missing, review, not_assessed: notAssessed },
       checks,
+      hardening,
       notes: [
         "This is a passive review of response headers returned to the inspection request; it does not test every route, application response, or browser behavior.",
         "Header presence does not prove that a policy is correctly configured. Review each value against the application's requirements.",
+        "CORS and HTTP-method observations use one synthetic-origin OPTIONS preflight only; no state-changing or potentially destructive HTTP method is invoked.",
+        "HSTS preload readiness is advisory. Enabling includeSubDomains or submitting for preload can affect every subdomain and requires an owner-led readiness review.",
+        "CSP analysis checks selected baseline directives and weak source expressions; it is not a complete CSP bypass or browser execution test.",
         "A missing X-Frame-Options header may be covered by CSP frame-ancestors."
       ]
     };
@@ -442,11 +561,11 @@ async function inspectHttpSecurityHeaders(domain) {
       status: "unavailable",
       error: error?.name === "TimeoutError" ? "HTTP header inspection timed out." : "The HTTPS response headers could not be retrieved.",
       checks: [],
+      hardening: { status: "unavailable", findings: [] },
       summary: { total: definitions.length, present: 0, missing: 0, review: 0 }
     };
   }
 }
-
 async function inspectSslTls(domain) {
   // A Worker fetch validates the live HTTPS connection, but does not expose the peer
   // certificate or negotiated cipher suite. CT dates below are historical public evidence.
