@@ -27,6 +27,46 @@
     return n;
   }
 
+  /* Consistent report taxonomy: category first, then severity, then title. */
+  var CATEGORY_ORDER = {
+    threat: 1, appsec: 2, network: 3, tls: 4, headers: 5, exposure: 6,
+    privacy: 7, dns: 8, email: 9, discovery: 10, infrastructure: 11,
+    compliance: 12, soc: 13, coverage: 14, general: 15
+  };
+  var SEVERITY_ORDER = {
+    critical: 8, warning: 7, high: 7, moderate: 6, medium: 5,
+    informational: 4, low: 3, secure: 2, passed: 2, error: 1,
+    unavailable: 0, "not assessed": -1, unknown: -1
+  };
+  function categoryFor(title) {
+    var t = String(title || "").toLowerCase();
+    if (/soc readiness|operational control|incident response|security operations/.test(t)) return "soc";
+    if (/compliance|framework|hitrust|iso 27001|nist|soc 2|cis control|owasp/.test(t)) return "compliance";
+    if (/vulnerab|cve|kev|misconfig|application|api security/.test(t)) return "appsec";
+    if (/reputation|threat|abuse|provider|urlhaus|threatfox/.test(t)) return "threat";
+    if (/port|service|network/.test(t)) return "network";
+    if (/ssl|tls|certificate|https/.test(t)) return "tls";
+    if (/header|csp|cors|clickjack/.test(t)) return "headers";
+    if (/exposure|public file|metadata|disclosure/.test(t)) return "exposure";
+    if (/privacy|cookie|session/.test(t)) return "privacy";
+    if (/cloudflare|render|dns|resolver|dnssec|record/.test(t)) return "dns";
+    if (/email|spf|dkim|dmarc/.test(t)) return "email";
+    if (/subdomain|discovery|certificate transparency/.test(t)) return "discovery";
+    if (/hosting|location|geograph|infrastructure/.test(t)) return "infrastructure";
+    if (/inspection coverage|inspection area/.test(t)) return "coverage";
+    return "general";
+  }
+  function severityFor(text) {
+    var t = String(text || "").toLowerCase();
+    for (var key in SEVERITY_ORDER) if (t.indexOf(key) !== -1) return SEVERITY_ORDER[key];
+    return 0;
+  }
+  function compareReportItems(a, b, categoryA, categoryB, titleA, titleB, severityA, severityB) {
+    var ca = CATEGORY_ORDER[categoryA] || CATEGORY_ORDER.general;
+    var cb = CATEGORY_ORDER[categoryB] || CATEGORY_ORDER.general;
+    return ca - cb || severityB - severityA || String(titleA).localeCompare(String(titleB));
+  }
+
   /* ---------- sticky navigation ---------- */
   var TARGETS = [
     ['Overview', 'scope-report-overview'],
@@ -134,6 +174,24 @@
       btn.addEventListener('click', function () { toggle(sec, btn.getAttribute('aria-expanded') !== 'true'); });
       toggle(sec, openByDefault);
     });
+    /* Sort each rendered report by assessment category, then severity, then title. */
+    var reports = results.querySelectorAll('.dns-report');
+    Array.prototype.forEach.call(reports, function (report) {
+      var sections = Array.prototype.slice.call(report.querySelectorAll(':scope > .dns-result-section'));
+      sections.sort(function (a, b) {
+        var at = a.querySelector(':scope > h3 .sec-title');
+        var bt = b.querySelector(':scope > h3 .sec-title');
+        var ab = a.querySelector(':scope > h3 .sec-badge');
+        var bb = b.querySelector(':scope > h3 .sec-badge');
+        var an = at ? at.textContent.trim() : '';
+        var bn = bt ? bt.textContent.trim() : '';
+        var ac = a.getAttribute('data-report-type') || categoryFor(an);
+        var bc = b.getAttribute('data-report-type') || categoryFor(bn);
+        return compareReportItems(a, b, ac, bc, an, bn,
+          severityFor(ab ? ab.textContent : ''), severityFor(bb ? bb.textContent : ''));
+      });
+      sections.forEach(function (section) { report.appendChild(section); });
+    });
   }
 
   /* ---------- tables: status chips + clamped long values ---------- */
@@ -203,7 +261,11 @@
         var ar = a.querySelector('.inspection-area-risk'), br = b.querySelector('.inspection-area-risk');
         var ak = (ar ? ar.textContent : 'Not assessed').trim().toLowerCase();
         var bk = (br ? br.textContent : 'Not assessed').trim().toLowerCase();
-        return (priority[bk] || 0) - (priority[ak] || 0);
+        var at = (a.querySelector('b, h3, .sec-title') || a).textContent.trim();
+        var bt = (b.querySelector('b, h3, .sec-title') || b).textContent.trim();
+        var ac = a.getAttribute('data-report-type') || categoryFor(at);
+        var bc = b.getAttribute('data-report-type') || categoryFor(bt);
+        return compareReportItems(a, b, ac, bc, at, bt, priority[ak] || 0, priority[bk] || 0);
       }).forEach(function (card) {
         var r = card.querySelector('.inspection-area-risk');
         var risk = (r ? r.textContent : 'Not assessed').trim();
