@@ -33,7 +33,7 @@ export default {
     }
     if (url.pathname === "/api/dns/inspect" && request.method === "POST") {
       if (origin && origin !== allowed) return json({ error: "Origin not allowed" }, 403, headers);
-      if (!allowDnsRequest(request)) {
+      if (!allowDnsRequest(request, env)) {
         return json({ error: "DNS inspection rate limit reached. Please wait one minute and try again." }, 429, headers);
       }
       let body;
@@ -59,7 +59,7 @@ export default {
     }
     if (url.pathname === "/api/enrich" && request.method === "POST") {
       if (origin && origin !== allowed) return json({ error: "Origin not allowed" }, 403, headers);
-      if (!allowApiRequest(request, "/api/enrich", 30)) {
+      if (!allowApiRequest(request, "/api/enrich", 30, env)) {
         return json({ error: "Public API rate limit reached for /api/enrich. Please wait one minute and try again." }, 429, { ...headers, "retry-after": "60" });
       }
       let body;
@@ -77,7 +77,7 @@ export default {
     }
     if (url.pathname === "/api/domain-discovery" && request.method === "POST") {
       if (origin && origin !== allowed) return json({ error: "Origin not allowed" }, 403, headers);
-      if (!allowApiRequest(request, "/api/domain-discovery", 12)) {
+      if (!allowApiRequest(request, "/api/domain-discovery", 12, env)) {
         return json({ error: "Public API rate limit reached for /api/domain-discovery. Please wait one minute and try again." }, 429, { ...headers, "retry-after": "60" });
       }
       let body;
@@ -120,7 +120,7 @@ export default {
     }
     if (url.pathname === "/api/related-assess" && request.method === "POST") {
       if (origin && origin !== allowed) return json({ error: "Origin not allowed" }, 403, headers);
-      if (!allowApiRequest(request, "/api/related-assess", 20)) {
+      if (!allowApiRequest(request, "/api/related-assess", 20, env)) {
         return json({ error: "Public API rate limit reached for /api/related-assess. Please wait one minute and try again." }, 429, { ...headers, "retry-after": "60" });
       }
       let body;
@@ -138,7 +138,7 @@ export default {
     }
     if (url.pathname === "/api/lookup" && request.method === "POST") {
       if (origin && origin !== allowed) return json({ error: "Origin not allowed" }, 403, headers);
-      if (!allowApiRequest(request, "/api/lookup", 20)) {
+      if (!allowApiRequest(request, "/api/lookup", 20, env)) {
         return json({ error: "Public API rate limit reached for /api/lookup. Please wait one minute and try again." }, 429, { ...headers, "retry-after": "60" });
       }
       let body;
@@ -1018,9 +1018,28 @@ async function inspectWithCloudflareDns(domain, selectors = []) {
 
 // Best-effort per-isolate abuse guard. Configure Cloudflare Rate Limiting rules as the
 // authoritative edge-wide control because Worker isolates do not share this in-memory map.
-function allowApiRequest(request, route, limit) {
-  const now = Date.now();
+async function allowApiRequest(request, route, limit, env) {
   const client = request.headers.get("CF-Connecting-IP") || "unknown";
+  const bindings = {
+    "/api/lookup": "TIP_LOOKUP_LIMITER",
+    "/api/enrich": "TIP_ENRICH_LIMITER",
+    "/api/domain-discovery": "TIP_DISCOVERY_LIMITER",
+    "/api/related-assess": "TIP_RELATED_LIMITER"
+  };
+  const limiter = env[bindings[route]];
+  if (limiter && typeof limiter.limit === "function") {
+    try {
+      const result = await limiter.limit({ key: client });
+      return result.success === true;
+    } catch {
+      // Retain a local fallback if the Cloudflare rate-limit binding is temporarily unavailable.
+    }
+  }
+  return allowLocalApiRequest(client, route, limit);
+}
+
+function allowLocalApiRequest(client, route, limit) {
+  const now = Date.now();
   const key = route + ":" + client;
   let bucket = apiRateBuckets.get(key);
   if (!bucket || now - bucket.startedAt >= 60000) {
@@ -1042,13 +1061,21 @@ function allowApiRequest(request, route, limit) {
   return true;
 }
 
-function allowDnsRequest(request) {
+async function allowDnsRequest(request, env) {
+  const client = request.headers.get("CF-Connecting-IP") || "unknown";
+  if (env.TIP_DNS_LIMITER && typeof env.TIP_DNS_LIMITER.limit === "function") {
+    try {
+      const result = await env.TIP_DNS_LIMITER.limit({ key: client });
+      return result.success === true;
+    } catch {
+      // Retain the in-memory fallback if the Cloudflare binding is temporarily unavailable.
+    }
+  }
   const now = Date.now();
-  const key = request.headers.get("CF-Connecting-IP") || "unknown";
-  let bucket = dnsRateBuckets.get(key);
+  let bucket = dnsRateBuckets.get(client);
   if (!bucket || now - bucket.startedAt >= 60000) {
     bucket = { startedAt: now, count: 0 };
-    dnsRateBuckets.set(key, bucket);
+    dnsRateBuckets.set(client, bucket);
   }
   if (bucket.count >= 12) return false;
   bucket.count += 1;
