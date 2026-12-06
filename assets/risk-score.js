@@ -49,8 +49,8 @@ function render(){
  var providers=allProviderRows.filter(function(row){var p=row.source;return p&&!p.error&&p.status!=="not_configured";});
  var riskAssessment=state.lookup&&state.lookup.riskAssessment?state.lookup.riskAssessment:null;
  var providerScores=[];
- if(riskAssessment&&Number.isFinite(Number(riskAssessment.score)))providerScores.push(Number(riskAssessment.score));
- (state.related||[]).forEach(function(candidate){var value=candidate.riskAssessment&&Number(candidate.riskAssessment.score);if(Number.isFinite(value))providerScores.push(value);});
+ if(riskAssessment&&riskAssessment.score!==null&&riskAssessment.score!==undefined&&Number.isFinite(Number(riskAssessment.score)))providerScores.push(Number(riskAssessment.score));
+ (state.related||[]).forEach(function(candidate){var raw=candidate.riskAssessment&&candidate.riskAssessment.score;var value=Number(raw);if(raw!==null&&raw!==undefined&&Number.isFinite(value))providerScores.push(value);});
  var providerRisk=providerScores.length?Math.max.apply(null,providerScores):null;
  var moduleWeight=moduleScores.reduce(function(sum,m){return sum+m.weight;},0);
  var infrastructureRisk=moduleWeight?moduleScores.reduce(function(sum,m){return sum+m.score*m.weight;},0)/moduleWeight:null;
