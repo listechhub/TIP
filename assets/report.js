@@ -198,7 +198,13 @@
       grid.setAttribute('data-tidy', '1');
       var cards = Array.prototype.slice.call(grid.querySelectorAll('.inspection-area-card'));
       var counts = {}, order = [];
-      cards.forEach(function (card) {
+      var priority = { critical: 7, warning: 6, high: 6, moderate: 5, informational: 4, secure: 3, error: 2, 'not assessed': 1 };
+      cards.sort(function (a, b) {
+        var ar = a.querySelector('.inspection-area-risk'), br = b.querySelector('.inspection-area-risk');
+        var ak = (ar ? ar.textContent : 'Not assessed').trim().toLowerCase();
+        var bk = (br ? br.textContent : 'Not assessed').trim().toLowerCase();
+        return (priority[bk] || 0) - (priority[ak] || 0);
+      }).forEach(function (card) {
         var r = card.querySelector('.inspection-area-risk');
         var risk = (r ? r.textContent : 'Not assessed').trim();
         card.setAttribute('data-risk-card', risk.toLowerCase());
