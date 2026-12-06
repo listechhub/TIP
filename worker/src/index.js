@@ -96,6 +96,38 @@ export default {
       ]);
       return json({ indicator, hostname: host, dns, registration, checkedAt: new Date().toISOString() }, 200, headers);
     }
+    if (url.pathname === "/api/domain-discovery" && request.method === "POST") {
+      if (origin && origin !== allowed) return json({ error: "Origin not allowed" }, 403, headers);
+      let body;
+      try { body = await request.json(); } catch { return json({ error: "Request body must be valid JSON" }, 400, headers); }
+      const domain = String(body.domain || "").trim().toLowerCase();
+      const hostname = String(body.hostname || domain).trim().toLowerCase();
+      if (!isValidDomain(domain) || getRegistrableDomain(domain) !== domain) {
+        return json({ error: "A valid registrable root domain is required." }, 400, headers);
+      }
+      if (!isValidDomain(hostname) || getRegistrableDomain(hostname) !== domain) {
+        return json({ error: "The hostname must belong to the requested root domain." }, 400, headers);
+      }
+      try {
+        const discovery = await discoverRelatedDomains(domain, env);
+        const wwwHost = "www." + domain;
+        const hostChecks = await validateActiveDomains([domain, wwwHost]);
+        discovery.hostVariants = hostChecks.filter(item => item.active).map(item => item.domain);
+        discovery.hostVariantAssessments = hostChecks
+          .filter(item => item.active && item.domain !== hostname)
+          .map(item => ({ domain: item.domain, category: "Website hostname" }));
+        discovery.primaryHostname = hostname;
+        discovery.version = "2026-12-06-domain-discovery-v2";
+        if (hostname !== wwwHost) {
+          discovery.subdomains = [...new Set([...(discovery.subdomains || []), ...(discovery.hostVariantAssessments || []).filter(item => item.domain === wwwHost).map(item => item.domain)])];
+        } else {
+          discovery.subdomains = (discovery.subdomains || []).filter(name => name !== hostname);
+        }
+        return json({ discovery, version: "2026-12-06-domain-discovery-v2" }, 200, headers);
+      } catch (error) {
+        return json({ error: error?.name === "TimeoutError" ? "Domain discovery timed out. The primary report remains available; retry discovery." : "Domain discovery could not be completed. The primary report remains available; retry discovery." }, 502, headers);
+      }
+    }
     if (url.pathname === "/api/related-assess" && request.method === "POST") {
       if (origin && origin !== allowed) return json({ error: "Origin not allowed" }, 403, headers);
       let body;
@@ -103,7 +135,7 @@ export default {
       const domain = String(body.domain || "").trim().toLowerCase();
       const category = String(body.category || "");
       if (!isValidDomain(domain)) return json({ error: "A valid public domain is required." }, 400, headers);
-      if (!["Exact-name TLD", "Active subdomain"].includes(category)) return json({ error: "Unsupported discovered-domain category." }, 400, headers);
+      if (!["Exact-name TLD", "Active subdomain", "Website hostname"].includes(category)) return json({ error: "Unsupported discovered-domain category." }, 400, headers);
       try {
         const assessment = await assessDiscoveredDomain(domain, category, env);
         return json({ assessment }, 200, headers);
@@ -138,7 +170,7 @@ export default {
         const discovery = await discoverTldPatternCandidates(pattern.label);
         const candidateResults = await Promise.all(discovery.candidates.map(async domain => {
           const [sources, subdomainDiscovery] = await Promise.all([
-            queryThreatProviders("domain", domain, env),
+            queryThreatProviders("domain", getRegistrableDomain(domain), env),
             discoverSubdomains(domain)
           ]);
           return { domain, sources, riskAssessment: calculateReputationRisk(sources), subdomainDiscovery };
@@ -161,17 +193,15 @@ export default {
       const rawHost = type === "url" ? new URL(indicator).hostname : indicator;
       const canonicalDomain = type === "domain" || type === "url" ? getRegistrableDomain(rawHost) : null;
       const lookupIndicator = type === "domain" ? canonicalDomain : indicator;
-      const relatedDomainDiscovery = type === "domain"
-        ? await discoverRelatedDomains(canonicalDomain, env)
-        : undefined;
-      const relatedDomainResults = [];
+      // Keep the primary reputation lookup independent from slower passive discovery.
+      // The browser requests /api/domain-discovery after the primary report is rendered.
       const sources = await queryThreatProviders(type, lookupIndicator, env);
       const riskAssessment = calculateReputationRisk(sources);
       return json({
         indicator, type, canonicalDomain: canonicalDomain || undefined,
         hostname: type === "domain" ? rawHost : undefined,
         checkedAt: new Date().toISOString(), sources, riskAssessment,
-        relatedDomainDiscovery, relatedDomainResults
+        discoveryVersion: "2026-12-06-domain-discovery-v2"
       }, 200, headers);
     }
     return json({ error: "Not found" }, 404, headers);
@@ -208,7 +238,7 @@ async function inspectRemainingModules(domain, headerResult, subdomainResult, cl
       .filter(url => url && url.origin === pageUrl.origin);
     await Promise.all(scriptUrls.map(async scriptUrl => {
       try {
-        const response = await fetch(scriptUrl.toString(), { redirect: "follow", signal: AbortSignal.timeout(5000) });
+        const response = await fetch(scriptUrl.toString(), { redirect: "follow", signal: AbortSignal.timeout(3500) });
         if (!response.ok) return;
         const scriptText = await response.text();
         const match = scriptText.slice(-200000).match(/(?:\/\/[#@]\s*sourceMappingURL=|\/\*[#@]\s*sourceMappingURL=)([^\s*]+)/);
@@ -703,7 +733,7 @@ async function discoverRelatedDomains(domain, env) {
       discoverSubdomains(root)
     ]);
     const [exactResponse, subdomainDiscovery] = queries;
-    const discoveredSubdomains = (subdomainDiscovery.subdomains || []).slice(0, 120);
+    const discoveredSubdomains = [...new Set(["www." + root, ...(subdomainDiscovery.subdomains || [])])].filter(isValidDomain).slice(0, 120);
     result.subdomainStatus = subdomainDiscovery.status;
     result.subdomainError = subdomainDiscovery.error || null;
 
@@ -742,7 +772,7 @@ async function discoverRelatedDomains(domain, env) {
 async function validateActiveDomains(domains) {
   const unique = [...new Set((domains || []).filter(domain => isValidDomain(domain)))];
   const results = [];
-  const batchSize = 24;
+  const batchSize = 48;
   for (let offset = 0; offset < unique.length; offset += batchSize) {
     const batch = unique.slice(offset, offset + batchSize);
     const checked = await Promise.all(batch.map(async domain => {
