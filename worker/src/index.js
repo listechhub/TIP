@@ -1780,7 +1780,7 @@ async function analyzeDeepSearchWithAI(domain, sections, env) {
   } catch (error) {
     const reason = String(error?.message || "");
     const detail = (String(error?.name || "") + " " + reason).toLowerCase();
-    const code = detail.match(/\\b(400|401|403|404|408|410|429|500|502|503|504)\\b/)?.[1] || "";
+    const code = detail.match(/\b(400|401|403|404|408|410|429|500|502|503|504)\b/)?.[1] || "";
     let explanation = "the inference service could not complete the request";
     if (/quota|neuron|billing|payment|limit|exceed|rate|429/.test(detail)) explanation = "the free daily quota or a rate limit may have been reached";
     else if (/410|5028|deprecated|unknown model|model.*not found/.test(detail)) explanation = "the configured model is unavailable or deprecated";
@@ -2061,7 +2061,7 @@ async function searchPublicBreachDisclosures(domain) {
       return [...xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi)].slice(0, 10).map(match => {
         const block = match[1];
         const field = name => {
-          const m = block.match(new RegExp("<(?:[\\w.-]+:)?" + name + "\\b[^>]*>([\\s\\S]*?)<\\/(?:[\\w.-]+:)?" + name + "\\s*>", "i"));
+          const m = block.match(new RegExp("<(?:[\\w.-]+:)?" + name + "\b[^>]*>([\\s\\S]*?)<\\/(?:[\\w.-]+:)?" + name + "\\s*>", "i"));
           return m ? decode(m[1].replace(/<[^>]+>/g, "")) : "";
         };
         let link = field("link");
