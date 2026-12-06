@@ -364,3 +364,52 @@
   font-size: .88rem;
   line-height: 1.55;
 }
+
+
+/* Dedicated, always-visible remediation summary within the consolidated report */
+.consolidated-remediation-guidance {
+  display:block;
+  margin:22px 0;
+  padding:18px;
+  border:1px solid rgba(245,183,72,.5);
+  border-left:4px solid #f5b748;
+  border-radius:14px;
+  background:linear-gradient(120deg,rgba(112,75,15,.18),rgba(18,31,49,.72));
+}
+.consolidated-remediation-guidance > h3 {
+  margin:0 0 8px;
+  color:#ffd27a;
+}
+.consolidated-remediation-guidance > p {
+  color:var(--muted,#aab7c8);
+  line-height:1.55;
+}
+.remediation-action-card {
+  margin:12px 0;
+  padding:14px;
+  border:1px solid rgba(245,183,72,.28);
+  border-radius:10px;
+  background:rgba(5,13,25,.45);
+}
+.remediation-action-card h4 {
+  margin:0 0 8px;
+  color:var(--text,#e7eef8);
+}
+.remediation-action-card p {
+  margin:6px 0;
+  line-height:1.55;
+  overflow-wrap:anywhere;
+}
+.remediation-affected-assets {
+  color:var(--muted,#aab7c8);
+  font-size:.82rem;
+}
+.remediation-action {
+  color:var(--text,#e7eef8);
+}
+.remediation-priority-note {
+  padding:10px 12px;
+  border-radius:8px;
+  background:rgba(245,183,72,.1);
+  color:#ffd27a !important;
+}
