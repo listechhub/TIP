@@ -6,3 +6,40 @@ compatibility_date = "2026-11-29"
 ALLOWED_ORIGIN = "https://listechhub.github.io"
 
 [previews]
+
+# Approximate, edge-distributed limits for anonymous public API routes.
+# Cloudflare's Workers Rate Limiting API is location-scoped and eventually consistent.
+[[ratelimits]]
+name = "TIP_LOOKUP_LIMITER"
+namespace_id = "62061001"
+[ratelimits.simple]
+limit = 20
+period = 60
+
+[[ratelimits]]
+name = "TIP_ENRICH_LIMITER"
+namespace_id = "62061002"
+[ratelimits.simple]
+limit = 30
+period = 60
+
+[[ratelimits]]
+name = "TIP_DISCOVERY_LIMITER"
+namespace_id = "62061003"
+[ratelimits.simple]
+limit = 12
+period = 60
+
+[[ratelimits]]
+name = "TIP_RELATED_LIMITER"
+namespace_id = "62061004"
+[ratelimits.simple]
+limit = 20
+period = 60
+
+[[ratelimits]]
+name = "TIP_DNS_LIMITER"
+namespace_id = "62061005"
+[ratelimits.simple]
+limit = 12
+period = 60
