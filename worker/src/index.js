@@ -1704,7 +1704,8 @@ function safePublicHttpUrl(value) {
 }
 
 async function searchPublicBreachDisclosures(domain) {
-  // Primary GDELT news search plus Google News RSS fallback. Both return article metadata only.
+  // Public article metadata only. GDELT is primary; Bing News RSS is the first
+  // fallback because Google News RSS may block requests from cloud runtimes.
   const cacheKey = domain.toLowerCase();
   const now = Date.now();
   const cached = publicBreachDisclosureCache.get(cacheKey);
@@ -1712,7 +1713,7 @@ async function searchPublicBreachDisclosures(domain) {
   if (cached && cached.expiresAt > now) return cached.value;
 
   const pending = (async () => {
-    const toResult = (articles, source) => {
+    const toResult = (articles, source, notePrefix = "") => {
       const results = articles.slice(0, 8).map(item => ({
         title: String(item.title || "Public incident report").replace(/<[^>]*>/g, "").slice(0, 240),
         url: safePublicHttpUrl(item.url),
@@ -1720,55 +1721,102 @@ async function searchPublicBreachDisclosures(domain) {
         published_at: String(item.published_at || "").slice(0, 40),
         assessment: "unverified_public_reporting"
       })).filter(item => item.url);
-      return { status: results.length ? "partial" : "no_match", source, result_count: results.length, results, note: results.length
-        ? "Public reporting leads mentioning the domain and breach-related terms. These are not proof of compromise; review and corroborate the publisher report."
-        : "No matching public reports were returned. News coverage and indexing are incomplete; this does not prove that no breach occurred." };
+      return {
+        status: results.length ? "partial" : "no_match",
+        source,
+        result_count: results.length,
+        results,
+        note: results.length
+          ? (notePrefix ? notePrefix + " " : "") + "Public reporting leads mentioning the domain and breach-related terms. These are not proof of compromise; review and corroborate the publisher report."
+          : "No matching public reports were returned. News coverage and indexing are incomplete; this does not prove that no breach occurred."
+      };
     };
+
+    const parseRss = xml => {
+      const decode = value => String(value || "")
+        .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
+        .replace(/&amp;/g, "&").replace(/&quot;/g, '"')
+        .replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, "<")
+        .replace(/&gt;/g, ">").replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
+        .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16))).trim();
+      return [...xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi)].slice(0, 10).map(match => {
+        const block = match[1];
+        const field = name => {
+          const m = block.match(new RegExp("<(?:[\\w.-]+:)?" + name + "\\b[^>]*>([\\s\\S]*?)<\\/(?:[\\w.-]+:)?" + name + "\\s*>", "i"));
+          return m ? decode(m[1].replace(/<[^>]+>/g, "")) : "";
+        };
+        let link = field("link");
+        try {
+          const parsed = new URL(link);
+          const destination = parsed.searchParams.get("url");
+          if (parsed.hostname.endsWith("bing.com") && destination) link = destination;
+        } catch { /* safePublicHttpUrl validates the original link below. */ }
+        return { title: field("title"), url: link, publisher: field("source") || field("Source"), published_at: field("pubDate") };
+      });
+    };
+
+    const query = '"' + domain + '" (breach OR ransomware OR cyberattack OR "data leak" OR "data breach" OR "security incident")';
+    const failures = [];
     try {
-      const query = '"' + domain + '" (breach OR ransomware OR cyberattack OR "data leak")';
       const params = new URLSearchParams({ query, mode: "ArtList", format: "json", maxrecords: "5", timespan: "3m", sort: "DateDesc" });
       const response = await fetch("https://api.gdeltproject.org/api/v2/doc/doc?" + params.toString(), {
-        headers: { "accept": "application/json", "user-agent": "TIP-DeepSearch/1.0 (public incident reporting)" },
-        signal: AbortSignal.timeout(12000)
+        headers: { "accept": "application/json", "user-agent": "TIP-DeepSearch/1.0" },
+        signal: AbortSignal.timeout(9000)
       });
       if (response.ok && (response.headers.get("content-type") || "").toLowerCase().includes("json")) {
         const payload = await response.json();
         if (payload && Array.isArray(payload.articles)) {
           const primary = toResult(payload.articles.map(item => ({ title:item.title,url:item.url,publisher:item.domain,published_at:item.seendate })), "GDELT public news index");
           if (primary.results.length) return primary;
-          // An empty response is a valid no-match; don't make a second request.
-          return primary;
-        }
-      }
-      // 429 / upstream errors fall through to an independent RSS search.
-    } catch { /* GDELT is rate-limited or unavailable; try the fallback. */ }
+        } else failures.push("GDELT returned an unexpected response");
+      } else failures.push("GDELT HTTP " + response.status);
+    } catch (error) {
+      failures.push(error?.name === "TimeoutError" ? "GDELT timed out" : "GDELT request failed");
+    }
 
     try {
-      const query = 'site:' + domain + ' (breach OR ransomware OR cyberattack OR "data leak")';
-      const rssUrl = "https://news.google.com/rss/search?q=" + encodeURIComponent(query) + "&hl=en-US&gl=US&ceid=US:en";
+      const bingQuery = '"' + domain + '" (breach OR ransomware OR cyberattack OR "data leak" OR "data breach" OR "security incident")';
+      const rssUrl = "https://www.bing.com/news/search?q=" + encodeURIComponent(bingQuery) + "&format=rss&setmkt=en-US";
       const response = await fetch(rssUrl, {
-        headers: { "accept": "application/rss+xml, application/xml, text/xml", "user-agent": "TIP-DeepSearch/1.0 (public incident reporting)" },
-        signal: AbortSignal.timeout(12000)
+        headers: { "accept": "application/rss+xml, application/xml, text/xml", "user-agent": "Mozilla/5.0 (compatible; TIP-DeepSearch/1.0)" },
+        signal: AbortSignal.timeout(9000)
       });
-      if (!response.ok) throw new Error("Google News RSS returned HTTP " + response.status);
+      if (!response.ok) throw new Error("HTTP " + response.status);
       const xml = await response.text();
-      if (!/<rss[\s>]|<feed[\s>]/i.test(xml)) throw new Error("RSS response was not valid XML");
-      const items = [...xml.matchAll(/<item>([\s\S]*?)<\/item>/gi)].slice(0, 8).map(match => {
-        const block = match[1];
-        const field = name => {
-          const m = block.match(new RegExp("<" + name + "[^>]*>([\\s\\S]*?)<\/" + name + ">", "i"));
-          return m ? m[1].replace(/<!\[CDATA\[|\]\]>/g, "").replace(/&amp;/g,"&").replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&lt;/g,"<").replace(/&gt;/g,">").trim() : "";
-        };
-        return { title: field("title"), url: field("link"), publisher: field("source"), published_at: field("pubDate") };
-      });
-      const fallback = toResult(items, "Google News public RSS (GDELT fallback)");
-      return { ...fallback, note: fallback.results.length
-        ? "GDELT was unavailable or rate-limited; results are from Google News public RSS. These are unverified reporting leads, not proof of compromise."
-        : "GDELT and Google News RSS returned no matching public reports. News coverage is incomplete; this does not prove that no breach occurred." };
-    } catch {
-      return { status: "unavailable", source: "GDELT / Google News public reporting", results: [], note: "Both GDELT and the independent public news RSS fallback were unavailable. Retry later; no breach conclusion can be drawn." };
+      if (!/<item\b/i.test(xml)) throw new Error("No RSS items in response");
+      const fallback = toResult(parseRss(xml), "Bing News public RSS (GDELT fallback)", "GDELT was unavailable or returned no matching articles; Bing News RSS was used.");
+      if (fallback.results.length) return fallback;
+      failures.push("Bing News returned no matching articles");
+    } catch (error) {
+      failures.push(error?.name === "TimeoutError" ? "Bing News timed out" : "Bing News RSS unavailable");
     }
+
+    try {
+      const googleQuery = 'site:' + domain + ' (breach OR ransomware OR cyberattack OR "data leak" OR "data breach" OR "security incident")';
+      const rssUrl = "https://news.google.com/rss/search?q=" + encodeURIComponent(googleQuery) + "&hl=en-US&gl=US&ceid=US:en";
+      const response = await fetch(rssUrl, {
+        headers: { "accept": "application/rss+xml, application/xml, text/xml", "user-agent": "Mozilla/5.0 (compatible; TIP-DeepSearch/1.0)" },
+        signal: AbortSignal.timeout(9000)
+      });
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      const xml = await response.text();
+      if (!/<rss\b|<feed\b/i.test(xml) || !/<item\b/i.test(xml)) throw new Error("No RSS items in response");
+      const fallback = toResult(parseRss(xml), "Google News public RSS (GDELT/Bing fallback)", "GDELT and Bing News did not return usable results; Google News RSS was used.");
+      if (fallback.results.length) return fallback;
+      return { ...fallback, note: "No matching public reports were returned by the available news indexes. Coverage is incomplete; this does not prove that no breach occurred." };
+    } catch (error) {
+      failures.push(error?.name === "TimeoutError" ? "Google News timed out" : "Google News RSS unavailable");
+    }
+
+    return {
+      status: "unavailable",
+      source: "GDELT / Bing News / Google News public reporting",
+      results: [],
+      note: "All three public news sources were unreachable or returned no usable feed. Retry later; no breach conclusion can be drawn.",
+      diagnostics: failures
+    };
   })();
+
   publicBreachDisclosureCache.set(cacheKey, { promise: pending, expiresAt: now + 25000 });
   const result = await pending;
   publicBreachDisclosureCache.set(cacheKey, { value: result, expiresAt: Date.now() + (result.status === "unavailable" ? 60000 : 15 * 60 * 1000) });
