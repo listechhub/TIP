@@ -205,6 +205,16 @@
     }
     (cveEvidence.limitations || []).forEach(note => moduleSection.append(node("p", "empty-history", note)));
 
+    const socModule = modules.find(item => Number(item.id) === 24);
+    const socEvidence = socModule?.evidence || {};
+    if (Array.isArray(socEvidence.required_evidence) && socEvidence.required_evidence.length) {
+      moduleSection.append(node("h4", "", "SOC / audit evidence required from the organization"));
+      const list = node("ul", "inspection-area-evidence-list");
+      socEvidence.required_evidence.forEach(item => list.append(node("li", "", item)));
+      moduleSection.append(list);
+      moduleSection.append(node("p", "empty-history", "These controls remain Not assessed until evidence is supplied or an authorized internal system is connected."));
+    }
+
     const attackModule = modules.find(item => Number(item.id) === 22);
     const attackEvidence = attackModule?.evidence || {};
     if (Array.isArray(attackEvidence.observed_hostnames) && attackEvidence.observed_hostnames.length) {
