@@ -292,7 +292,9 @@ async function inspectRemainingModules(domain, headerResult, subdomainResult, cl
   }));
   const cloudProviders = cnames.filter(value => /amazonaws\.com|cloudfront\.net|azureedge\.net|azurewebsites\.net|googlehosted\.com|storage\.googleapis\.com|trafficmanager\.net|blob\.core\.windows\.net/i.test(value));
   const headerChecks = headerResult?.checks || [];
-  const missingHeaderCount = headerChecks.filter(item => item.status === "missing" || item.status === "review").length;
+  const hardeningCheckIds = new Set(["content-security-policy-quality", "hsts-preload-readiness", "cors-policy", "http-method-advertisement"]);
+  const coreHeaderChecks = headerChecks.filter(item => !hardeningCheckIds.has(item.header));
+  const missingHeaderCount = coreHeaderChecks.filter(item => item.status === "missing" || item.status === "review").length;
   const dnsEnginesAvailable = Number(cloudflareResult?.status === "available") + Number(renderResult?.ok === true);
   const dnsModuleStatus = dnsEnginesAvailable === 2 ? "available" : dnsEnginesAvailable === 1 ? "partial" : "unavailable";
   const dnsModuleFindings = [
@@ -305,7 +307,7 @@ async function inspectRemainingModules(domain, headerResult, subdomainResult, cl
     { id: 1, name: "Domain & DNS Security", status: dnsModuleStatus, summary: "DNS engines: Cloudflare " + (cloudflareResult?.status || "unavailable") + " · RiskRadar Render " + (renderResult?.ok ? "available" : "unavailable") + ".", findings: dnsModuleFindings },
     { id: 2, name: "Subdomain Discovery", status: subdomainResult?.status || "unavailable", summary: (subdomainResult?.count ?? 0) + " passive Certificate Transparency name(s) returned.", findings: [] },
     { id: 3, name: "SSL/TLS Security", status: tlsResult?.status || "unavailable", summary: "Live HTTPS: " + (tlsResult?.live_https?.status || "not checked") + " · Certificate Transparency: " + (tlsResult?.certificate_transparency?.status || "not checked") + ". Live certificate expiry and negotiated TLS details are not exposed by this Worker check.", findings: tlsFindings },
-    { id: 4, name: "HTTP Security Headers", status: headerResult?.status || "unavailable", summary: missingHeaderCount + " missing or review header check(s).", findings: headerChecks.filter(item => item.status === "missing" || item.status === "review").map(item => item.name) },
+    { id: 4, name: "HTTP Security Headers", status: headerResult?.status || "unavailable", summary: missingHeaderCount + " missing or review header check(s).", findings: coreHeaderChecks.filter(item => item.status === "missing" || item.status === "review").map(item => item.name) },
     { id: 5, name: "Web Application Security", status: page ? "informational" : "unavailable", summary: page ? "Passive homepage review: " + page.status + " response; " + forms.length + " form(s); " + mixedContent + " insecure resource reference(s)." : "Homepage response could not be retrieved.", findings: [...(insecureForms.length ? ["Password form submits to HTTP"] : []), ...(mixedContent ? [mixedContent + " HTTP resource reference(s)"] : []), ...(missingHeaderCount ? [missingHeaderCount + " security header issue(s)"] : [])] },
     { id: 6, name: "API Security", status: page ? "informational" : "unavailable", summary: page ? apiHints.length + " API or API-documentation reference(s) identified in homepage markup; endpoints are not probed." : "Homepage unavailable; API reference discovery not performed.", findings: apiHints },
     unavailable(7, "Open Port Inspection", "Not run: Cloudflare Workers do not provide arbitrary TCP port scanning. Requires an explicitly authorized scanner and target scope."),
