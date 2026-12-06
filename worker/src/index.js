@@ -64,7 +64,7 @@ export default {
         inspectSslTls(hostname),
         inspectHttpSecurityHeaders(hostname)
       ]);
-      const moduleInspection = await inspectRemainingModules(hostname, headersResult, subdomainResult, cloudflareResult, renderResult, tlsResult);
+      const moduleInspection = await inspectRemainingModules(hostname, headersResult, subdomainResult, cloudflareResult, renderResult, tlsResult, env);
       const moduleResults = moduleInspection.modules;
       const renderHttpOk = renderResult.ok === true;
       const cloudflareOk = cloudflareResult.status === "available";
@@ -221,7 +221,7 @@ export default {
 };
 
 
-async function inspectRemainingModules(domain, headerResult, subdomainResult, cloudflareResult, renderResult, tlsResult) {
+async function inspectRemainingModules(domain, headerResult, subdomainResult, cloudflareResult, renderResult, tlsResult, env) {
   const unavailable = (id, name, reason) => ({ id, name, status: "not_assessed", summary: reason, findings: [] });
   const [pageResult, robotsResult, sitemapResult, txtResult, mxResult, cnameResult] = await Promise.allSettled([
     fetch("https://" + domain + "/", { method: "GET", redirect: "follow", signal: AbortSignal.timeout(10000) }),
@@ -309,7 +309,7 @@ async function inspectRemainingModules(domain, headerResult, subdomainResult, cl
     ? ["Live HTTPS connection failed or certificate validation was rejected"] : [];
   const versionInventory = extractVersionedTechnologies(technologies);
   const [vulnerabilityIntel, attackSurface] = await Promise.all([
-    inspectCveCandidates(versionInventory),
+    inspectCveCandidates(versionInventory, env),
     inspectPassiveAttackSurface(domain, subdomainResult, cnames, cloudProviders)
   ]);
   const modules = [
@@ -434,7 +434,7 @@ function extractVersionedTechnologies(technologies) {
   return inventory.filter((item, index, list) => list.findIndex(other => other.product === item.product && other.version === item.version) === index).slice(0, 5);
 }
 
-async function inspectCveCandidates(inventory) {
+async function inspectCveCandidates(inventory, env = {}) {
   const evidence = { source: "NIST National Vulnerability Database (NVD) API 2.0 and CISA KEV catalog", observed_inventory: inventory, candidates: [], limitations: [] };
   if (!inventory.length) {
     evidence.limitations.push("No product version could be reliably extracted from the public response metadata. No CVE applicability claim is made.");
@@ -447,7 +447,7 @@ async function inspectCveCandidates(inventory) {
     if (cached && Date.now() - cached.fetchedAt < 30 * 60 * 1000) return { item, vulnerabilities: cached.vulnerabilities };
     const query = encodeURIComponent(item.product + " " + item.version);
     const response = await fetch("https://services.nvd.nist.gov/rest/json/cves/2.0?keywordSearch=" + query + "&resultsPerPage=8", {
-      headers: { accept: "application/json" }, signal: AbortSignal.timeout(9000)
+      headers: { accept: "application/json", ...(env.NVD_API_KEY ? { apiKey: env.NVD_API_KEY } : {}) }, signal: AbortSignal.timeout(9000)
     });
     if (!response.ok) throw new Error("NVD returned HTTP " + response.status);
     const payload = await response.json();
@@ -1195,7 +1195,7 @@ async function assessDiscoveredDomain(domain, category, env) {
     inspectSslTls(domain),
     inspectHttpSecurityHeaders(domain)
   ]);
-  const moduleInspection = await inspectRemainingModules(domain, headersResult, subdomainResult, cloudflareResult, renderResult, tlsResult);
+  const moduleInspection = await inspectRemainingModules(domain, headersResult, subdomainResult, cloudflareResult, renderResult, tlsResult, env);
   const modules = moduleInspection.modules;
   const riskAssessment = calculateReputationRisk(sources);
   const weights = {1:1.25,2:.65,3:1.2,4:1,5:1.25,6:1,7:.8,8:.8,9:.65,10:1.25,11:.9,12:.55,13:.65,14:.9,17:.85,18:1,19:.5};
