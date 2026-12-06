@@ -1686,8 +1686,8 @@ async function searchPublicBreachDisclosures(domain) {
   const cacheKey = domain.toLowerCase();
   const now = Date.now();
   const cached = publicBreachDisclosureCache.get(cacheKey);
-  if (cached && cached.expiresAt > now) return cached.value;
   if (cached?.promise) return cached.promise;
+  if (cached && cached.expiresAt > now) return cached.value;
 
   const pending = (async () => {
     try {
