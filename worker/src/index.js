@@ -1033,6 +1033,11 @@ function allowApiRequest(request, route, limit) {
     for (const [entry, value] of apiRateBuckets) {
       if (now - value.startedAt >= 60000) apiRateBuckets.delete(entry);
     }
+    while (apiRateBuckets.size > 10000) {
+      const oldest = apiRateBuckets.keys().next().value;
+      if (oldest === undefined) break;
+      apiRateBuckets.delete(oldest);
+    }
   }
   return true;
 }
