@@ -284,6 +284,12 @@
         (Number(related.unknownHostVariantCount) || 0) + " root/www hostname(s) could not be validated because DNS requests failed. " +
         "Unknown results are not classified as inactive. DNS resolution confirms an active DNS name, not that its website is reachable.";
       discoveryList.append(activityNote);
+      if (related.pageError) {
+        const pageWarning = document.createElement("p");
+        pageWarning.className = "domain-discovery-notice";
+        pageWarning.textContent = "Some discovery pages could not be loaded: " + related.pageError + ". Results from completed pages are retained; remaining names are not treated as inactive.";
+        discoveryList.append(pageWarning);
+      }
       if (related.tldDiscoveryTruncated || related.subdomainDiscoveryTruncated) {
         const sourceLimitNote = document.createElement("p");
         sourceLimitNote.className = "domain-discovery-notice";
