@@ -19,7 +19,7 @@
     const value = String(title || "").toLowerCase();
     if (/soc readiness|operational control|incident response|security operations/.test(value)) return "soc";
     if (/compliance|framework|hitrust|iso 27001|nist|soc 2|cis control|owasp/.test(value)) return "compliance";
-    if (/cloudflare|render|dns|resolver|dnssec|record/.test(value)) return "dns";
+    if (/cloudflare|dns|resolver|dnssec|record/.test(value)) return "dns";
     if (/ssl|tls|certificate|https/.test(value)) return "tls";
     if (/inspection coverage|inspection area/.test(value)) return "coverage";
     if (/http security|header/.test(value)) return "headers";
@@ -81,7 +81,6 @@
     report.replaceChildren();
     const engines = data.engines || {};
     const cloudflare = engines.cloudflare?.data || null;
-    const renderData = engines.render?.data || (data.records ? data : null);
 
     function heading(title, state) {
       const wrap = node("section", "dns-result-section");
@@ -286,41 +285,6 @@
     discoverySection.append(jsonDetails("Subdomain discovery raw result", discovery || {}));
     report.append(discoverySection);
 
-    if (renderData) {
-      const renderSection = heading("RiskRadar DNS inspection · Render", engines.render?.status || "available");
-      const score = renderData.score || {};
-      const scoreCard = node("div", "dns-score");
-      scoreCard.append(
-        node("span", "dns-kicker", "RENDER DNS HEALTH SCORE"),
-        node("strong", "dns-score-value", score.score ?? score.health_score ?? score.value ?? "—"),
-        node("span", "dns-score-note", score.coverage_percent != null ? "Evidence coverage " + score.coverage_percent + "%" : "RiskRadar Render engine result")
-      );
-      renderSection.append(scoreCard);
-      const records = Array.isArray(renderData.records) ? renderData.records : [];
-      renderSection.append(section("Render DNS record evidence", table(
-        ["Type", "Resolver", "Response", "TTL", "Authoritative", "AD", "Values / error"],
-        records.map(r => [r.record_type, r.resolver, r.rcode, r.ttl, r.authoritative ? "Yes" : "No", r.authenticated_data ? "Yes" : "No", (r.values || []).join(" | ") || r.error || "No values"])
-      )));
-      const validations = Array.isArray(renderData.validations) ? renderData.validations : [];
-      renderSection.append(section("Render validation checks", table(
-        ["Check", "Status", "Details"],
-        validations.map(v => [v.check, v.status, v.message])
-      )));
-      const findings = Array.isArray(renderData.findings) ? renderData.findings : [];
-      const findingRows = findings.map(f => [f.severity, f.title, f.description, f.remediation]);
-      renderSection.append(section("Render findings & remediation", findingRows.length
-        ? table(["Severity", "Finding", "Evidence summary", "Recommended action"], findingRows)
-        : node("p", "empty-history", "No findings were returned for the inspected evidence.")));
-      renderSection.append(section("Render DNSSEC evidence", jsonBlock(renderData.dnssec)));
-      renderSection.append(section("Render resolver comparison", jsonBlock(renderData.resolver_comparison)));
-      renderSection.append(jsonDetails("Render full result", renderData));
-      report.append(renderSection);
-    } else {
-      const missing = heading("RiskRadar DNS inspection · Render", "unavailable");
-      missing.append(node("p", "dns-error-note", engines.render?.error || "Render DNS result was not returned."));
-      if (engines.render?.data) missing.append(jsonBlock(engines.render.data));
-      report.append(missing);
-    }
     report.hidden = false;
     window.dispatchEvent(new CustomEvent("tip:dns-inspection-complete", { detail: data }));
   }
@@ -346,10 +310,8 @@
       if (!response.ok) throw new Error(data.error || data.detail || "DNS inspection failed (HTTP " + response.status + ").");
       render(data);
       const overall = data.overall_status || "legacy";
-      status.textContent = overall === "both_available" ? "Cloudflare + Render DNS inspections complete"
-        : overall === "partial" ? "DNS inspection partially complete · see both engine results"
-        : "DNS inspection results returned";
-      message.textContent = "DNS records and registration were checked for " + (data.domain || cleanDomain) + "; web and TLS checks targeted " + (data.hostname || hostname || cleanDomain) + ". Each engine result and any error is displayed separately.";
+      status.textContent = overall === "available" ? "Cloudflare DNS inspection complete" : "DNS inspection returned limited data";
+      message.textContent = "Cloudflare DNS records, email-security signals, DNSSEC evidence, subdomain discovery, web and TLS checks were reviewed for " + (data.domain || cleanDomain) + "; web and TLS checks targeted " + (data.hostname || hostname || cleanDomain) + ".";
 
       return { ok: true, data };
     } catch (error) {
@@ -362,8 +324,7 @@
         overall_status: "unavailable",
         error: message.textContent,
         engines: {
-          cloudflare: { name: "Cloudflare DNS", status: "unavailable", error: message.textContent },
-          render: { name: "RiskRadar DNS (Render)", status: "unavailable", error: message.textContent }
+          cloudflare: { name: "Cloudflare DNS-over-HTTPS", status: "unavailable", error: message.textContent },
         },
         modules: [],
         validation: { overall_risk: "Not assessed", assessed_modules: 0, total_modules: 0 }
