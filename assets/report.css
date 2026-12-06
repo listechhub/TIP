@@ -14,13 +14,16 @@
 .analysis-page #results>.results-heading{order:0}
 .analysis-page #results>.report-nav{order:1}
 .analysis-page #results>#scope-report-overview{order:2}
-.analysis-page #results>.risk-panel{order:3}
-.analysis-page #results>#summary{order:4}
-.analysis-page #results>#scope-provider-results{order:5}
-.analysis-page #results>#scope-infrastructure{order:6}
-.analysis-page #results>#scope-hosting{order:7}
-.analysis-page #results>#scope-dns-evidence{order:8}
-.analysis-page #results>.report-actions{order:9}
+.analysis-page #results>#evidence-risk-report{order:3}
+.analysis-page #results>.risk-panel{order:4}
+.analysis-page #results>#summary{order:5}
+.analysis-page #results>#scope-domain-discovery{order:6}
+.analysis-page #results>#scope-dns-evidence{order:7}
+.analysis-page #results>.consolidated-remediation-guidance{order:8}
+.analysis-page #results>#scope-provider-results{order:9}
+.analysis-page #results>#scope-infrastructure{order:10}
+.analysis-page #results>#scope-hosting{order:11}
+.analysis-page #results>.report-actions{order:12}
 .analysis-page #results>section,.analysis-page #results>.risk-panel,.analysis-page #results>#summary{scroll-margin-top:calc(var(--tb) + var(--nav-h) + 14px)}
 .analysis-page #summary>.summary-card{display:flex;flex-direction:column;justify-content:center;min-height:0;padding:12px 16px}
 .analysis-page #summary>.summary-card strong{font-size:18px}
