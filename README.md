@@ -64,7 +64,7 @@ The allowed frontend origin is configured by `ALLOWED_ORIGIN` in `worker/wrangle
 
 ## DNS inspection architecture
 
-DNS inspection runs directly from the Cloudflare Worker using Cloudflare DNS-over-HTTPS. There is no separate DNS hosting service, external DNS API token, or Render dependency.
+DNS inspection runs directly from the Cloudflare Worker using Cloudflare DNS-over-HTTPS. There is no separate DNS hosting service or external DNS API token.
 
 The Worker performs public DNS record queries, basic SPF/DMARC presence checks, optional DKIM selector TXT queries, DNSSEC evidence collection, Certificate Transparency discovery, TLS checks and HTTP security-header inspection. DNSSEC AD-bit and DS/DNSKEY observations are resolver evidence, not a complete independent DNSSEC validation. SPF/DMARC checks are presence checks rather than full policy syntax evaluation.
 
