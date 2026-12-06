@@ -18,7 +18,7 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname === "/api/health" && request.method === "GET") {
-      return json({ ok: true, service: "tip-threat-api", version: "2026-12-06-domain-discovery-v6", time: new Date().toISOString() }, 200, headers);
+      return json({ ok: true, service: "tip-threat-api", version: "2026-12-06-domain-discovery-v7", time: new Date().toISOString() }, 200, headers);
     }
     if (url.pathname === "/api/recent" && request.method === "GET") {
       return json({ items: [], note: "Recent indicator storage is not enabled in this starter deployment." }, 200, headers);
@@ -130,8 +130,8 @@ export default {
           discovery.hostVariantAssessments = [];
           discovery.unknownHostVariantCount = 0;
         }
-        discovery.version = "2026-12-06-domain-discovery-v6";
-        return json({ discovery, version: "2026-12-06-domain-discovery-v6" }, 200, headers);
+        discovery.version = "2026-12-06-domain-discovery-v7";
+        return json({ discovery, version: "2026-12-06-domain-discovery-v7" }, 200, headers);
       } catch (error) {
         return json({ error: error?.name === "TimeoutError" ? "Domain discovery timed out. The primary report remains available; retry discovery." : "Domain discovery could not be completed. The primary report remains available; retry discovery." }, 502, headers);
       }
@@ -209,7 +209,7 @@ export default {
         indicator, type, canonicalDomain: canonicalDomain || undefined,
         hostname: type === "domain" ? rawHost : undefined,
         checkedAt: new Date().toISOString(), sources, riskAssessment,
-        discoveryVersion: "2026-12-06-domain-discovery-v6"
+        discoveryVersion: "2026-12-06-domain-discovery-v7"
       }, 200, headers);
     }
     return json({ error: "Not found" }, 404, headers);
@@ -736,22 +736,55 @@ async function discoverRelatedDomains(domain, env, offset = 0) {
     note: "Certificate records are discovery leads only. They do not establish common ownership, current reachability, or malicious activity."
   };
   try {
-    const queries = await Promise.all([
-      fetch("https://crt.sh/?q=" + encodeURIComponent(label + ".%") + "&output=json", { headers: { accept: "application/json" }, signal: AbortSignal.timeout(12000) }),
+    // Keep the two discovery sources independent. A crt.sh TLD timeout must not
+    // erase subdomain names already returned by the separate CT query.
+    const [exactResult, subdomainResult] = await Promise.allSettled([
+      fetch("https://crt.sh/?q=" + encodeURIComponent(label + ".%") + "&output=json", {
+        headers: { accept: "application/json" },
+        signal: AbortSignal.timeout(12000)
+      }),
       discoverSubdomains(root)
     ]);
-    const [exactResponse, subdomainDiscovery] = queries;
-    // Validate one page per request so the Worker stays within its subrequest budget.
-    const discoveredSubdomains = [...new Set(["www." + root, ...(subdomainDiscovery.subdomains || [])])].filter(isValidDomain).slice(0, 120);
+
+    const exactResponse = exactResult.status === "fulfilled" ? exactResult.value : null;
+    const subdomainDiscovery = subdomainResult.status === "fulfilled"
+      ? subdomainResult.value
+      : {
+          source: "crt.sh Certificate Transparency",
+          status: "unavailable",
+          subdomains: [],
+          count: 0,
+          error: "Subdomain certificate search failed."
+        };
+
+    const discoveredSubdomains = [...new Set(["www." + root, ...(subdomainDiscovery.subdomains || [])])]
+      .filter(isValidDomain)
+      .slice(0, 120);
     result.subdomainStatus = subdomainDiscovery.status;
     result.subdomainError = subdomainDiscovery.error || null;
 
-    // Build exact-name TLD candidates before checking whether they resolve publicly.
-    const exactPayload = exactResponse.ok ? await exactResponse.json() : [];
+    let exactPayload = [];
+    let exactError = null;
+    if (!exactResponse) {
+      exactError = exactResult.reason?.name === "TimeoutError"
+        ? "Exact-name TLD certificate search timed out."
+        : "Exact-name TLD certificate search failed.";
+    } else if (!exactResponse.ok) {
+      exactError = "Exact-name TLD discovery source returned HTTP " + exactResponse.status + ".";
+    } else {
+      try {
+        const payload = await exactResponse.json();
+        if (Array.isArray(payload)) exactPayload = payload;
+        else exactError = "Exact-name TLD discovery source returned an unexpected response.";
+      } catch {
+        exactError = "Exact-name TLD discovery source returned unreadable data.";
+      }
+    }
+
     const exact = new Set();
-    for (const entry of Array.isArray(exactPayload) ? exactPayload : []) {
-      for (const raw of String(entry.name_value || entry.common_name || "").split(/[\r\n,]+/)) {
-        const name = raw.trim().toLowerCase().replace(/^\*\./, "");
+    for (const entry of exactPayload) {
+      for (const raw of String(entry.name_value || entry.common_name || "").split(/[\\r\\n,]+/)) {
+        const name = raw.trim().toLowerCase().replace(/^\\*\\./, "");
         const parts = name.split(".");
         if (parts.length === 2 && parts[0] === label && /^[a-z]{2,}$/.test(parts[1]) && isValidDomain(name)) exact.add(name);
       }
@@ -781,13 +814,18 @@ async function discoverRelatedDomains(domain, env, offset = 0) {
     result.unknownSubdomainCount = activeSubdomains.filter(item => item.status === "unknown").length;
     result.activityValidation = "Public DNS A/AAAA resolution";
     result.validationStatus = result.unknownTldCount + result.unknownSubdomainCount > 0 ? "partial" : "complete";
-    if (!exactResponse.ok) {
-      result.status = "unavailable";
-      result.error = "Exact-name TLD discovery source returned HTTP " + exactResponse.status + ".";
-    }
+
+    if (exactError) result.error = exactError;
+    if (exactError && subdomainDiscovery.status !== "available") result.status = "unavailable";
+    else if (exactError || subdomainDiscovery.status !== "available") result.status = "partial";
+    else result.status = "available";
     return result;
   } catch (error) {
-    return { ...result, status: "unavailable", error: error?.name === "TimeoutError" ? "Related-domain certificate search timed out." : "Related-domain certificate search failed." };
+    return {
+      ...result,
+      status: "unavailable",
+      error: error?.name === "TimeoutError" ? "Related-domain DNS validation timed out." : "Related-domain discovery could not be completed."
+    };
   }
 }
 
