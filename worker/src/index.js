@@ -18,7 +18,7 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname === "/api/health" && request.method === "GET") {
-      return json({ ok: true, service: "tip-threat-api", version: "2026-12-06-domain-discovery-v5", time: new Date().toISOString() }, 200, headers);
+      return json({ ok: true, service: "tip-threat-api", version: "2026-12-06-domain-discovery-v6", time: new Date().toISOString() }, 200, headers);
     }
     if (url.pathname === "/api/recent" && request.method === "GET") {
       return json({ items: [], note: "Recent indicator storage is not enabled in this starter deployment." }, 200, headers);
@@ -108,7 +108,7 @@ export default {
       if (!isValidDomain(hostname) || getRegistrableDomain(hostname) !== domain) {
         return json({ error: "The hostname must belong to the requested root domain." }, 400, headers);
       }
-      const offset = Number.isInteger(body.offset) ? Math.max(0, Math.min(110, body.offset)) : 0;
+      const offset = Number.isInteger(body.offset) ? Math.max(0, Math.min(112, body.offset)) : 0;
       try {
         const discovery = await discoverRelatedDomains(domain, env, offset);
         const wwwHost = "www." + domain;
@@ -130,8 +130,8 @@ export default {
           discovery.hostVariantAssessments = [];
           discovery.unknownHostVariantCount = 0;
         }
-        discovery.version = "2026-12-06-domain-discovery-v5";
-        return json({ discovery, version: "2026-12-06-domain-discovery-v5" }, 200, headers);
+        discovery.version = "2026-12-06-domain-discovery-v6";
+        return json({ discovery, version: "2026-12-06-domain-discovery-v6" }, 200, headers);
       } catch (error) {
         return json({ error: error?.name === "TimeoutError" ? "Domain discovery timed out. The primary report remains available; retry discovery." : "Domain discovery could not be completed. The primary report remains available; retry discovery." }, 502, headers);
       }
@@ -209,7 +209,7 @@ export default {
         indicator, type, canonicalDomain: canonicalDomain || undefined,
         hostname: type === "domain" ? rawHost : undefined,
         checkedAt: new Date().toISOString(), sources, riskAssessment,
-        discoveryVersion: "2026-12-06-domain-discovery-v5"
+        discoveryVersion: "2026-12-06-domain-discovery-v6"
       }, 200, headers);
     }
     return json({ error: "Not found" }, 404, headers);
@@ -757,7 +757,7 @@ async function discoverRelatedDomains(domain, env, offset = 0) {
       }
     }
     const discoveredTldCandidates = [...exact].filter(name => name !== root).sort().slice(0, 100);
-    const pageSize = 10;
+    const pageSize = 8;
     const tldPage = discoveredTldCandidates.slice(offset, offset + pageSize);
     const subdomainPage = discoveredSubdomains.slice(offset, offset + pageSize);
 
@@ -815,7 +815,9 @@ async function validateActiveDomains(domains) {
       const addresses = [...new Set(checks.flatMap(check => check.addresses))];
       const successfulChecks = checks.filter(check => check.ok).length;
       const errors = checks.filter(check => !check.ok).map(check => check.error);
-      const status = addresses.length ? "active" : successfulChecks ? "inactive" : "unknown";
+      // Only call a name inactive when both A and AAAA checks completed successfully.
+      // A partial resolver failure must remain unknown, not silently exclude a potentially active host.
+      const status = addresses.length ? "active" : checks.every(check => check.ok) ? "inactive" : "unknown";
       return { domain, active: addresses.length > 0, status, addresses, errors };
     }));
     results.push(...checked);
