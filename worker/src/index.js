@@ -23,7 +23,7 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname === "/api/health" && request.method === "GET") {
-      return json({ ok: true, service: "tip-threat-api", version: "2026-12-06-deepsearch-archive-fallback-v11", time: new Date().toISOString() }, 200, headers);
+      return json({ ok: true, service: "tip-threat-api", version: "2026-12-06-deepsearch-source-resilience-v12", time: new Date().toISOString() }, 200, headers);
     }
     if (url.pathname === "/api/deepsearch" && request.method === "POST") {
       if (origin && origin !== allowed) return json({ error: "Origin not allowed" }, 403, headers);
@@ -1883,19 +1883,22 @@ async function searchCommonCrawlDocuments(domain) {
 async function searchInternetArchiveDocuments(domain, headers) {
   const diagnostics = [];
   try {
+    // CDX domain matching is defined as url=<registrable-domain>&matchType=domain.
+    // Avoid combining a leading wildcard with a trailing path wildcard: that
+    // can create an unnecessarily broad/slow query. Keep the result set small
+    // and filter status/extensions locally rather than server-side.
     const params = new URLSearchParams({
-      url: "*." + domain + "/*",
+      url: domain,
       matchType: "domain",
       output: "json",
       fl: "timestamp,original,statuscode,mimetype",
-      filter: "statuscode:200",
       collapse: "urlkey",
-      limit: "250",
+      limit: "80",
       gzip: "false"
     });
     const response = await fetch("https://web.archive.org/cdx/search/cdx?" + params.toString(), {
       headers: { ...headers, "accept": "application/json" },
-      signal: AbortSignal.timeout(12000)
+      signal: AbortSignal.timeout(8000)
     });
     if (!response.ok) {
       diagnostics.push("Internet Archive CDX returned HTTP " + response.status + ".");
@@ -1909,9 +1912,10 @@ async function searchInternetArchiveDocuments(domain, headers) {
     const fields = payload[0];
     const results = [];
     const extensions = /\.(?:pdf|docx?|xlsx?|pptx?|csv|txt|xml|json)(?:[?#]|$)/i;
-    for (const row of payload.slice(1, 251)) {
+    for (const row of payload.slice(1, 81)) {
       if (!Array.isArray(row)) continue;
       const item = Object.fromEntries(fields.map((field, index) => [field, row[index]]));
+      if (String(item.statuscode || "") !== "200") continue;
       const original = safePublicHttpUrl(item.original);
       let hostname = "";
       try { hostname = new URL(original).hostname.toLowerCase(); } catch {}
@@ -1935,7 +1939,7 @@ async function searchInternetArchiveDocuments(domain, headers) {
       note: "Internet Archive CDX provides historical URL metadata; archived document contents are not downloaded or parsed."
     };
   } catch (error) {
-    diagnostics.push(error?.name === "TimeoutError" ? "Internet Archive CDX request timed out." : "Internet Archive CDX request failed.");
+    diagnostics.push(error?.name === "TimeoutError" ? "Internet Archive CDX request timed out (8-second limit)." : "Internet Archive CDX request failed.");
     return { status: "unavailable", results: [], diagnostics };
   }
 }
@@ -2052,6 +2056,51 @@ async function searchPublicBreachDisclosures(domain) {
       return { ...fallback, note: "No matching public reports were returned by the available news indexes. Coverage is incomplete; this does not prove that no breach occurred." };
     } catch (error) {
       failures.push(error?.name === "TimeoutError" ? "Google News timed out" : "Google News RSS unavailable");
+    }
+
+    // Supplemental public ransomware-claim feed. These are attacker claims,
+    // not verified breach disclosures; never expose onion URLs or credential data.
+    try {
+      const ransomwareUrl = "https://api.ransomware.live/v2/searchvictims/" + encodeURIComponent(domain);
+      const response = await fetch(ransomwareUrl, {
+        headers: { "accept": "application/json", "user-agent": "TIP-DeepSearch/1.0 (public metadata lookup)" },
+        signal: AbortSignal.timeout(7000)
+      });
+      if (!response.ok) {
+        failures.push("Ransomware.live returned HTTP " + response.status);
+      } else {
+        const payload = await response.json();
+        const entries = Array.isArray(payload) ? payload : Array.isArray(payload?.victims) ? payload.victims : [];
+        const matches = entries.filter(item => {
+          const rawCandidate = String(item.domain || item.website || "").trim().toLowerCase();
+          let candidate = rawCandidate;
+          try { candidate = new URL(rawCandidate.includes("://") ? rawCandidate : "https://" + rawCandidate).hostname.toLowerCase(); } catch { candidate = rawCandidate.replace(/^www\./, "").split(/[/:]/)[0]; }
+          return candidate === domain || candidate.endsWith("." + domain);
+        }).slice(0, 8).map(item => {
+          const press = Array.isArray(item.press) ? item.press.map(safePublicHttpUrl).find(Boolean) : null;
+          const reportUrl = safePublicHttpUrl(item.url);
+          return {
+            title: String(item.victim || domain).slice(0, 180) + " — ransomware group claim: " + String(item.group || "unknown group").slice(0, 80),
+            url: press || reportUrl,
+            publisher: "Ransomware.live (unverified attacker claim)",
+            published_at: String(item.discovered || item.attackdate || "").slice(0, 40),
+            assessment: "unverified_attacker_claim"
+          };
+        }).filter(item => item.url);
+        if (matches.length) {
+          return {
+            status: "partial",
+            source: "GDELT / Bing News / Google News + Ransomware.live public victim claims",
+            result_count: matches.length,
+            results: matches,
+            diagnostics: failures,
+            note: "Ransomware.live records are claims published by ransomware groups and are not verified breach disclosures. Treat as leads only and corroborate with victim or trusted independent reporting. Onion links and credential data are not returned."
+          };
+        }
+        failures.push("Ransomware.live returned no matching public victim claims");
+      }
+    } catch (error) {
+      failures.push(error?.name === "TimeoutError" ? "Ransomware.live timed out" : "Ransomware.live public API unavailable");
     }
 
     return {
