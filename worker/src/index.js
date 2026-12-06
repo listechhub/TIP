@@ -1728,6 +1728,9 @@ async function searchGithubDomainReferences(domain, env) {
 
 
 async function analyzeDeepSearchWithAI(domain, sections, env) {
+  if (String(env.TIP_AI_ENABLED || "false").toLowerCase() !== "true") {
+    return { status: "not_configured", source: "Cloudflare Workers AI", note: "AI assessment is safely disabled until the Cloudflare account's free-plan quota or AI Gateway spend limit is confirmed. Public-source collection continues normally." };
+  }
   if (!env.AI || typeof env.AI.run !== "function") {
     return { status: "not_configured", source: "Cloudflare Workers AI", note: "Workers AI binding is not available on this deployment. Deploy the AI binding and retry." };
   }
