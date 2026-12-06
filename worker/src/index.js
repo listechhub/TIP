@@ -1591,7 +1591,7 @@ async function searchUrlscanDomain(domain, env) {
   const key = env.URLSCAN_API_KEY;
   if (!key) return { status: "not_configured", source: "urlscan.io public scan search", results: [], note: "Optional URLSCAN_API_KEY Worker secret is not configured. A free account/API key may be available subject to urlscan.io terms and quotas." };
   try {
-    const query = "domain:" + domain;
+    const query = "domain:" + domain + " AND task.visibility:public";
     const response = await fetch("https://urlscan.io/api/v1/search/?q=" + encodeURIComponent(query) + "&size=10", {
       headers: { "api-key": key, "accept": "application/json" },
       signal: AbortSignal.timeout(9000)
@@ -1618,7 +1618,7 @@ async function searchGithubDomainReferences(domain, env) {
   const token = env.GITHUB_TOKEN;
   if (!token) return { status: "not_configured", source: "GitHub public code search", results: [], note: "Optional GITHUB_TOKEN Worker secret is not configured. GitHub code search requires authentication; use a least-privilege token and expect API search quotas." };
   try {
-    const query = '"' + domain.replace(/["\\]/g, "") + '"';
+    const query = '"' + domain.replace(/["\\]/g, "") + '" is:public';
     const response = await fetch("https://api.github.com/search/code?q=" + encodeURIComponent(query) + "&per_page=10", {
       headers: { "authorization": "Bearer " + token, "accept": "application/vnd.github+json", "x-github-api-version": "2022-11-28", "user-agent": "TIP-DeepSearch" },
       signal: AbortSignal.timeout(9000)
@@ -1647,7 +1647,7 @@ async function searchCommonCrawlDocuments(domain) {
     const indexes = await indexesResponse.json();
     const index = Array.isArray(indexes) ? indexes.find(item => item && item.id && item.cdx_api) : null;
     if (!index) return { status: "unavailable", source: "Common Crawl CDX index", results: [], note: "No current Common Crawl index endpoint was listed." };
-    const url = index.cdx_api + "?url=" + encodeURIComponent("*." + domain + "/*") + "&output=json&filter=status:200&fl=url,timestamp,mime,status&collapse=urlkey&matchType=domain";
+    const url = index.cdx_api + "?url=" + encodeURIComponent(domain) + "&output=json&filter=status:200&fl=url,timestamp,mime,status&collapse=urlkey&matchType=domain";
     const response = await fetch(url, { headers: { "accept": "application/json" }, signal: AbortSignal.timeout(10000) });
     if (response.status === 429 || response.status === 503) return { status: "unavailable", source: "Common Crawl CDX index", results: [], note: "Common Crawl is rate-limiting this query; retry later." };
     if (!response.ok) return { status: "unavailable", source: "Common Crawl CDX index", results: [], note: "Common Crawl returned HTTP " + response.status + "." };
@@ -1659,7 +1659,8 @@ async function searchCommonCrawlDocuments(domain) {
       try {
         const item = JSON.parse(line);
         const publicUrl = safePublicHttpUrl(item.url);
-        if (!publicUrl || !extensions.test(publicUrl)) continue;
+        let hostname = ""; try { hostname = new URL(publicUrl).hostname.toLowerCase(); } catch {}
+        if (!publicUrl || !(hostname === domain || hostname.endsWith("." + domain)) || !extensions.test(publicUrl)) continue;
         results.push({ url: publicUrl, captured_at: item.timestamp || null, mime_type: String(item.mime || "").slice(0, 80), archive: "Common Crawl " + String(index.id).slice(0, 40) });
         if (results.length >= 20) break;
       } catch { /* Ignore malformed CDX lines. */ }
