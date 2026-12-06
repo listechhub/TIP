@@ -103,8 +103,9 @@
     summaryNode.replaceChildren();
     const metrics = [
       ["Available sections",payload.summary?.available_sections ?? 0],
+      ["Partial sections",payload.summary?.partial_sections ?? 0],
       ["No-match sections",payload.summary?.no_match_sections ?? 0],
-      ["Unavailable sections",payload.summary?.unavailable_sections ?? 0],
+      ["Unavailable / not configured",payload.summary?.unavailable_sections ?? 0],
       ["Not assessed",payload.summary?.not_run_sections ?? 0]
     ];
     metrics.forEach(([label,value]) => { const card=el("div","deep-stat");card.append(el("strong","",value),el("span","",label));summaryNode.append(card); });
