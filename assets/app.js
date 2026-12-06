@@ -13,6 +13,12 @@
   let enrichmentRequestId = 0;
   let primaryInfrastructureReport = null;
   let activeLookupData = null;
+  // Shared display priority: risk severity first; unavailable checks remain last.
+  const REPORT_PRIORITY = { Critical: 7, Warning: 6, High: 6, Moderate: 5, Informational: 4, Secure: 3, Error: 2, "Not assessed": 1 };
+  function reportPriority(level) { return REPORT_PRIORITY[String(level || "Not assessed")] || 0; }
+  function highestPriority(entries) {
+    return (entries || []).reduce((best, entry) => Math.max(best, reportPriority(entry.level || entry.risk_level)), 0);
+  }
   window.addEventListener("tip:lookup-complete", event => {
     activeLookupData = event.detail || activeLookupData;
     renderRemediationSummary();
@@ -581,9 +587,8 @@
     intro.textContent = "Corrective actions are generated from findings in the primary inspection and any discovered DNS-active assets.";
     panel.append(title, intro);
 
-    const severityOrder = { Critical: 6, Warning: 5, High: 5, Moderate: 4, Informational: 3, Secure: 2, Error: 1, "Not assessed": 0 };
     let count = 0;
-    Array.from(groups.values()).sort((a,b) => Number(a.id || 0) - Number(b.id || 0)).forEach(group => {
+    Array.from(groups.values()).sort((a,b) => highestPriority(b.entries) - highestPriority(a.entries) || Number(a.id || 0) - Number(b.id || 0)).forEach(group => {
       const entries = group.entries.filter(entry => entry.findings.length && !["Secure", "Not assessed", "Error"].includes(entry.level));
       if (!entries.length) return;
       const findings = entries.flatMap(entry => entry.findings);
@@ -593,7 +598,7 @@
       const card = document.createElement("article");
       card.className = "remediation-action-card";
       const heading = document.createElement("h4");
-      const priority = entries.reduce((best, entry) => (severityOrder[entry.level] || 0) > (severityOrder[best] || 0) ? entry.level : best, "Informational");
+      const priority = entries.reduce((best, entry) => reportPriority(entry.level) > reportPriority(best) ? entry.level : best, "Informational");
       heading.textContent = (group.id ? "Inspection " + group.id + " · " : "") + group.name + " · " + priority;
       card.append(heading);
       const affected = document.createElement("p");
@@ -732,7 +737,7 @@
     infrastructureTitle.textContent = "Infrastructure & security inspection";
     infrastructureSection.append(infrastructureTitle);
     const severityOrder = { Critical: 6, Warning: 5, Moderate: 4, Informational: 3, Secure: 2, Error: 1, "Not assessed": 0 };
-    Array.from(moduleGroups.values()).sort((a,b) => Number(a.id || 0) - Number(b.id || 0)).forEach(groupData => {
+    Array.from(moduleGroups.values()).sort((a,b) => highestPriority(b.entries) - highestPriority(a.entries) || Number(a.id || 0) - Number(b.id || 0)).forEach(groupData => {
       const card = document.createElement("article");
       card.className = "inspection-area-card consolidated-report-finding";
       const levels = groupData.entries.map(item => item.level);
