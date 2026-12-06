@@ -285,6 +285,16 @@
         (Number(related.inactiveTldCount) || 0) + " non-resolving TLD candidate(s) and " +
         (Number(related.inactiveSubdomainCount) || 0) + " non-resolving subdomain(s). DNS resolution confirms an active DNS name, not that its website is reachable.";
       discoveryList.append(activityNote);
+      if (related.tldDiscoveryTruncated || related.subdomainDiscoveryTruncated) {
+        const sourceLimitNote = document.createElement("p");
+        sourceLimitNote.className = "domain-discovery-notice";
+        sourceLimitNote.textContent = "The passive discovery source returned more names than this lookup's safe validation window. Validated " +
+          tldActive.length + " active TLD candidate(s) from " + (Number(related.tldCandidatesObserved) || tldActive.length) +
+          " observed, and " + subdomainsActive.length + " active subdomain(s) from " +
+          (Number(related.subdomainsObserved) || subdomainsActive.length) +
+          " observed. Additional source records may require another discovery pass; they have not been treated as inactive.";
+        discoveryList.append(sourceLimitNote);
+      }
       (data.relatedDomainResults || []).forEach(candidate => appendRelatedAssessment(candidate, discoveryList));
     }
     if (data.inputMode === "subdomain_wildcard") {
