@@ -23,7 +23,7 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname === "/api/health" && request.method === "GET") {
-      return json({ ok: true, service: "tip-threat-api", version: "2026-12-06-deepsearch-cloudflare-ai-v14", time: new Date().toISOString() }, 200, headers);
+      return json({ ok: true, service: "tip-threat-api", version: "2026-12-06-deepsearch-progressive-v15", time: new Date().toISOString() }, 200, headers);
     }
     if (url.pathname === "/api/deepsearch" && request.method === "POST") {
       if (origin && origin !== allowed) return json({ error: "Origin not allowed" }, 403, headers);
@@ -1842,7 +1842,7 @@ async function analyzeDeepSearchWithAI(domain, sections, env) {
         { role: "system", content: "You are a cautious cyber threat-intelligence analyst. Be evidence-grounded, concise, and non-speculative." },
         { role: "user", content: prompt }
       ],
-      max_tokens: 600,
+      max_completion_tokens: 600,
       temperature: 0.2
     });
     const summary = String(response?.response || response?.result?.response || response?.choices?.[0]?.message?.content || response?.result?.choices?.[0]?.message?.content || response?.output_text || "").trim().slice(0, 6000);
