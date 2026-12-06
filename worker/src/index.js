@@ -37,6 +37,9 @@ export default {
         return json({ error: "Enter a valid registrable root domain (for example, example.com)." }, 400, headers);
       }
       const checkedAt = new Date().toISOString();
+      if ((request.headers.get("accept") || "").includes("text/event-stream")) {
+        return streamDeepSearchReport(domain, env, headers, checkedAt);
+      }
       const [dns, registration, certificates, webReferences, codeReferences, documentReferences, publicBreachReports] = await Promise.all([
         lookupDns(domain),
         lookupRdap(domain, "domain"),
@@ -1727,6 +1730,78 @@ async function searchGithubDomainReferences(domain, env) {
 }
 
 
+function streamDeepSearchReport(domain, env, baseHeaders, checkedAt) {
+  const stream = new ReadableStream({
+    start(controller) {
+      const encoder = new TextEncoder();
+      const send = (event, data) => {
+        try { controller.enqueue(encoder.encode("event: " + event + "\ndata: " + JSON.stringify(data) + "\n\n")); }
+        catch {}
+      };
+      const run = async () => {
+        send("meta", { domain, checked_at: checkedAt, mode: "domain-exposure-intelligence" });
+        const definitions = [
+          ["public-disclosures", "Public breach disclosures & incident reports", () => searchPublicBreachDisclosures(domain)],
+          ["infrastructure", "Domain infrastructure", () => lookupDns(domain)],
+          ["registration", "Domain registration", () => lookupRdap(domain, "domain")],
+          ["certificates", "Certificate & subdomain footprint", () => discoverSubdomains(domain)],
+          ["public-identities", "Public web & identity references", () => searchUrlscanDomain(domain, env)],
+          ["public-secrets", "Public code & exposed-secret references", () => searchGithubDomainReferences(domain, env)],
+          ["documents", "Public documents & information", () => searchCommonCrawlDocuments(domain)]
+        ];
+        const sections = await Promise.all(definitions.map(async ([id, title, lookup]) => {
+          send("progress", { label: "Collecting " + title + "…" });
+          try {
+            const data = await lookup();
+            const status = id === "public-identities" && data.status === "available" ? "partial" : data.status || "unavailable";
+            const source = data.source || (id === "infrastructure" ? "Cloudflare DNS-over-HTTPS" : id === "registration" ? "IANA RDAP" : null);
+            const note = data.note || (
+              id === "public-identities" ? "Public scan metadata only; email addresses and personal identity details are not extracted." :
+              id === "public-secrets" ? "Public code references are leads only. Secret values are never returned; validate findings in the source repository." :
+              id === "documents" ? "Archive index references are historical and do not prove current public availability." : null
+            );
+            const section = { id, title, status, source, data, note };
+            send("section", { section });
+            return section;
+          } catch {
+            const section = { id, title, status: "unavailable", source: null, data: { status: "unavailable", results: [], diagnostics: ["This source check failed unexpectedly; retry this investigation."] }, note: "This source could not complete. Other sections continue independently." };
+            send("section", { section });
+            return section;
+          }
+        }));
+        const threatSection = { id: "threat-correlation", title: "Threat intelligence correlation", status: "not_run", source: null, data: null, note: "Threat reputation checks remain in the separate Analysis Console; Deep Search does not merge its input or report." };
+        sections.push(threatSection);
+        send("section", { section: threatSection });
+        send("progress", { label: "Assessing collected public evidence with Workers AI…" });
+        const aiAssessment = await analyzeDeepSearchWithAI(domain, sections, env);
+        const aiSection = { id: "ai-assessment", title: "AI-assisted evidence assessment", status: aiAssessment.status, source: aiAssessment.source, data: aiAssessment, note: aiAssessment.note || null };
+        sections.push(aiSection);
+        send("section", { section: aiSection });
+        const payload = {
+          domain, checked_at: checkedAt, mode: "domain-exposure-intelligence",
+          summary: {
+            available_sections: sections.filter(item => item.status === "available").length,
+            partial_sections: sections.filter(item => item.status === "partial").length,
+            no_match_sections: sections.filter(item => item.status === "no_match").length,
+            unavailable_sections: sections.filter(item => ["unavailable", "not_available", "not_configured"].includes(item.status)).length,
+            not_run_sections: sections.filter(item => item.status === "not_run").length
+          },
+          sections,
+          privacy: "No passwords, tokens, API keys, credential dumps or secret values are returned or retained. Breach results are aggregate metadata only."
+        };
+        send("complete", payload);
+      };
+      run().catch(() => send("fatal", { message: "Deep Search could not complete the report stream. Please retry." })).finally(() => {
+        try { controller.close(); } catch {}
+      });
+    }
+  });
+  return new Response(stream, {
+    status: 200,
+    headers: { ...baseHeaders, "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store, no-transform", "x-accel-buffering": "no" }
+  });
+}
+
 async function analyzeDeepSearchWithAI(domain, sections, env) {
   if (String(env.TIP_AI_ENABLED || "false").toLowerCase() !== "true") {
     return { status: "not_configured", source: "Cloudflare Workers AI", note: "AI assessment is safely disabled until the Cloudflare account's free-plan quota or AI Gateway spend limit is confirmed. Public-source collection continues normally." };
@@ -1770,7 +1845,7 @@ async function analyzeDeepSearchWithAI(domain, sections, env) {
       max_tokens: 600,
       temperature: 0.2
     });
-    const summary = String(response?.response || response?.result?.response || "").trim().slice(0, 6000);
+    const summary = String(response?.response || response?.result?.response || response?.choices?.[0]?.message?.content || response?.result?.choices?.[0]?.message?.content || response?.output_text || "").trim().slice(0, 6000);
     if (!summary) throw new Error("Empty AI response");
     return {
       status: "available", source: "Cloudflare Workers AI (@cf/zai-org/glm-4.7-flash)",
@@ -1778,9 +1853,10 @@ async function analyzeDeepSearchWithAI(domain, sections, env) {
       note: "AI interpretation of public metadata returned by this search. It is not an independent source and does not verify incidents."
     };
   } catch (error) {
-    const reason = String(error?.message || "");
-    const detail = (String(error?.name || "") + " " + reason).toLowerCase();
-    const code = detail.match(/\b(400|401|403|404|408|410|429|500|502|503|504)\b/)?.[1] || "";
+    const reason = String(error?.message || error?.cause?.message || "");
+    const errorCode = String(error?.code || error?.status || error?.cause?.code || error?.cause?.status || "");
+    const detail = (String(error?.name || "") + " " + reason + " " + errorCode).toLowerCase();
+    const code = detail.match(/\b(400|401|403|404|408|410|429|500|502|503|504|3040|5035)\b/)?.[1] || "";
     let explanation = "the inference service could not complete the request";
     if (/quota|neuron|billing|payment|limit|exceed|rate|429/.test(detail)) explanation = "the free daily quota or a rate limit may have been reached";
     else if (/410|5028|deprecated|unknown model|model.*not found/.test(detail)) explanation = "the configured model is unavailable or deprecated";
