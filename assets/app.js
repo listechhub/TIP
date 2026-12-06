@@ -449,6 +449,41 @@
     relatedAssessmentResults.push(candidate);
   }
 
+  function remediationForInspection(moduleId, findings) {
+    const text = (findings || []).map(value => String(value)).join(" ").toLowerCase();
+    const guidance = [];
+    const add = value => { if (!guidance.includes(value)) guidance.push(value); };
+    if (/password form submits to http|final response is not https|mixed.content|https connection failed|certificate validation/.test(text) || [3,5,18].includes(Number(moduleId))) {
+      if (/password form submits to http/.test(text)) add("Change the affected form action to HTTPS and enforce HTTPS-only submission with HSTS after validating all subdomains.");
+      if (/mixed.content/.test(text)) add("Replace HTTP resource URLs with HTTPS, remove insecure third-party dependencies, and verify the page has no mixed-content requests.");
+      if (/final response is not https|https connection failed|certificate validation/.test(text)) add("Install or renew a trusted TLS certificate, correct the certificate chain and hostname coverage, and redirect HTTP requests to HTTPS.");
+      if ([3,5,18].includes(Number(moduleId)) && !guidance.length) add("Review the HTTPS response, certificate chain, redirects, and browser security console; apply the specific fix indicated by the evidence.");
+    }
+    if (/missing|not found|needs review|review header|content-security-policy|strict-transport-security|x-frame-options|x-content-type-options|referrer-policy|permissions-policy/.test(text) || Number(moduleId) === 4) {
+      add("Configure the missing or weak HTTP security headers at the web server, CDN, or reverse proxy. Prioritize a tested Content-Security-Policy, HSTS, X-Content-Type-Options, and an appropriate frame-ancestors policy.");
+    }
+    if (/spf|dmarc|mx record/.test(text) || Number(moduleId) === 11) {
+      add("Publish and validate an SPF policy that lists authorized senders, enable DMARC with reporting and a staged enforcement policy, and confirm MX records point to the intended mail service.");
+    }
+    if (/secure missing|httponly missing|samesite missing|cookie/.test(text) || Number(moduleId) === 17) {
+      add("Set Secure and HttpOnly on session cookies, choose an appropriate SameSite value, and avoid exposing session tokens to client-side scripts.");
+    }
+    if (/public source map accessible|generator metadata disclosed|server technology header disclosed|public path|disclosed/.test(text) || Number(moduleId) === 13 || Number(moduleId) === 19) {
+      add("Remove unnecessary public source maps and sensitive deployment metadata, restrict internal-only files, and review robots.txt/sitemap disclosures so they do not expose private paths. Do not rely on robots.txt as access control.");
+    }
+    if (/dnssec|dns record|nameserver|dns configuration/.test(text) || Number(moduleId) === 1) {
+      add("Review authoritative DNS records for unexpected entries, remove stale records, enable and validate DNSSEC where supported, and restrict zone-transfer and registrar access.");
+    }
+    if (/malware|phishing|abuse|malicious|threat/.test(text) || Number(moduleId) === 15 || Number(moduleId) === 16) {
+      add("Treat the indicator as potentially hostile: isolate affected systems where appropriate, investigate related logs and endpoints, remove malicious content, rotate exposed credentials, and submit a false-positive review to the reporting provider if evidence is incorrect.");
+    }
+    if (/api|endpoint|swagger|openapi/.test(text) || Number(moduleId) === 6) {
+      add("Inventory exposed API routes, require authentication and authorization, validate input, rate-limit sensitive operations, and avoid publishing internal API documentation unintentionally.");
+    }
+    if (!guidance.length && (findings || []).length) add("Validate the observation against the affected asset, identify the owning service, apply the vendor-recommended secure configuration, and re-run this inspection to confirm the issue is resolved.");
+    return guidance;
+  }
+
   function renderConsolidatedRelatedReport(target) {
     const assessments = relatedAssessmentResults.slice();
     if (!target || !assessments.length) return;
@@ -564,6 +599,20 @@
           card.append(line);
         });
       });
+      const allFindings = groupData.entries.flatMap(entry => entry.findings);
+      if (allFindings.length && !["Secure", "Informational", "Not assessed", "Error"].includes(overallLevel)) {
+        const remediation = document.createElement("div");
+        remediation.className = "finding-remediation";
+        const remediationHeading = document.createElement("strong");
+        remediationHeading.textContent = "Recommended remediation";
+        remediation.append(remediationHeading);
+        remediationForInspection(groupData.id, allFindings).forEach(action => {
+          const item = document.createElement("p");
+          item.textContent = "→ " + action;
+          remediation.append(item);
+        });
+        card.append(remediation);
+      }
       infrastructureSection.append(card);
     });
     report.append(infrastructureSection);
