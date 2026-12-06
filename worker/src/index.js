@@ -18,7 +18,7 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname === "/api/health" && request.method === "GET") {
-      return json({ ok: true, service: "tip-threat-api", version: "2026-12-06-domain-discovery-v4", time: new Date().toISOString() }, 200, headers);
+      return json({ ok: true, service: "tip-threat-api", version: "2026-12-06-domain-discovery-v5", time: new Date().toISOString() }, 200, headers);
     }
     if (url.pathname === "/api/recent" && request.method === "GET") {
       return json({ items: [], note: "Recent indicator storage is not enabled in this starter deployment." }, 200, headers);
@@ -108,23 +108,30 @@ export default {
       if (!isValidDomain(hostname) || getRegistrableDomain(hostname) !== domain) {
         return json({ error: "The hostname must belong to the requested root domain." }, 400, headers);
       }
+      const offset = Number.isInteger(body.offset) ? Math.max(0, Math.min(110, body.offset)) : 0;
       try {
-        const discovery = await discoverRelatedDomains(domain, env);
+        const discovery = await discoverRelatedDomains(domain, env, offset);
         const wwwHost = "www." + domain;
-        const hostChecks = await validateActiveDomains([domain, wwwHost]);
-        discovery.hostVariants = hostChecks.filter(item => item.active).map(item => item.domain);
-        discovery.unknownHostVariantCount = hostChecks.filter(item => item.status === "unknown").length;
-        discovery.hostVariantAssessments = hostChecks
-          .filter(item => item.active && item.domain !== hostname)
-          .map(item => ({ domain: item.domain, category: "Website hostname" }));
-        discovery.primaryHostname = hostname;
-        discovery.version = "2026-12-06-domain-discovery-v4";
-        if (hostname !== wwwHost) {
-          discovery.subdomains = [...new Set([...(discovery.subdomains || []), ...(discovery.hostVariantAssessments || []).filter(item => item.domain === wwwHost).map(item => item.domain)])];
+        if (offset === 0) {
+          const hostChecks = await validateActiveDomains([domain, wwwHost]);
+          discovery.hostVariants = hostChecks.filter(item => item.active).map(item => item.domain);
+          discovery.unknownHostVariantCount = hostChecks.filter(item => item.status === "unknown").length;
+          discovery.hostVariantAssessments = hostChecks
+            .filter(item => item.active && item.domain !== hostname)
+            .map(item => ({ domain: item.domain, category: "Website hostname" }));
+          discovery.primaryHostname = hostname;
+          if (hostname !== wwwHost) {
+            discovery.subdomains = [...new Set([...(discovery.subdomains || []), ...(discovery.hostVariantAssessments || []).filter(item => item.domain === wwwHost).map(item => item.domain)])];
+          } else {
+            discovery.subdomains = (discovery.subdomains || []).filter(name => name !== hostname);
+          }
         } else {
-          discovery.subdomains = (discovery.subdomains || []).filter(name => name !== hostname);
+          discovery.hostVariants = [];
+          discovery.hostVariantAssessments = [];
+          discovery.unknownHostVariantCount = 0;
         }
-        return json({ discovery, version: "2026-12-06-domain-discovery-v4" }, 200, headers);
+        discovery.version = "2026-12-06-domain-discovery-v5";
+        return json({ discovery, version: "2026-12-06-domain-discovery-v5" }, 200, headers);
       } catch (error) {
         return json({ error: error?.name === "TimeoutError" ? "Domain discovery timed out. The primary report remains available; retry discovery." : "Domain discovery could not be completed. The primary report remains available; retry discovery." }, 502, headers);
       }
@@ -202,7 +209,7 @@ export default {
         indicator, type, canonicalDomain: canonicalDomain || undefined,
         hostname: type === "domain" ? rawHost : undefined,
         checkedAt: new Date().toISOString(), sources, riskAssessment,
-        discoveryVersion: "2026-12-06-domain-discovery-v4"
+        discoveryVersion: "2026-12-06-domain-discovery-v5"
       }, 200, headers);
     }
     return json({ error: "Not found" }, 404, headers);
@@ -718,7 +725,7 @@ async function discoverTldPatternCandidates(label) {
   }
 }
 
-async function discoverRelatedDomains(domain, env) {
+async function discoverRelatedDomains(domain, env, offset = 0) {
   const root = String(domain || "").toLowerCase();
   const label = root.split(".")[0];
   const result = {
@@ -734,8 +741,8 @@ async function discoverRelatedDomains(domain, env) {
       discoverSubdomains(root)
     ]);
     const [exactResponse, subdomainDiscovery] = queries;
-    // Keep each discovery invocation below the Worker subrequest budget: two DNS record queries per candidate, plus root/www validation and the two CT source requests.
-    const discoveredSubdomains = [...new Set(["www." + root, ...(subdomainDiscovery.subdomains || [])])].filter(isValidDomain).slice(0, 10);
+    // Validate one page per request so the Worker stays within its subrequest budget.
+    const discoveredSubdomains = [...new Set(["www." + root, ...(subdomainDiscovery.subdomains || [])])].filter(isValidDomain).slice(0, 120);
     result.subdomainStatus = subdomainDiscovery.status;
     result.subdomainError = subdomainDiscovery.error || null;
 
@@ -749,18 +756,25 @@ async function discoverRelatedDomains(domain, env) {
         if (parts.length === 2 && parts[0] === label && /^[a-z]{2,}$/.test(parts[1]) && isValidDomain(name)) exact.add(name);
       }
     }
-    const discoveredTldCandidates = [...exact].filter(name => name !== root).sort().slice(0, 10);
+    const discoveredTldCandidates = [...exact].filter(name => name !== root).sort().slice(0, 100);
+    const pageSize = 10;
+    const tldPage = discoveredTldCandidates.slice(offset, offset + pageSize);
+    const subdomainPage = discoveredSubdomains.slice(offset, offset + pageSize);
 
     const [activeTldCandidates, activeSubdomains] = await Promise.all([
-      validateActiveDomains(discoveredTldCandidates),
-      validateActiveDomains(discoveredSubdomains)
+      validateActiveDomains(tldPage),
+      validateActiveDomains(subdomainPage)
     ]);
     result.exactTldCandidates = activeTldCandidates.filter(item => item.active).map(item => item.domain);
     result.subdomains = activeSubdomains.filter(item => item.active).map(item => item.domain);
     result.tldCandidatesObserved = exact.size;
     result.subdomainsObserved = Number(subdomainDiscovery.count) || discoveredSubdomains.length;
-    result.tldDiscoveryTruncated = exact.size > discoveredTldCandidates.length;
-    result.subdomainDiscoveryTruncated = (Number(subdomainDiscovery.count) || 0) > discoveredSubdomains.length;
+    result.pageOffset = offset;
+    result.pageSize = pageSize;
+    result.hasMoreTldCandidates = discoveredTldCandidates.length > offset + pageSize;
+    result.hasMoreSubdomains = discoveredSubdomains.length > offset + pageSize;
+    result.tldDiscoveryTruncated = exact.size > discoveredTldCandidates.length || result.hasMoreTldCandidates;
+    result.subdomainDiscoveryTruncated = (Number(subdomainDiscovery.count) || 0) > discoveredSubdomains.length || result.hasMoreSubdomains;
     result.inactiveTldCount = activeTldCandidates.filter(item => item.status === "inactive").length;
     result.inactiveSubdomainCount = activeSubdomains.filter(item => item.status === "inactive").length;
     result.unknownTldCount = activeTldCandidates.filter(item => item.status === "unknown").length;
