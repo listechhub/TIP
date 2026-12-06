@@ -1,5 +1,8 @@
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8" };
 const dnsRateBuckets = new Map();
+const nvdCandidateCache = new Map();
+let cisaKevCache = null;
+let cisaKevFetchedAt = 0;
 
 export default {
   async fetch(request, env) {
@@ -439,13 +442,19 @@ async function inspectCveCandidates(inventory) {
   }
   const selected = inventory.slice(0, 2);
   const results = await Promise.allSettled(selected.map(async item => {
+    const cacheKey = (item.product + " " + item.version).toLowerCase();
+    const cached = nvdCandidateCache.get(cacheKey);
+    if (cached && Date.now() - cached.fetchedAt < 30 * 60 * 1000) return { item, vulnerabilities: cached.vulnerabilities };
     const query = encodeURIComponent(item.product + " " + item.version);
     const response = await fetch("https://services.nvd.nist.gov/rest/json/cves/2.0?keywordSearch=" + query + "&resultsPerPage=8", {
       headers: { accept: "application/json" }, signal: AbortSignal.timeout(9000)
     });
     if (!response.ok) throw new Error("NVD returned HTTP " + response.status);
     const payload = await response.json();
-    return { item, vulnerabilities: Array.isArray(payload.vulnerabilities) ? payload.vulnerabilities : [] };
+    const vulnerabilities = Array.isArray(payload.vulnerabilities) ? payload.vulnerabilities : [];
+    if (nvdCandidateCache.size > 100) nvdCandidateCache.delete(nvdCandidateCache.keys().next().value);
+    nvdCandidateCache.set(cacheKey, { fetchedAt: Date.now(), vulnerabilities });
+    return { item, vulnerabilities };
   }));
   const candidates = [];
   const errors = [];
@@ -473,11 +482,16 @@ async function inspectCveCandidates(inventory) {
   }
   evidence.candidates = candidates.slice(0, 12);
   try {
-    const kevResponse = await fetch("https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json", {
-      headers: { accept: "application/json" }, signal: AbortSignal.timeout(8000)
-    });
-    if (!kevResponse.ok) throw new Error("CISA KEV returned HTTP " + kevResponse.status);
-    const kevPayload = await kevResponse.json();
+    let kevPayload = cisaKevCache && Date.now() - cisaKevFetchedAt < 6 * 60 * 60 * 1000 ? cisaKevCache : null;
+    if (!kevPayload) {
+      const kevResponse = await fetch("https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json", {
+        headers: { accept: "application/json" }, signal: AbortSignal.timeout(8000)
+      });
+      if (!kevResponse.ok) throw new Error("CISA KEV returned HTTP " + kevResponse.status);
+      kevPayload = await kevResponse.json();
+      cisaKevCache = kevPayload;
+      cisaKevFetchedAt = Date.now();
+    }
     const knownIds = new Set((kevPayload.vulnerabilities || []).map(item => String(item.cveID || "").toUpperCase()));
     evidence.kev = { status: "available", catalog_version: kevPayload.catalogVersion || null, date_released: kevPayload.dateReleased || null, matched_candidates: [] };
     evidence.candidates.forEach(item => {
