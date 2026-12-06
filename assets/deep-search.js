@@ -78,7 +78,7 @@
           list.append(li);
         });
         section.append(list);
-      } else section.append(el("p", "", "No matching public reporting references were returned by this source."));
+      } else section.append(el("p", "", section.dataset.status === "unavailable" ? "No report references were returned because the news sources were unavailable." : "No matching public reporting references were returned by the responding news sources."));
     } else if (section.id === "ai-assessment") {
       if (data.summary) section.append(el("div", "deep-ai-summary", data.summary));
       if (data.generated_at) section.append(el("small", "deep-source", "Generated " + new Date(data.generated_at).toLocaleString()));
@@ -138,6 +138,7 @@
     sectionsNode.replaceChildren();
     (payload.sections || []).forEach(item => {
       const card=el("article","deep-section");
+      card.id=item.id; card.dataset.status=item.status||"unknown";
       const top=el("div","deep-section-top");
       top.append(el("h3","",item.title));
       const badge=el("span","deep-status",statusLabel(item.status));badge.dataset.status=item.status||"unknown";top.append(badge);
