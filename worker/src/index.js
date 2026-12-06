@@ -18,7 +18,7 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname === "/api/health" && request.method === "GET") {
-      return json({ ok: true, service: "tip-threat-api", version: "2026-12-06-domain-discovery-v2", time: new Date().toISOString() }, 200, headers);
+      return json({ ok: true, service: "tip-threat-api", version: "2026-12-06-domain-discovery-v3", time: new Date().toISOString() }, 200, headers);
     }
     if (url.pathname === "/api/recent" && request.method === "GET") {
       return json({ items: [], note: "Recent indicator storage is not enabled in this starter deployment." }, 200, headers);
@@ -113,17 +113,18 @@ export default {
         const wwwHost = "www." + domain;
         const hostChecks = await validateActiveDomains([domain, wwwHost]);
         discovery.hostVariants = hostChecks.filter(item => item.active).map(item => item.domain);
+        discovery.unknownHostVariantCount = hostChecks.filter(item => item.status === "unknown").length;
         discovery.hostVariantAssessments = hostChecks
           .filter(item => item.active && item.domain !== hostname)
           .map(item => ({ domain: item.domain, category: "Website hostname" }));
         discovery.primaryHostname = hostname;
-        discovery.version = "2026-12-06-domain-discovery-v2";
+        discovery.version = "2026-12-06-domain-discovery-v3";
         if (hostname !== wwwHost) {
           discovery.subdomains = [...new Set([...(discovery.subdomains || []), ...(discovery.hostVariantAssessments || []).filter(item => item.domain === wwwHost).map(item => item.domain)])];
         } else {
           discovery.subdomains = (discovery.subdomains || []).filter(name => name !== hostname);
         }
-        return json({ discovery, version: "2026-12-06-domain-discovery-v2" }, 200, headers);
+        return json({ discovery, version: "2026-12-06-domain-discovery-v3" }, 200, headers);
       } catch (error) {
         return json({ error: error?.name === "TimeoutError" ? "Domain discovery timed out. The primary report remains available; retry discovery." : "Domain discovery could not be completed. The primary report remains available; retry discovery." }, 502, headers);
       }
@@ -201,7 +202,7 @@ export default {
         indicator, type, canonicalDomain: canonicalDomain || undefined,
         hostname: type === "domain" ? rawHost : undefined,
         checkedAt: new Date().toISOString(), sources, riskAssessment,
-        discoveryVersion: "2026-12-06-domain-discovery-v2"
+        discoveryVersion: "2026-12-06-domain-discovery-v3"
       }, 200, headers);
     }
     return json({ error: "Not found" }, 404, headers);
