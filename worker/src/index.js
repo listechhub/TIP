@@ -23,7 +23,7 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname === "/api/health" && request.method === "GET") {
-      return json({ ok: true, service: "tip-threat-api", version: "2026-12-06-deepsearch-progressive-v15", time: new Date().toISOString() }, 200, headers);
+      return json({ ok: true, service: "tip-threat-api", version: "2026-12-06-deepsearch-progressive-v16", time: new Date().toISOString() }, 200, headers);
     }
     if (url.pathname === "/api/deepsearch" && request.method === "POST") {
       if (origin && origin !== allowed) return json({ error: "Origin not allowed" }, 403, headers);
@@ -40,15 +40,18 @@ export default {
       if ((request.headers.get("accept") || "").includes("text/event-stream")) {
         return streamDeepSearchReport(domain, env, headers, checkedAt);
       }
-      const [dns, registration, certificates, webReferences, codeReferences, documentReferences, publicBreachReports] = await Promise.all([
-        lookupDns(domain),
+      // Group outbound lookups to stay within the Workers Free simultaneous-connection limit.
+      const dns = await lookupDns(domain);
+      const [registration, publicBreachReports] = await Promise.all([
         lookupRdap(domain, "domain"),
-        discoverSubdomains(domain),
-        searchUrlscanDomain(domain, env),
-        searchGithubDomainReferences(domain, env),
-        searchCommonCrawlDocuments(domain),
         searchPublicBreachDisclosures(domain)
       ]);
+      const [certificates, webReferences, codeReferences] = await Promise.all([
+        discoverSubdomains(domain),
+        searchUrlscanDomain(domain, env),
+        searchGithubDomainReferences(domain, env)
+      ]);
+      const documentReferences = await searchCommonCrawlDocuments(domain);
       const identityStatus = webReferences.status === "available" ? "partial" : webReferences.status;
       const sections = [
         { id: "public-disclosures", title: "Public breach disclosures & incident reports", status: publicBreachReports.status, source: publicBreachReports.source, data: publicBreachReports, note: publicBreachReports.note || null },
@@ -1749,7 +1752,16 @@ function streamDeepSearchReport(domain, env, baseHeaders, checkedAt) {
           ["public-secrets", "Public code & exposed-secret references", () => searchGithubDomainReferences(domain, env)],
           ["documents", "Public documents & information", () => searchCommonCrawlDocuments(domain)]
         ];
-        const sections = await Promise.all(definitions.map(async ([id, title, lookup]) => {
+        const sections = [];
+        const groups = [
+          [definitions[1]],
+          [definitions[0], definitions[2]],
+          [definitions[3], definitions[4], definitions[5]],
+          [definitions[6]]
+        ];
+        for (const [groupIndex, group] of groups.entries()) {
+          send("progress", { label: "Collection stage " + (groupIndex + 1) + " of " + groups.length + "…" });
+          const groupSections = await Promise.all(group.map(async ([id, title, lookup]) => {
           send("progress", { label: "Collecting " + title + "…" });
           try {
             const data = await lookup();
@@ -1768,7 +1780,9 @@ function streamDeepSearchReport(domain, env, baseHeaders, checkedAt) {
             send("section", { section });
             return section;
           }
-        }));
+          }));
+          sections.push(...groupSections);
+        }
         const threatSection = { id: "threat-correlation", title: "Threat intelligence correlation", status: "not_run", source: null, data: null, note: "Threat reputation checks remain in the separate Analysis Console; Deep Search does not merge its input or report." };
         sections.push(threatSection);
         send("section", { section: threatSection });
@@ -2204,7 +2218,7 @@ async function lookupDns(domain) {
   const results = await Promise.all(types.map(async type => {
     try {
       const url = "https://cloudflare-dns.com/dns-query?name=" + encodeURIComponent(domain) + "&type=" + type;
-      const response = await fetch(url, { headers: { "accept": "application/dns-json" } });
+      const response = await fetch(url, { headers: { "accept": "application/dns-json" }, signal: AbortSignal.timeout(7000) });
       if (!response.ok) return [type, []];
       const data = await response.json();
       return [type, (data.Answer || []).slice(0, 12).map(answer => String(answer.data || "").slice(0, 500))];
@@ -2228,7 +2242,8 @@ async function lookupRdap(value, type) {
         const url = base.replace(/\/+$/, "") + "/" + (type === "ip" ? "ip/" : "domain/") + encodeURIComponent(value);
         const response = await fetch(url, {
           headers: { "accept": "application/rdap+json, application/json" },
-          redirect: "follow"
+          redirect: "follow",
+          signal: AbortSignal.timeout(8000)
         });
         if (!response.ok) {
           lastStatus = response.status;
@@ -2276,7 +2291,7 @@ async function findAuthoritativeRdapUrls(value, type) {
   const registryUrl = type === "domain"
     ? "https://data.iana.org/rdap/dns.json"
     : isV6 ? "https://data.iana.org/rdap/ipv6.json" : "https://data.iana.org/rdap/ipv4.json";
-  const response = await fetch(registryUrl, { headers: { "accept": "application/json" } });
+  const response = await fetch(registryUrl, { headers: { "accept": "application/json" }, signal: AbortSignal.timeout(8000) });
   if (!response.ok) throw new Error("IANA bootstrap HTTP " + response.status);
   const registry = await response.json();
   let bestLength = -1;
