@@ -22,7 +22,7 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname === "/api/health" && request.method === "GET") {
-      return json({ ok: true, service: "tip-threat-api", version: "2026-12-06-deepsearch-v1", time: new Date().toISOString() }, 200, headers);
+      return json({ ok: true, service: "tip-threat-api", version: "2026-12-06-deepsearch-public-sources-v2", time: new Date().toISOString() }, 200, headers);
     }
     if (url.pathname === "/api/deepsearch" && request.method === "POST") {
       if (origin && origin !== allowed) return json({ error: "Origin not allowed" }, 403, headers);
@@ -60,6 +60,7 @@ export default {
         domain, checked_at: checkedAt, mode: "domain-exposure-intelligence",
         summary: {
           available_sections: sections.filter(item => item.status === "available").length,
+          partial_sections: sections.filter(item => item.status === "partial").length,
           no_match_sections: sections.filter(item => item.status === "no_match").length,
           unavailable_sections: sections.filter(item => ["unavailable", "not_available", "not_configured"].includes(item.status)).length,
           not_run_sections: sections.filter(item => item.status === "not_run").length
