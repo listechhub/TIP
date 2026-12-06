@@ -13,7 +13,14 @@
   let enrichmentRequestId = 0;
   let primaryInfrastructureReport = null;
   let activeLookupData = null;
-  window.addEventListener("tip:dns-inspection-complete", event => { primaryInfrastructureReport = event.detail || null; renderRemediationSummary(); });
+  window.addEventListener("tip:lookup-complete", event => {
+    activeLookupData = event.detail || activeLookupData;
+    renderRemediationSummary();
+  });
+  window.addEventListener("tip:dns-inspection-complete", event => {
+    primaryInfrastructureReport = event.detail || null;
+    renderRemediationSummary();
+  });
 
   // Prefill an indicator passed from the dashboard; never launch a lookup automatically.
   const requestedIndicator = new URLSearchParams(window.location.search).get("indicator");
@@ -117,7 +124,7 @@
           let offset = 0;
           let pageError = null;
           let hasMore = true;
-          while (hasMore && offset <= 110) {
+          while (hasMore && offset <= 112) {
             const discoveryResponse = await fetch(apiBase + "/api/domain-discovery", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
@@ -751,52 +758,7 @@
     });
     report.append(infrastructureSection);
 
-    // Put remediation in a dedicated, visible report panel as well as beside each finding.
-    const visibleRemediation = document.createElement("section");
-    visibleRemediation.id = "consolidated-remediation-guidance";
-    visibleRemediation.className = "consolidated-remediation-guidance";
-    const remediationTitle = document.createElement("h3");
-    remediationTitle.textContent = "Remediation & corrective actions";
-    const remediationIntro = document.createElement("p");
-    remediationIntro.textContent = "Prioritized actions for issues identified across the primary domain and its DNS-active related assets.";
-    visibleRemediation.append(remediationTitle, remediationIntro);
-    let remediationCount = 0;
-    Array.from(moduleGroups.values()).sort((a,b) => Number(a.id || 0) - Number(b.id || 0)).forEach(groupData => {
-      const allFindings = groupData.entries.flatMap(entry => entry.findings);
-      const actionable = !["Secure", "Not assessed", "Error"].includes(
-        groupData.entries.map(entry => entry.level).sort((a,b) => (severityOrder[b] || 0) - (severityOrder[a] || 0))[0] || "Not assessed"
-      );
-      if (!allFindings.length || !actionable) return;
-      const actions = remediationForInspection(groupData.id, allFindings);
-      if (!actions.length) return;
-      remediationCount++;
-      const item = document.createElement("article");
-      item.className = "remediation-action-card";
-      const title = document.createElement("h4");
-      title.textContent = (groupData.id ? "Inspection " + groupData.id + " · " : "") + groupData.name;
-      item.append(title);
-      const affected = document.createElement("p");
-      affected.className = "remediation-affected-assets";
-      affected.textContent = "Affected asset(s): " + [...new Set(groupData.entries.filter(entry => entry.findings.length).map(entry => entry.domain))].join(", ");
-      item.append(affected);
-      actions.forEach(action => {
-        const actionLine = document.createElement("p");
-        actionLine.className = "remediation-action";
-        actionLine.textContent = "→ " + action;
-        item.append(actionLine);
-      });
-      visibleRemediation.append(item);
-    });
-    if (remediationCount) {
-      const priority = document.createElement("p");
-      priority.className = "remediation-priority-note";
-      priority.textContent = remediationCount + " inspection area(s) have recommended corrective actions. Address Critical and Warning findings first, then re-run the inspection to validate the fixes.";
-      visibleRemediation.append(priority);
-      const existingRemediation = document.querySelector("#consolidated-remediation-guidance");
-      if (existingRemediation) existingRemediation.remove();
-      const resultsRoot = document.querySelector("#results");
-      resultsRoot.insertBefore(visibleRemediation, resultsRoot.querySelector(".report-actions"));
-    }
+    // The single top-level remediation panel is maintained by renderRemediationSummary().
 
     const scoreSection = document.createElement("div");
     scoreSection.className = "consolidated-report-category";
