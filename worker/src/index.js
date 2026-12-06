@@ -448,7 +448,7 @@ async function inspectHttpSecurityHeaders(domain) {
       if (!directives.has("default-src")) issues.push("CSP does not define default-src; define an explicit fallback source policy.");
       if (!directives.has("object-src")) issues.push("CSP does not define object-src; consider object-src 'none'.");
       if (!directives.has("base-uri")) issues.push("CSP does not define base-uri; restrict document base URL changes.");
-      if (!directives.has("frame-ancestors")) issues.push("CSP does not define frame-ancestors; explicitly control which sites may frame the application.");
+      if (!directives.has("frame-ancestors") && !values["x-frame-options"]) issues.push("CSP does not define frame-ancestors and X-Frame-Options was not observed; explicitly control which sites may frame the application.");
       issues.push(...weakTokens);
       hardening.csp = { status: issues.length ? "review" : "present", enforced: true, report_only: Boolean(cspReportOnly), directives: [...directives.keys()], issues };
     }
@@ -462,11 +462,12 @@ async function inspectHttpSecurityHeaders(domain) {
       const includeSubDomains = /(?:^|;)\s*includeSubDomains(?:\s*;|$)/i.test(hsts);
       const preloadToken = /(?:^|;)\s*preload(?:\s*;|$)/i.test(hsts);
       const issues = [];
+      const recommendations = [];
       if (maxAge === null) issues.push("HSTS max-age could not be parsed.");
       else if (maxAge < 31536000) issues.push("HSTS max-age is below the one-year preload-readiness threshold.");
-      if (!includeSubDomains) issues.push("HSTS does not include includeSubDomains; enable only after confirming all subdomains support HTTPS.");
-      if (!preloadToken) issues.push("HSTS does not include the preload token; this is a preload-readiness observation, not proof that the domain should be submitted.");
-      hardening.hsts = { status: issues.length ? "review" : "present", max_age: maxAge, include_subdomains: includeSubDomains, preload_token: preloadToken, issues };
+      if (!includeSubDomains) recommendations.push("Consider includeSubDomains only after confirming every affected hostname supports HTTPS.");
+      if (!preloadToken) recommendations.push("The optional preload token is absent; preload is not required for HSTS protection and submission requires a separate readiness review.");
+      hardening.hsts = { status: issues.length ? "review" : "present", max_age: maxAge, include_subdomains: includeSubDomains, preload_token: preloadToken, issues, recommendations };
     }
 
     let corsResponse = null;
@@ -529,7 +530,7 @@ async function inspectHttpSecurityHeaders(domain) {
     ];
     const hardeningChecks = [
       { header: "content-security-policy-quality", name: "CSP directive quality", status: hardening.csp.status, value: csp || cspReportOnly || null, detail: (hardening.csp.issues || []).join(" ") || "No obvious weak or missing baseline directives were detected in the observed policy.", recommendation: "Define restrictive default-src, object-src, base-uri and frame-ancestors directives; avoid unsafe-inline, unsafe-eval and broad sources. Validate against application dependencies." },
-      { header: "hsts-preload-readiness", name: "HSTS preload readiness", status: hardening.hsts.status, value: hsts || null, detail: (hardening.hsts.issues || []).join(" ") || "The observed HSTS directives meet the basic one-year, includeSubDomains and preload-token readiness checks.", recommendation: "Only opt into preload after verifying every affected hostname is HTTPS-ready and reviewing preload submission requirements." },
+      { header: "hsts-preload-readiness", name: "HSTS preload readiness", status: hardening.hsts.status, value: hsts || null, detail: [...(hardening.hsts.issues || []), ...(hardening.hsts.recommendations || [])].join(" ") || "The observed HSTS policy meets the one-year max-age check.", recommendation: "Only opt into preload after verifying every affected hostname is HTTPS-ready and reviewing preload submission requirements." },
       { header: "cors-policy", name: "CORS origin policy", status: hardening.cors.status, value: hardening.cors.allow_origin || null, detail: (hardening.cors.issues || []).join(" ") || hardening.cors.note, recommendation: "Use an explicit origin allowlist for sensitive resources. Avoid reflecting arbitrary Origin values; do not combine credentialed access with broad origin policies." },
       { header: "http-method-advertisement", name: "HTTP method advertisement", status: hardening.methods.status, value: methodList.join(", ") || null, detail: (hardening.methods.issues || []).join(" ") || hardening.methods.note, recommendation: "Disable methods the application does not require. Enforce authorization and CSRF controls for state-changing methods." }
     ];
