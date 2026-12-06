@@ -2,6 +2,7 @@ const JSON_HEADERS = { "content-type": "application/json; charset=utf-8" };
 const dnsRateBuckets = new Map();
 const apiRateBuckets = new Map();
 const nvdCandidateCache = new Map();
+const publicBreachDisclosureCache = new Map();
 let cisaKevCache = null;
 let cisaKevFetchedAt = 0;
 
@@ -36,11 +37,10 @@ export default {
         return json({ error: "Enter a valid registrable root domain (for example, example.com)." }, 400, headers);
       }
       const checkedAt = new Date().toISOString();
-      const [dns, registration, certificates, breachExposure, webReferences, codeReferences, documentReferences, publicBreachReports] = await Promise.all([
+      const [dns, registration, certificates, webReferences, codeReferences, documentReferences, publicBreachReports] = await Promise.all([
         lookupDns(domain),
         lookupRdap(domain, "domain"),
         discoverSubdomains(domain),
-        inspectHibpDomainExposure(domain, env),
         searchUrlscanDomain(domain, env),
         searchGithubDomainReferences(domain, env),
         searchCommonCrawlDocuments(domain),
@@ -48,7 +48,6 @@ export default {
       ]);
       const identityStatus = webReferences.status === "available" ? "partial" : webReferences.status;
       const sections = [
-        { id: "breaches", title: "Verified-domain breach records (HIBP)", status: breachExposure.status, source: breachExposure.source, data: breachExposure, note: breachExposure.note || null },
         { id: "public-disclosures", title: "Public breach disclosures & incident reports", status: publicBreachReports.status, source: publicBreachReports.source, data: publicBreachReports, note: publicBreachReports.note || null },
         { id: "infrastructure", title: "Domain infrastructure", status: dns.status, source: "Cloudflare DNS-over-HTTPS", data: dns },
         { id: "registration", title: "Domain registration", status: registration.status, source: registration.source || "IANA RDAP", data: registration },
@@ -1682,85 +1681,71 @@ function safePublicHttpUrl(value) {
 }
 
 async function searchPublicBreachDisclosures(domain) {
-  // GDELT indexes public news coverage; this is a discovery lead, not a verified breach registry.
-  // Only article metadata and publisher links are returned. No article body or leaked material is fetched.
-  try {
-    const query = '"' + domain.replace(/["\\\\]/g, "") + '" (breach OR ransomware OR cyberattack OR hacked OR "data leak" OR "security incident")';
-    const params = new URLSearchParams({
-      query,
-      mode: "ArtList",
-      format: "json",
-      maxrecords: "10",
-      timespan: "3m",
-      sort: "DateDesc"
-    });
-    const response = await fetch("https://api.gdeltproject.org/api/v2/doc/doc?" + params.toString(), {
-      headers: { "accept": "application/json", "user-agent": "TIP-DeepSearch-Public-Disclosure-Research" },
-      signal: AbortSignal.timeout(10000)
-    });
-    if (response.status === 429 || response.status === 503) {
-      return { status: "unavailable", source: "GDELT public news index", results: [], note: "The public news index is rate-limiting this search. Retry later; no breach conclusion can be drawn." };
-    }
-    if (!response.ok) {
-      return { status: "unavailable", source: "GDELT public news index", results: [], note: "The public news index returned HTTP " + response.status + "." };
-    }
-    const payload = await response.json();
-    const results = (Array.isArray(payload.articles) ? payload.articles : []).slice(0, 10).map(item => ({
-      title: String(item.title || "Public incident report").slice(0, 240),
-      url: safePublicHttpUrl(item.url),
-      publisher: String(item.domain || "").slice(0, 160),
-      published_at: String(item.seendate || "").slice(0, 24),
-      language: String(item.language || "").slice(0, 40),
-      source_country: String(item.sourcecountry || "").slice(0, 80),
-      assessment: "unverified_public_reporting"
-    })).filter(item => item.url);
-    return {
-      status: results.length ? "partial" : "no_match",
-      source: "GDELT public news index",
-      query_window: "Last 3 months",
-      result_count: results.length,
-      results,
-      note: results.length
-        ? "Public news references mentioning the exact domain and breach-related terms. These are unverified reporting leads, not proof of compromise. Open the publisher's report and corroborate before treating an incident as confirmed."
-        : "No matching public news references were returned in the last three months. This does not prove that no breach occurred; coverage and indexing are incomplete."
-    };
-  } catch (error) {
-    return { status: "unavailable", source: "GDELT public news index", results: [], note: error?.name === "TimeoutError" ? "Public news search timed out." : "Public news search could not be completed or returned an invalid response." };
-  }
-}
+  // GDELT is a public-news discovery source, not a verified breach registry.
+  // Cache per domain within this Worker isolate to reduce repeat calls and respect provider throttling.
+  const cacheKey = domain.toLowerCase();
+  const now = Date.now();
+  const cached = publicBreachDisclosureCache.get(cacheKey);
+  if (cached && cached.expiresAt > now) return cached.value;
+  if (cached?.promise) return cached.promise;
 
-async function inspectHibpDomainExposure(domain, env) {
-  const key = env.HIBP_API_KEY;
-  if (!key) return {
-    status: "not_configured", source: "Have I Been Pwned domain search",
-    note: "Optional integration not configured. HIBP domain search requires an eligible subscription and verified domain ownership. No credential data was queried."
-  };
-  try {
-    const response = await fetch("https://haveibeenpwned.com/api/v3/breacheddomain/" + encodeURIComponent(domain), {
-      headers: { "hibp-api-key": key, "user-agent": "TIP-DeepSearch-Exposure-Intelligence", "accept": "application/json" },
-      signal: AbortSignal.timeout(10000)
-    });
-    if (response.status === 404) return { status: "no_match", source: "Have I Been Pwned", breach_count: 0, exposed_account_count: 0, breaches: [], note: "The verified-domain search returned no breach records." };
-    if (response.status === 401 || response.status === 403) return {
-      status: "unavailable", source: "Have I Been Pwned",
-      note: "HIBP rejected the request. Confirm the API subscription, key permissions and domain ownership verification."
-    };
-    if (!response.ok) return { status: "unavailable", source: "Have I Been Pwned", note: "HIBP returned HTTP " + response.status + "." };
-    const payload = await response.json();
-    const entries = payload && typeof payload === "object" && !Array.isArray(payload) ? Object.entries(payload) : [];
-    const breaches = entries.slice(0, 100).map(([name, emails]) => ({
-      name: String(name).slice(0, 120),
-      exposed_account_records: Array.isArray(emails) ? emails.length : 0
-    }));
-    const exposedAccountRecords = entries.reduce((total, [, emails]) => total + (Array.isArray(emails) ? emails.length : 0), 0);
-    return {
-      status: breaches.length ? "available" : "no_match", source: "Have I Been Pwned",
-      breach_count: breaches.length, exposed_account_records: exposedAccountRecords, breaches,
-      note: "Aggregate breach metadata only. Email addresses and password values are intentionally discarded before the response."
-    };
-  } catch (error) {
-    return { status: "unavailable", source: "Have I Been Pwned", note: error?.name === "TimeoutError" ? "HIBP request timed out." : "HIBP could not be reached." };
-  }
+  const pending = (async () => {
+    try {
+      const safeDomain = domain.replace(/["\\\\]/g, "");
+      const query = '"' + safeDomain + '" (breach OR ransomware OR cyberattack OR "data leak")';
+      const params = new URLSearchParams({
+        query,
+        mode: "ArtList",
+        format: "json",
+        maxrecords: "5",
+        timespan: "3m",
+        sort: "DateDesc"
+      });
+      const response = await fetch("https://api.gdeltproject.org/api/v2/doc/doc?" + params.toString(), {
+        headers: { "accept": "application/json", "user-agent": "TIP-DeepSearch-Public-Disclosure-Research" },
+        signal: AbortSignal.timeout(25000)
+      });
+      if (response.status === 429 || response.status === 503) {
+        return { status: "unavailable", source: "GDELT public news index", results: [], note: "The public news index is temporarily rate-limiting this search. Retry later; no breach conclusion can be drawn." };
+      }
+      if (!response.ok) {
+        return { status: "unavailable", source: "GDELT public news index", results: [], note: "The public news index returned HTTP " + response.status + "." };
+      }
+      const contentType = response.headers.get("content-type") || "";
+      if (!contentType.toLowerCase().includes("json")) {
+        return { status: "unavailable", source: "GDELT public news index", results: [], note: "The public news index returned a non-JSON response; retry later." };
+      }
+      const payload = await response.json();
+      if (!payload || !Array.isArray(payload.articles)) {
+        return { status: "unavailable", source: "GDELT public news index", results: [], note: "The public news index response did not contain an article list." };
+      }
+      const results = payload.articles.slice(0, 5).map(item => ({
+        title: String(item.title || "Public incident report").slice(0, 240),
+        url: safePublicHttpUrl(item.url),
+        publisher: String(item.domain || "").slice(0, 160),
+        published_at: String(item.seendate || "").slice(0, 24),
+        language: String(item.language || "").slice(0, 40),
+        source_country: String(item.sourcecountry || "").slice(0, 80),
+        assessment: "unverified_public_reporting"
+      })).filter(item => item.url);
+      return {
+        status: results.length ? "partial" : "no_match",
+        source: "GDELT public news index",
+        query_window: "Last 3 months",
+        result_count: results.length,
+        results,
+        note: results.length
+          ? "Public news references mentioning the exact domain and breach-related terms. These are unverified reporting leads, not proof of compromise. Corroborate the publisher report before treating an incident as confirmed."
+          : "No matching public news references were returned in the last three months. This does not prove that no breach occurred; coverage and indexing are incomplete."
+      };
+    } catch (error) {
+      return { status: "unavailable", source: "GDELT public news index", results: [], note: error?.name === "TimeoutError" ? "Public news search timed out after 25 seconds. The other Deep Search sections are still available; retry later." : "Public news search could not be completed or returned an invalid response." };
+    }
+  })();
+  publicBreachDisclosureCache.set(cacheKey, { promise: pending, expiresAt: now + 25000 });
+  const result = await pending;
+  publicBreachDisclosureCache.set(cacheKey, { value: result, expiresAt: Date.now() + (result.status === "unavailable" ? 30000 : 15 * 60 * 1000) });
+  return result;
 }
 
 async function lookupDns(domain) {
