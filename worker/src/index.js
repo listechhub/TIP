@@ -58,10 +58,10 @@ export default {
       }, 200, headers);
     }
     if (url.pathname === "/api/enrich" && request.method === "POST") {
+      if (origin && origin !== allowed) return json({ error: "Origin not allowed" }, 403, headers);
       if (!allowApiRequest(request, "/api/enrich", 30)) {
         return json({ error: "Public API rate limit reached for /api/enrich. Please wait one minute and try again." }, 429, { ...headers, "retry-after": "60" });
       }
-      if (origin && origin !== allowed) return json({ error: "Origin not allowed" }, 403, headers);
       let body;
       try { body = await request.json(); } catch { return json({ error: "Request body must be valid JSON" }, 400, headers); }
       const indicator = String(body.indicator || "").trim();
@@ -76,10 +76,10 @@ export default {
       return json({ indicator, hostname: host, dns, registration, checkedAt: new Date().toISOString() }, 200, headers);
     }
     if (url.pathname === "/api/domain-discovery" && request.method === "POST") {
+      if (origin && origin !== allowed) return json({ error: "Origin not allowed" }, 403, headers);
       if (!allowApiRequest(request, "/api/domain-discovery", 12)) {
         return json({ error: "Public API rate limit reached for /api/domain-discovery. Please wait one minute and try again." }, 429, { ...headers, "retry-after": "60" });
       }
-      if (origin && origin !== allowed) return json({ error: "Origin not allowed" }, 403, headers);
       let body;
       try { body = await request.json(); } catch { return json({ error: "Request body must be valid JSON" }, 400, headers); }
       const domain = String(body.domain || "").trim().toLowerCase();
@@ -119,10 +119,10 @@ export default {
       }
     }
     if (url.pathname === "/api/related-assess" && request.method === "POST") {
+      if (origin && origin !== allowed) return json({ error: "Origin not allowed" }, 403, headers);
       if (!allowApiRequest(request, "/api/related-assess", 20)) {
         return json({ error: "Public API rate limit reached for /api/related-assess. Please wait one minute and try again." }, 429, { ...headers, "retry-after": "60" });
       }
-      if (origin && origin !== allowed) return json({ error: "Origin not allowed" }, 403, headers);
       let body;
       try { body = await request.json(); } catch { return json({ error: "Request body must be valid JSON" }, 400, headers); }
       const domain = String(body.domain || "").trim().toLowerCase();
@@ -137,10 +137,10 @@ export default {
       }
     }
     if (url.pathname === "/api/lookup" && request.method === "POST") {
+      if (origin && origin !== allowed) return json({ error: "Origin not allowed" }, 403, headers);
       if (!allowApiRequest(request, "/api/lookup", 20)) {
         return json({ error: "Public API rate limit reached for /api/lookup. Please wait one minute and try again." }, 429, { ...headers, "retry-after": "60" });
       }
-      if (origin && origin !== allowed) return json({ error: "Origin not allowed" }, 403, headers);
       let body;
       try { body = await request.json(); } catch { return json({ error: "Request body must be valid JSON" }, 400, headers); }
       const indicator = String(body.indicator || body.value || "").trim();
