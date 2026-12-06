@@ -52,12 +52,7 @@
   }
   function appendData(section, data) {
     if (!data) return;
-    if (section.id === "breaches" && Array.isArray(data.breaches) && data.breaches.length) {
-      const list = el("ul");
-      data.breaches.forEach(breach => list.append(el("li", "", breach.name + " — " + breach.exposed_account_records + " exposed account record(s)")));
-      sectionNodeAppend(section, list);
-      section.append(el("p", "", "Aggregate metadata only. No email addresses or passwords are included."));
-    } else if (section.id === "public-disclosures" && Array.isArray(data.results)) {
+    if (section.id === "public-disclosures" && Array.isArray(data.results)) {
       section.append(el("p", "deep-source", "Public reporting leads: " + data.results.length + " · Search window: " + (data.query_window || "not specified")));
       const list = el("ul");
       data.results.forEach(item => {
