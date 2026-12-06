@@ -1923,7 +1923,7 @@ async function searchCommonCrawlDocuments(domain) {
         matchType: "domain",
         limit: "60"
       });
-      params.append("filter", "mime:application/(pdf|msword|vnd\\.|xml|json)|text/(plain|csv|xml)");
+      params.append("filter", "mime:application/(pdf|msword|vnd\\..*|xml|json)|text/(plain|csv|xml)");
       try {
         const response = await fetch(endpoint + "?" + params.toString(), {
           headers, signal: AbortSignal.timeout(10000)
@@ -2041,7 +2041,7 @@ async function searchInternetArchiveDocuments(domain, headers) {
       gzip: "false"
     });
     params.append("filter", "statuscode:200");
-    params.append("filter", "mimetype:application/(pdf|msword|vnd\\.|xml|json)|text/(plain|csv|xml)");
+    params.append("filter", "mimetype:application/(pdf|msword|vnd\\..*|xml|json)|text/(plain|csv|xml)");
     const response = await fetch("https://web.archive.org/cdx/search/cdx?" + params.toString(), {
       headers: { ...headers, "accept": "application/json" },
       signal: AbortSignal.timeout(18000)
