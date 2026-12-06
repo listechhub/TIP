@@ -190,7 +190,9 @@
         return compareReportItems(a, b, ac, bc, an, bn,
           severityFor(ab ? ab.textContent : ''), severityFor(bb ? bb.textContent : ''));
       });
-      sections.forEach(function (section) { report.appendChild(section); });
+      var current = Array.prototype.slice.call(report.querySelectorAll(':scope > .dns-result-section'));
+      var needsMove = sections.some(function (section, index) { return current[index] !== section; });
+      if (needsMove) sections.forEach(function (section) { report.appendChild(section); });
     });
   }
 
@@ -267,6 +269,8 @@
         var bc = b.getAttribute('data-report-type') || categoryFor(bt);
         return compareReportItems(a, b, ac, bc, at, bt, priority[ak] || 0, priority[bk] || 0);
       }).forEach(function (card) {
+        /* Move cards into their sorted order; this runs once per rendered grid. */
+        grid.appendChild(card);
         var r = card.querySelector('.inspection-area-risk');
         var risk = (r ? r.textContent : 'Not assessed').trim();
         card.setAttribute('data-risk-card', risk.toLowerCase());
