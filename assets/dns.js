@@ -298,7 +298,7 @@
     const cleanDomain = String(domain || "").trim();
     if (!cleanDomain) return { ok: false, error: "A domain is required for DNS inspection." };
     status.textContent = "Running automatic DNS discovery…";
-    message.textContent = "Querying DNS records, email security, DNSSEC and resolver consistency for " + cleanDomain + ".";
+    message.textContent = "Querying public DNS records, email security, DNSSEC and the requested DKIM selectors for " + cleanDomain + ".";
     report.hidden = true;
     try {
       const response = await fetch(apiBase + "/api/dns/inspect", {
