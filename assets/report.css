@@ -341,3 +341,26 @@
   line-height: 1.55;
   overflow-wrap: anywhere;
 }
+
+
+/* Remediation guidance is visually distinct from the observed evidence. */
+.finding-remediation {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border: 1px solid rgba(245, 183, 72, .42);
+  border-left: 3px solid #f5b748;
+  border-radius: 9px;
+  background: rgba(112, 75, 15, .13);
+}
+.finding-remediation > strong {
+  display: block;
+  margin-bottom: 7px;
+  color: #ffd27a;
+  font-size: .9rem;
+}
+.finding-remediation p {
+  margin: 6px 0;
+  color: var(--text, #e7eef8);
+  font-size: .88rem;
+  line-height: 1.55;
+}
