@@ -23,7 +23,7 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname === "/api/health" && request.method === "GET") {
-      return json({ ok: true, service: "tip-threat-api", version: "2026-12-06-deepsearch-progressive-v16", time: new Date().toISOString() }, 200, headers);
+      return json({ ok: true, service: "tip-threat-api", version: "2026-12-06-deepsearch-source-reliability-v17", time: new Date().toISOString() }, 200, headers);
     }
     if (url.pathname === "/api/deepsearch" && request.method === "POST") {
       if (origin && origin !== allowed) return json({ error: "Origin not allowed" }, 403, headers);
@@ -1856,8 +1856,10 @@ async function analyzeDeepSearchWithAI(domain, sections, env) {
         { role: "system", content: "You are a cautious cyber threat-intelligence analyst. Be evidence-grounded, concise, and non-speculative." },
         { role: "user", content: prompt }
       ],
-      max_completion_tokens: 600,
-      temperature: 0.2
+      max_completion_tokens: 450,
+      temperature: 0.2,
+      reasoning_effort: "low",
+      chat_template_kwargs: { enable_thinking: false }
     });
     const summary = String(response?.response || response?.result?.response || response?.choices?.[0]?.message?.content || response?.result?.choices?.[0]?.message?.content || response?.output_text || "").trim().slice(0, 6000);
     if (!summary) throw new Error("Empty AI response");
@@ -1878,6 +1880,7 @@ async function analyzeDeepSearchWithAI(domain, sections, env) {
     else if (/capacity|busy|overload|503|3040/.test(detail)) explanation = "the inference service is temporarily out of capacity";
     return {
       status: "unavailable", source: "Cloudflare Workers AI (@cf/zai-org/glm-4.7-flash)",
+      diagnostics: ["Inference diagnostic: " + (code ? "HTTP " + code : String(error?.name || "provider error").slice(0, 50))],
       note: "Workers AI could not complete the assessment because " + explanation + (code ? " (HTTP " + code + ")." : ".") + " Public-source results remain unchanged."
     };
   }
@@ -1920,7 +1923,7 @@ async function searchCommonCrawlDocuments(domain) {
         matchType: "domain",
         limit: "60"
       });
-      params.append("filter", "url:.*\\.(pdf|doc|docx|xls|xlsx|ppt|pptx|csv|txt|xml|json)([?#].*)?$");
+      params.append("filter", "mime:application/(pdf|msword|vnd\\.|xml|json)|text/(plain|csv|xml)");
       try {
         const response = await fetch(endpoint + "?" + params.toString(), {
           headers, signal: AbortSignal.timeout(10000)
@@ -1943,6 +1946,10 @@ async function searchCommonCrawlDocuments(domain) {
             let hostname = "";
             try { hostname = new URL(publicUrl).hostname.toLowerCase(); } catch {}
             if (!publicUrl || !(hostname === domain || hostname.endsWith("." + domain))) continue;
+            const mime = String(item.mime || "").split(";")[0].trim();
+            const documentMime = /^(application\/(pdf|msword|vnd\.|xml|json)|text\/(plain|csv|xml))$/i.test(mime);
+            const documentExtension = /\.(pdf|docx?|xlsx?|pptx?|csv|txt|xml|json)(?:[?#]|$)/i.test(publicUrl);
+            if (!documentMime && !documentExtension) continue;
             found.push({
               url: publicUrl, captured_at: item.timestamp || null,
               mime_type: String(item.mime || "").slice(0, 80),
@@ -2034,7 +2041,7 @@ async function searchInternetArchiveDocuments(domain, headers) {
       gzip: "false"
     });
     params.append("filter", "statuscode:200");
-    params.append("filter", "original:.*\\.(pdf|doc|docx|xls|xlsx|ppt|pptx|csv|txt|xml|json)([?#].*)?$");
+    params.append("filter", "mimetype:application/(pdf|msword|vnd\\.|xml|json)|text/(plain|csv|xml)");
     const response = await fetch("https://web.archive.org/cdx/search/cdx?" + params.toString(), {
       headers: { ...headers, "accept": "application/json" },
       signal: AbortSignal.timeout(18000)
@@ -2051,6 +2058,7 @@ async function searchInternetArchiveDocuments(domain, headers) {
     const fields = payload[0];
     const results = [];
     const extensions = /\.(?:pdf|docx?|xlsx?|pptx?|csv|txt|xml|json)(?:[?#]|$)/i;
+    const documentMime = /^(application\/(pdf|msword|vnd\.|xml|json)|text\/(plain|csv|xml))$/i;
     for (const row of payload.slice(1, 81)) {
       if (!Array.isArray(row)) continue;
       const item = Object.fromEntries(fields.map((field, index) => [field, row[index]]));
@@ -2059,7 +2067,8 @@ async function searchInternetArchiveDocuments(domain, headers) {
       let hostname = "";
       try { hostname = new URL(original).hostname.toLowerCase(); } catch {}
       if (!original || !(hostname === domain || hostname.endsWith("." + domain))) continue;
-      if (!extensions.test(original)) continue;
+      const mime = String(item.mimetype || "").split(";")[0].trim();
+      if (!extensions.test(original) && !documentMime.test(mime)) continue;
       const timestamp = String(item.timestamp || "").replace(/[^0-9]/g, "").slice(0, 14);
       const archiveUrl = timestamp ? safePublicHttpUrl("https://web.archive.org/web/" + timestamp + "/" + original) : null;
       results.push({
@@ -2189,20 +2198,20 @@ async function searchPublicBreachDisclosures(domain) {
     if (allResults.length) {
       return {
         status: "partial", source: sourceNames.join(" / ") + " public reporting",
-        result_count: allResults.length, results: allResults.slice(0, 12), diagnostics,
+        query_window: "3 months", result_count: allResults.length, results: allResults.slice(0, 12), diagnostics,
         note: "Public reporting leads mentioning the domain and breach-related terms. These are not proof of compromise; review and corroborate each publisher report."
       };
     }
     if (successful.length) {
       return {
         status: "no_match", source: sourceNames.join(" / ") + " public reporting",
-        result_count: 0, results: [], diagnostics,
+        query_window: "3 months", result_count: 0, results: [], diagnostics,
         note: "The responding public news indexes returned no matching reports. Coverage is incomplete; this does not prove that no breach occurred."
       };
     }
     return {
       status: "unavailable", source: "GDELT / Bing News / Google News public reporting",
-      results: [], diagnostics,
+      results: [], query_window: "3 months", diagnostics,
       note: "All public news indexes failed or returned unusable responses. Retry later; no breach conclusion can be drawn."
     };
   })();
