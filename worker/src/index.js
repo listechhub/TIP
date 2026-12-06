@@ -23,7 +23,7 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname === "/api/health" && request.method === "GET") {
-      return json({ ok: true, service: "tip-threat-api", version: "2026-12-06-deepsearch-commoncrawl-v8", time: new Date().toISOString() }, 200, headers);
+      return json({ ok: true, service: "tip-threat-api", version: "2026-12-06-deepsearch-news-search-v9", time: new Date().toISOString() }, 200, headers);
     }
     if (url.pathname === "/api/deepsearch" && request.method === "POST") {
       if (origin && origin !== allowed) return json({ error: "Origin not allowed" }, 403, headers);
@@ -1792,6 +1792,7 @@ async function searchPublicBreachDisclosures(domain) {
           const primary = toResult(payload.articles.map(item => ({ title:item.title,url:item.url,publisher:item.domain,published_at:item.seendate })), "GDELT public news index");
           if (primary.results.length) return primary;
         } else failures.push("GDELT returned an unexpected response");
+        if (payload && Array.isArray(payload.articles) && !payload.articles.length) failures.push("GDELT returned zero articles");
       } else failures.push("GDELT HTTP " + response.status);
     } catch (error) {
       failures.push(error?.name === "TimeoutError" ? "GDELT timed out" : "GDELT request failed");
@@ -1815,7 +1816,8 @@ async function searchPublicBreachDisclosures(domain) {
     }
 
     try {
-      const googleQuery = 'site:' + domain + ' (breach OR ransomware OR cyberattack OR "data leak" OR "data breach" OR "security incident")';
+      // Search for reports mentioning the target domain, not only pages hosted by it.
+      const googleQuery = '"' + domain + '" (breach OR ransomware OR cyberattack OR "data leak" OR "data breach" OR "security incident")';
       const rssUrl = "https://news.google.com/rss/search?q=" + encodeURIComponent(googleQuery) + "&hl=en-US&gl=US&ceid=US:en";
       const response = await fetch(rssUrl, {
         headers: { "accept": "application/rss+xml, application/xml, text/xml", "user-agent": "Mozilla/5.0 (compatible; TIP-DeepSearch/1.0)" },
