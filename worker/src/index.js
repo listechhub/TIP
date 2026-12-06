@@ -22,7 +22,47 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname === "/api/health" && request.method === "GET") {
-      return json({ ok: true, service: "tip-threat-api", version: "2026-12-06-cloudflare-native-limits-v1", time: new Date().toISOString() }, 200, headers);
+      return json({ ok: true, service: "tip-threat-api", version: "2026-12-06-deepsearch-v1", time: new Date().toISOString() }, 200, headers);
+    }
+    if (url.pathname === "/api/deepsearch" && request.method === "POST") {
+      if (origin && origin !== allowed) return json({ error: "Origin not allowed" }, 403, headers);
+      if (!(await allowApiRequest(request, "/api/deepsearch", 6, env))) {
+        return json({ error: "Deep Search rate limit reached. Please wait one minute and try again." }, 429, { ...headers, "retry-after": "60" });
+      }
+      let body;
+      try { body = await request.json(); } catch { return json({ error: "Request body must be valid JSON" }, 400, headers); }
+      const domain = String(body.domain || "").trim().toLowerCase().replace(/\.$/, "");
+      if (!isValidDomain(domain) || getRegistrableDomain(domain) !== domain) {
+        return json({ error: "Enter a valid registrable root domain (for example, example.com)." }, 400, headers);
+      }
+      const checkedAt = new Date().toISOString();
+      const [dns, registration, certificates, breachExposure] = await Promise.all([
+        lookupDns(domain),
+        lookupRdap(domain, "domain"),
+        discoverSubdomains(domain),
+        inspectHibpDomainExposure(domain, env)
+      ]);
+      const sections = [
+        { id: "breaches", title: "Breach & credential exposure", status: breachExposure.status, source: breachExposure.source, data: breachExposure, note: breachExposure.note || null },
+        { id: "infrastructure", title: "Domain infrastructure", status: dns.status, source: "Cloudflare DNS-over-HTTPS", data: dns },
+        { id: "registration", title: "Domain registration", status: registration.status, source: registration.source || "IANA RDAP", data: registration },
+        { id: "certificates", title: "Certificate & subdomain footprint", status: certificates.status, source: certificates.source, data: certificates },
+        { id: "public-identities", title: "Public email & identity references", status: "not_available", source: null, data: null, note: "No compliant, unrestricted domain-wide public identity search API is configured." },
+        { id: "public-secrets", title: "Public code & exposed-secret references", status: "not_available", source: null, data: null, note: "Global secret discovery is not available through the current free public integrations. No secrets are fetched or displayed." },
+        { id: "documents", title: "Public documents & information", status: "not_available", source: null, data: null, note: "No permitted public document-search provider is configured." },
+        { id: "threat-correlation", title: "Threat intelligence correlation", status: "not_run", source: null, data: null, note: "Run the existing Analysis Console separately for provider reputation and threat-indicator checks." }
+      ];
+      return json({
+        domain, checked_at: checkedAt, mode: "domain-exposure-intelligence",
+        summary: {
+          available_sections: sections.filter(item => item.status === "available").length,
+          no_match_sections: sections.filter(item => item.status === "no_match").length,
+          unavailable_sections: sections.filter(item => ["unavailable", "not_available", "not_configured"].includes(item.status)).length,
+          not_run_sections: sections.filter(item => item.status === "not_run").length
+        },
+        sections,
+        privacy: "No passwords, tokens, API keys, credential dumps or secret values are returned or retained. Breach results are aggregate metadata only."
+      }, 200, { ...headers, "cache-control": "no-store" });
     }
     if (url.pathname === "/api/recent" && request.method === "GET") {
       return json({ items: [], note: "Recent indicator storage is not enabled in this starter deployment." }, 200, headers);
@@ -1024,7 +1064,8 @@ async function allowApiRequest(request, route, limit, env) {
     "/api/lookup": "TIP_LOOKUP_LIMITER",
     "/api/enrich": "TIP_ENRICH_LIMITER",
     "/api/domain-discovery": "TIP_DISCOVERY_LIMITER",
-    "/api/related-assess": "TIP_RELATED_LIMITER"
+    "/api/related-assess": "TIP_RELATED_LIMITER",
+    "/api/deepsearch": "TIP_DEEPSEARCH_LIMITER"
   };
   const limiter = env[bindings[route]];
   if (limiter && typeof limiter.limit === "function") {
@@ -1540,6 +1581,40 @@ async function checkThreatFox(type, value, key) {
       results: items.map(item => ({ ioc: item.ioc || null, type: item.ioc_type || null, malware: item.malware_printable || item.malware || null, threatType: item.threat_type || null, confidence: item.confidence_level ?? null, firstSeen: item.first_seen_utc || null, lastSeen: item.last_seen_utc || null, reference: item.reference || null })),
       summary: items.length ? items.length + " matching threat indicator(s) found in ThreatFox." : "No matching active ThreatFox IOC was found (" + String(data.query_status || "no result") + ")." };
   } catch { return { name: "abuse.ch ThreatFox", error: "Could not contact provider." }; }
+}
+
+async function inspectHibpDomainExposure(domain, env) {
+  const key = env.HIBP_API_KEY;
+  if (!key) return {
+    status: "not_configured", source: "Have I Been Pwned domain search",
+    note: "Optional integration not configured. HIBP domain search requires an eligible subscription and verified domain ownership. No credential data was queried."
+  };
+  try {
+    const response = await fetch("https://haveibeenpwned.com/api/v3/breacheddomain/" + encodeURIComponent(domain), {
+      headers: { "hibp-api-key": key, "user-agent": "TIP-DeepSearch-Exposure-Intelligence", "accept": "application/json" },
+      signal: AbortSignal.timeout(10000)
+    });
+    if (response.status === 404) return { status: "no_match", source: "Have I Been Pwned", breach_count: 0, exposed_account_count: 0, breaches: [], note: "The verified-domain search returned no breach records." };
+    if (response.status === 401 || response.status === 403) return {
+      status: "unavailable", source: "Have I Been Pwned",
+      note: "HIBP rejected the request. Confirm the API subscription, key permissions and domain ownership verification."
+    };
+    if (!response.ok) return { status: "unavailable", source: "Have I Been Pwned", note: "HIBP returned HTTP " + response.status + "." };
+    const payload = await response.json();
+    const entries = payload && typeof payload === "object" && !Array.isArray(payload) ? Object.entries(payload) : [];
+    const breaches = entries.slice(0, 100).map(([name, emails]) => ({
+      name: String(name).slice(0, 120),
+      exposed_account_records: Array.isArray(emails) ? emails.length : 0
+    }));
+    const exposedAccountRecords = entries.reduce((total, [, emails]) => total + (Array.isArray(emails) ? emails.length : 0), 0);
+    return {
+      status: breaches.length ? "available" : "no_match", source: "Have I Been Pwned",
+      breach_count: breaches.length, exposed_account_records: exposedAccountRecords, breaches,
+      note: "Aggregate breach metadata only. Email addresses and password values are intentionally discarded before the response."
+    };
+  } catch (error) {
+    return { status: "unavailable", source: "Have I Been Pwned", note: error?.name === "TimeoutError" ? "HIBP request timed out." : "HIBP could not be reached." };
+  }
 }
 
 async function lookupDns(domain) {

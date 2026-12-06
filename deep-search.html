@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Deep Search domain exposure intelligence: public breach metadata, digital footprint and infrastructure evidence.">
+  <meta name="theme-color" content="#080f1b">
+  <title>Deep Search | TIP Threat Intelligence Platform</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&family=Chakra+Petch:wght@500;600;700&family=Space+Grotesk:wght@500;700&family=Syne:wght@700;800&family=Unbounded:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/styles.css?v=unified-20261204-1">
+  <link rel="stylesheet" href="assets/theme.css?v=live-20261205-1">
+  <link rel="stylesheet" href="assets/deep-search.css?v=deepsearch-20261206-1">
+  <script src="config.js"></script>
+  <script defer src="assets/live.js?v=1"></script>
+  <script defer src="assets/theme.js?v=live-20261205-1"></script>
+  <script defer src="assets/deep-search.js?v=deepsearch-20261206-1"></script>
+</head>
+<body class="deep-search-page">
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="topbar">
+    <a class="brand" href="./"><span class="brand-mark">T</span><span>THREAT<span class="brand-light"> INTELLIGENCE</span></span></a>
+    <nav class="topbar-nav" aria-label="Primary navigation">
+      <a class="topbar-link" href="./">Dashboard</a>
+      <a class="topbar-link" href="analysis.html">Analysis Console</a>
+      <a class="topbar-link active" href="deep-search.html" aria-current="page">Deep Search</a>
+    </nav>
+    <span class="status"><i></i> Public exposure intelligence</span>
+  </header>
+  <main class="shell deep-shell" id="main-content">
+    <section class="deep-hero">
+      <p class="eyebrow">TIP / EXPOSURE INTELLIGENCE WORKSPACE</p>
+      <h1>Deep Search.<br><span>Discover the public footprint.</span></h1>
+      <p class="deep-copy">Investigate domain-related public exposure, breach metadata, certificate history, registration and infrastructure. This workspace has its own input, inspection flow and report, separate from Analysis Console.</p>
+      <form id="deep-search-form" class="deep-search-form">
+        <label for="deep-domain">Root domain to investigate</label>
+        <div class="deep-search-row">
+          <input id="deep-domain" name="domain" type="text" inputmode="url" autocomplete="off" spellcheck="false" maxlength="253" placeholder="example.com" required>
+          <button id="deep-search-button" type="submit">Start Deep Search <span>→</span></button>
+        </div>
+        <p class="deep-hint">Enter a root domain only. URLs, IP addresses, wildcard patterns and individual email addresses are not accepted.</p>
+      </form>
+      <p id="deep-message" class="message" role="status" aria-live="polite"></p>
+    </section>
+
+    <section id="deep-progress" class="deep-progress" hidden aria-live="polite">
+      <div class="deep-progress-head"><strong>Investigation in progress</strong><span id="deep-progress-label">Validating domain…</span></div>
+      <div class="deep-progress-track"><span></span></div>
+    </section>
+
+    <section id="deep-report" class="deep-report" hidden aria-labelledby="deep-report-title">
+      <div class="deep-report-head">
+        <div><p class="eyebrow">Independent investigation report</p><h2 id="deep-report-title">Domain exposure report</h2><p id="deep-report-meta" class="deep-report-meta"></p></div>
+        <div class="deep-report-actions"><button id="deep-export-json" type="button" class="deep-secondary">Export JSON</button><button id="deep-print" type="button" class="deep-secondary">Print report</button></div>
+      </div>
+      <div id="deep-summary" class="deep-summary"></div>
+      <div class="deep-coverage-note"><strong>Coverage matters:</strong> Unavailable, not configured and not assessed sources are not clean results. A missing match does not prove that a domain has never been exposed.</div>
+      <div id="deep-sections" class="deep-sections"></div>
+      <p id="deep-privacy-note" class="deep-privacy-note"></p>
+    </section>
+
+    <section class="deep-history" aria-labelledby="deep-history-title">
+      <div class="deep-section-heading"><div><p class="eyebrow">This browser only</p><h2 id="deep-history-title">Deep Search history</h2></div><button id="deep-clear-history" type="button" class="deep-secondary">Clear history</button></div>
+      <div id="deep-history-list" class="deep-history-list"><p class="deep-empty">No Deep Search investigations saved in this browser.</p></div>
+    </section>
+    <section class="deep-safety">
+      <strong>Privacy and safe handling</strong>
+      <p>Deep Search never displays leaked passwords, usable API keys, access tokens or secret values. Breach integrations return aggregate metadata only. Results are stored in this browser's local storage; investigation requests are processed by the TIP Cloudflare Worker and may contact the listed intelligence sources.</p>
+    </section>
+    <footer><span>Threat Intelligence Platform · Deep Search</span><span>Public-source coverage only · Validate findings before action.</span></footer>
+  </main>
+</body>
+</html>

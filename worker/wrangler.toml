@@ -43,3 +43,10 @@ namespace_id = "62061005"
 [ratelimits.simple]
 limit = 12
 period = 60
+
+[[ratelimits]]
+name = "TIP_DEEPSEARCH_LIMITER"
+namespace_id = "62061006"
+[ratelimits.simple]
+limit = 6
+period = 60

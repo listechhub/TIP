@@ -1,0 +1,132 @@
+(() => {
+  const form = document.querySelector("#deep-search-form");
+  const input = document.querySelector("#deep-domain");
+  const button = document.querySelector("#deep-search-button");
+  const message = document.querySelector("#deep-message");
+  const progress = document.querySelector("#deep-progress");
+  const progressLabel = document.querySelector("#deep-progress-label");
+  const report = document.querySelector("#deep-report");
+  const sectionsNode = document.querySelector("#deep-sections");
+  const summaryNode = document.querySelector("#deep-summary");
+  const apiBase = (window.TIP_CONFIG?.API_BASE || "").replace(/\/$/, "");
+  const HISTORY_KEY = "tip-deepsearch-history-v1";
+  const MAX_HISTORY = 12;
+  let latestReport = null;
+
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined && text !== null) node.textContent = String(text);
+    return node;
+  }
+  function validRootDomain(value) {
+    const domain = String(value || "").trim().toLowerCase().replace(/\.$/, "");
+    return domain.length <= 253 && /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/.test(domain) && domain.split(".").length >= 2;
+  }
+  function readHistory() {
+    try { const value = JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]"); return Array.isArray(value) ? value.slice(0, MAX_HISTORY) : []; }
+    catch { return []; }
+  }
+  function saveHistory(domain, checkedAt) {
+    const items = readHistory().filter(item => item.domain !== domain);
+    items.unshift({ domain, checked_at: checkedAt });
+    try { localStorage.setItem(HISTORY_KEY, JSON.stringify(items.slice(0, MAX_HISTORY))); } catch {}
+    renderHistory();
+  }
+  function renderHistory() {
+    const host = document.querySelector("#deep-history-list");
+    host.replaceChildren();
+    const items = readHistory();
+    if (!items.length) { host.append(el("p", "deep-empty", "No Deep Search investigations saved in this browser.")); return; }
+    items.forEach(item => {
+      const row = el("div", "deep-history-item");
+      const open = el("button", "", item.domain);
+      open.type = "button";
+      open.addEventListener("click", () => { input.value = item.domain; form.requestSubmit(); });
+      const date = el("small", "", item.checked_at ? new Date(item.checked_at).toLocaleString() : "");
+      row.append(open, date); host.append(row);
+    });
+  }
+  function statusLabel(status) {
+    return ({available:"Available",no_match:"No match",not_configured:"Not configured",not_available:"Not available",not_run:"Not run",unavailable:"Unavailable",error:"Error"})[status] || status || "Unknown";
+  }
+  function appendData(section, data) {
+    if (!data) return;
+    if (section.id === "breaches" && Array.isArray(data.breaches) && data.breaches.length) {
+      const list = el("ul");
+      data.breaches.forEach(breach => list.append(el("li", "", breach.name + " — " + breach.exposed_account_records + " exposed account record(s)")));
+      sectionNodeAppend(section, list);
+      section.append(el("p", "", "Aggregate metadata only. No email addresses or passwords are included."));
+    } else if (section.id === "infrastructure" && data.records) {
+      const list = el("ul");
+      Object.entries(data.records).forEach(([type, values]) => {
+        if (Array.isArray(values) && values.length) list.append(el("li", "", type + ": " + values.join(", ")));
+      });
+      if (list.childNodes.length) section.append(list);
+      else section.append(el("p", "", data.note || "No public DNS records were returned."));
+    } else if (section.id === "registration" && data.fields) {
+      const dl = el("dl", "deep-kv");
+      Object.entries(data.fields).forEach(([key, value]) => { dl.append(el("dt","",key),el("dd","",Array.isArray(value)?value.join(", "):value)); });
+      section.append(dl);
+    } else if (section.id === "certificates" && Array.isArray(data.subdomains)) {
+      section.append(el("p", "", data.count + " certificate-observed subdomain name(s); these are not proof of current reachability."));
+      const list = el("ul");
+      data.subdomains.slice(0,30).forEach(name => list.append(el("li","",name)));
+      if (data.count > 30) list.append(el("li","","Showing first 30 of " + data.count + " names."));
+      section.append(list);
+    }
+  }
+  function sectionNodeAppend(section, node) { section.append(node); }
+  function renderReport(payload) {
+    latestReport = payload;
+    document.querySelector("#deep-report-title").textContent = "Domain exposure report — " + payload.domain;
+    document.querySelector("#deep-report-meta").textContent = "Checked " + new Date(payload.checked_at).toLocaleString() + " · Independent Deep Search report";
+    summaryNode.replaceChildren();
+    const metrics = [
+      ["Available sections",payload.summary?.available_sections ?? 0],
+      ["No-match sections",payload.summary?.no_match_sections ?? 0],
+      ["Unavailable sections",payload.summary?.unavailable_sections ?? 0],
+      ["Not assessed",payload.summary?.not_run_sections ?? 0]
+    ];
+    metrics.forEach(([label,value]) => { const card=el("div","deep-stat");card.append(el("strong","",value),el("span","",label));summaryNode.append(card); });
+    sectionsNode.replaceChildren();
+    (payload.sections || []).forEach(item => {
+      const card=el("article","deep-section");
+      const top=el("div","deep-section-top");
+      top.append(el("h3","",item.title));
+      const badge=el("span","deep-status",statusLabel(item.status));badge.dataset.status=item.status||"unknown";top.append(badge);
+      card.append(top);
+      if(item.source) card.append(el("p","deep-source","Source: "+item.source));
+      if(item.note) card.append(el("p","",item.note));
+      appendData(card,item.data);
+      sectionsNode.append(card);
+    });
+    document.querySelector("#deep-privacy-note").textContent = payload.privacy || "";
+    report.hidden=false;
+  }
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    const domain=input.value.trim().toLowerCase().replace(/\.$/,"");
+    if(!validRootDomain(domain)){message.textContent="Enter a valid root domain, such as example.com. URLs, IPs and wildcard patterns are not accepted.";message.classList.add("is-error");report.hidden=true;return;}
+    if(!apiBase){message.textContent="The TIP API endpoint is not configured.";message.classList.add("is-error");return;}
+    button.disabled=true;button.textContent="Searching…";message.textContent="";message.classList.remove("is-error");report.hidden=true;progress.hidden=false;progressLabel.textContent="Checking public breach metadata, DNS, registration and certificate records…";
+    try{
+      const response=await fetch(apiBase+"/api/deepsearch",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({domain})});
+      const payload=await response.json().catch(()=>({}));
+      if(!response.ok) throw new Error(payload.error||"Deep Search request failed (HTTP "+response.status+").");
+      renderReport(payload);saveHistory(domain,payload.checked_at);message.textContent="Deep Search completed. Review source coverage and unavailable checks before drawing conclusions.";
+    }catch(error){message.textContent=error.message||"Deep Search could not be completed. Please try again.";message.classList.add("is-error");}
+    finally{button.disabled=false;button.textContent="Start Deep Search →";progress.hidden=true;}
+  });
+  document.querySelector("#deep-export-json").addEventListener("click",()=>{
+    if(!latestReport)return;
+    const blob=new Blob([JSON.stringify(latestReport,null,2)],{type:"application/json"});
+    const url=URL.createObjectURL(blob);const link=el("a");link.href=url;link.download="tip-deep-search-"+latestReport.domain+".json";link.click();URL.revokeObjectURL(url);
+  });
+  document.querySelector("#deep-print").addEventListener("click",()=>window.print());
+  document.querySelector("#deep-clear-history").addEventListener("click",()=>{
+    if(!window.confirm("Clear Deep Search history saved in this browser?"))return;
+    try{localStorage.removeItem(HISTORY_KEY);}catch{}renderHistory();
+  });
+  renderHistory();
+})();
