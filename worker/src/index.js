@@ -1762,7 +1762,7 @@ async function analyzeDeepSearchWithAI(domain, sections, env) {
     "Public metadata evidence (JSON): " + JSON.stringify(evidence).slice(0, 6000)
   ].join("\n\n");
   try {
-    const response = await env.AI.run("@cf/meta/llama-3.1-8b-instruct", {
+    const response = await env.AI.run("@cf/zai-org/glm-4.7-flash", {
       messages: [
         { role: "system", content: "You are a cautious cyber threat-intelligence analyst. Be evidence-grounded, concise, and non-speculative." },
         { role: "user", content: prompt }
@@ -1773,18 +1773,22 @@ async function analyzeDeepSearchWithAI(domain, sections, env) {
     const summary = String(response?.response || response?.result?.response || "").trim().slice(0, 6000);
     if (!summary) throw new Error("Empty AI response");
     return {
-      status: "available", source: "Cloudflare Workers AI (@cf/meta/llama-3.1-8b-instruct)",
+      status: "available", source: "Cloudflare Workers AI (@cf/zai-org/glm-4.7-flash)",
       generated_at: new Date().toISOString(), summary,
       note: "AI interpretation of public metadata returned by this search. It is not an independent source and does not verify incidents."
     };
   } catch (error) {
     const reason = String(error?.message || "");
-    const quota = /quota|neuron|billing|payment|limit|exceed|rate/i.test(reason);
+    const detail = (String(error?.name || "") + " " + reason).toLowerCase();
+    const code = detail.match(/\\b(400|401|403|404|408|410|429|500|502|503|504)\\b/)?.[1] || "";
+    let explanation = "the inference service could not complete the request";
+    if (/quota|neuron|billing|payment|limit|exceed|rate|429/.test(detail)) explanation = "the free daily quota or a rate limit may have been reached";
+    else if (/410|5028|deprecated|unknown model|model.*not found/.test(detail)) explanation = "the configured model is unavailable or deprecated";
+    else if (/403|5035|plan.*required|upgrade/.test(detail)) explanation = "the account or model access policy rejected the request";
+    else if (/capacity|busy|overload|503|3040/.test(detail)) explanation = "the inference service is temporarily out of capacity";
     return {
-      status: "unavailable", source: "Cloudflare Workers AI",
-      note: quota
-        ? "Workers AI did not run because quota, model access, billing configuration, or rate limits prevented inference. Public-source results remain unchanged."
-        : "Workers AI was temporarily unavailable. Public-source results remain unchanged."
+      status: "unavailable", source: "Cloudflare Workers AI (@cf/zai-org/glm-4.7-flash)",
+      note: "Workers AI could not complete the assessment because " + explanation + (code ? " (HTTP " + code + ")." : ".") + " Public-source results remain unchanged."
     };
   }
 }
@@ -1961,9 +1965,11 @@ async function searchInternetArchiveDocuments(domain, headers) {
       limit: "80",
       gzip: "false"
     });
+    params.append("filter", "statuscode:200");
+    params.append("filter", "original:.*\\.(pdf|doc|docx|xls|xlsx|ppt|pptx|csv|txt|xml|json)([?#].*)?$");
     const response = await fetch("https://web.archive.org/cdx/search/cdx?" + params.toString(), {
       headers: { ...headers, "accept": "application/json" },
-      signal: AbortSignal.timeout(8000)
+      signal: AbortSignal.timeout(12000)
     });
     if (!response.ok) {
       diagnostics.push("Internet Archive CDX returned HTTP " + response.status + ".");
@@ -2004,7 +2010,7 @@ async function searchInternetArchiveDocuments(domain, headers) {
       note: "Internet Archive CDX provides historical URL metadata; archived document contents are not downloaded or parsed."
     };
   } catch (error) {
-    diagnostics.push(error?.name === "TimeoutError" ? "Internet Archive CDX request timed out (8-second limit)." : "Internet Archive CDX request failed.");
+    diagnostics.push(error?.name === "TimeoutError" ? "Internet Archive CDX request timed out (12-second limit)." : "Internet Archive CDX request failed.");
     return { status: "unavailable", results: [], diagnostics };
   }
 }
