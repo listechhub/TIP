@@ -36,21 +36,25 @@ export default {
         return json({ error: "Enter a valid registrable root domain (for example, example.com)." }, 400, headers);
       }
       const checkedAt = new Date().toISOString();
-      const [dns, registration, certificates, breachExposure] = await Promise.all([
+      const [dns, registration, certificates, breachExposure, webReferences, codeReferences, documentReferences] = await Promise.all([
         lookupDns(domain),
         lookupRdap(domain, "domain"),
         discoverSubdomains(domain),
-        inspectHibpDomainExposure(domain, env)
+        inspectHibpDomainExposure(domain, env),
+        searchUrlscanDomain(domain, env),
+        searchGithubDomainReferences(domain, env),
+        searchCommonCrawlDocuments(domain)
       ]);
+      const identityStatus = webReferences.status === "available" ? "partial" : webReferences.status;
       const sections = [
         { id: "breaches", title: "Breach & credential exposure", status: breachExposure.status, source: breachExposure.source, data: breachExposure, note: breachExposure.note || null },
         { id: "infrastructure", title: "Domain infrastructure", status: dns.status, source: "Cloudflare DNS-over-HTTPS", data: dns },
         { id: "registration", title: "Domain registration", status: registration.status, source: registration.source || "IANA RDAP", data: registration },
         { id: "certificates", title: "Certificate & subdomain footprint", status: certificates.status, source: certificates.source, data: certificates },
-        { id: "public-identities", title: "Public email & identity references", status: "not_available", source: null, data: null, note: "No compliant, unrestricted domain-wide public identity search API is configured." },
-        { id: "public-secrets", title: "Public code & exposed-secret references", status: "not_available", source: null, data: null, note: "Global secret discovery is not available through the current free public integrations. No secrets are fetched or displayed." },
-        { id: "documents", title: "Public documents & information", status: "not_available", source: null, data: null, note: "No permitted public document-search provider is configured." },
-        { id: "threat-correlation", title: "Threat intelligence correlation", status: "not_run", source: null, data: null, note: "Run the existing Analysis Console separately for provider reputation and threat-indicator checks." }
+        { id: "public-identities", title: "Public web & identity references", status: identityStatus, source: webReferences.source, data: webReferences, note: webReferences.note || "Public scan metadata only; email addresses and personal identity details are not extracted." },
+        { id: "public-secrets", title: "Public code & exposed-secret references", status: codeReferences.status, source: codeReferences.source, data: codeReferences, note: codeReferences.note || "Public code references are leads only. Secret values are never returned; validate findings in the source repository." },
+        { id: "documents", title: "Public documents & information", status: documentReferences.status, source: documentReferences.source, data: documentReferences, note: documentReferences.note || "Archive index references are historical and do not prove current public availability." },
+        { id: "threat-correlation", title: "Threat intelligence correlation", status: "not_run", source: null, data: null, note: "Threat reputation checks remain in the separate Analysis Console; Deep Search does not merge its input or report." }
       ];
       return json({
         domain, checked_at: checkedAt, mode: "domain-exposure-intelligence",
@@ -1581,6 +1585,96 @@ async function checkThreatFox(type, value, key) {
       results: items.map(item => ({ ioc: item.ioc || null, type: item.ioc_type || null, malware: item.malware_printable || item.malware || null, threatType: item.threat_type || null, confidence: item.confidence_level ?? null, firstSeen: item.first_seen_utc || null, lastSeen: item.last_seen_utc || null, reference: item.reference || null })),
       summary: items.length ? items.length + " matching threat indicator(s) found in ThreatFox." : "No matching active ThreatFox IOC was found (" + String(data.query_status || "no result") + ")." };
   } catch { return { name: "abuse.ch ThreatFox", error: "Could not contact provider." }; }
+}
+
+async function searchUrlscanDomain(domain, env) {
+  const key = env.URLSCAN_API_KEY;
+  if (!key) return { status: "not_configured", source: "urlscan.io public scan search", results: [], note: "Optional URLSCAN_API_KEY Worker secret is not configured. A free account/API key may be available subject to urlscan.io terms and quotas." };
+  try {
+    const query = "domain:" + domain;
+    const response = await fetch("https://urlscan.io/api/v1/search/?q=" + encodeURIComponent(query) + "&size=10", {
+      headers: { "api-key": key, "accept": "application/json" },
+      signal: AbortSignal.timeout(9000)
+    });
+    if (response.status === 429) return { status: "unavailable", source: "urlscan.io", results: [], note: "urlscan.io search quota was reached; retry after its quota window resets." };
+    if (!response.ok) return { status: "unavailable", source: "urlscan.io", results: [], note: "urlscan.io returned HTTP " + response.status + ". Check the API key and account access." };
+    const payload = await response.json();
+    const results = (Array.isArray(payload.results) ? payload.results : []).slice(0, 10).map(item => ({
+      title: String(item.page?.title || "Untitled public scan").slice(0, 160),
+      url: safePublicHttpUrl(item.page?.url),
+      domain: String(item.page?.domain || domain).slice(0, 253),
+      scanned_at: item.task?.time || null,
+      malicious: item.verdicts?.overall?.malicious === true,
+      score: Number(item.verdicts?.overall?.score) || 0,
+      reference: item._id ? "https://urlscan.io/result/" + encodeURIComponent(String(item._id)) + "/" : null
+    })).filter(item => item.url || item.reference);
+    return { status: results.length ? "available" : "no_match", source: "urlscan.io public scan search", total: Number(payload.total) || 0, results, note: "Search results are public scan metadata, not proof of compromise. Personal email addresses and page contents are not returned." };
+  } catch (error) {
+    return { status: "unavailable", source: "urlscan.io", results: [], note: error?.name === "TimeoutError" ? "urlscan.io search timed out." : "urlscan.io search could not be completed." };
+  }
+}
+
+async function searchGithubDomainReferences(domain, env) {
+  const token = env.GITHUB_TOKEN;
+  if (!token) return { status: "not_configured", source: "GitHub public code search", results: [], note: "Optional GITHUB_TOKEN Worker secret is not configured. GitHub code search requires authentication; use a least-privilege token and expect API search quotas." };
+  try {
+    const query = '"' + domain.replace(/["\\]/g, "") + '"';
+    const response = await fetch("https://api.github.com/search/code?q=" + encodeURIComponent(query) + "&per_page=10", {
+      headers: { "authorization": "Bearer " + token, "accept": "application/vnd.github+json", "x-github-api-version": "2022-11-28", "user-agent": "TIP-DeepSearch" },
+      signal: AbortSignal.timeout(9000)
+    });
+    if (response.status === 401 || response.status === 403) return { status: "unavailable", source: "GitHub code search", results: [], note: "GitHub rejected the token or its code-search permission, or the search quota was reached. Review token access and rate limits." };
+    if (!response.ok) return { status: "unavailable", source: "GitHub code search", results: [], note: "GitHub code search returned HTTP " + response.status + "." };
+    const payload = await response.json();
+    const results = (Array.isArray(payload.items) ? payload.items : []).slice(0, 10).map(item => ({
+      repository: String(item.repository?.full_name || "").slice(0, 160),
+      path: String(item.path || "").slice(0, 240),
+      url: safePublicHttpUrl(item.html_url),
+      repository_url: safePublicHttpUrl(item.repository?.html_url)
+    })).filter(item => item.url);
+    return { status: results.length ? "available" : "no_match", source: "GitHub public code search", total: Number(payload.total_count) || 0, results, note: "These are public code-search references containing the domain, not confirmed secrets or vulnerabilities. File contents and secret values are never retrieved or displayed." };
+  } catch (error) {
+    return { status: "unavailable", source: "GitHub code search", results: [], note: error?.name === "TimeoutError" ? "GitHub code search timed out." : "GitHub code search could not be completed." };
+  }
+}
+
+async function searchCommonCrawlDocuments(domain) {
+  try {
+    const indexesResponse = await fetch("https://index.commoncrawl.org/collinfo.json", {
+      headers: { "accept": "application/json" }, signal: AbortSignal.timeout(7000)
+    });
+    if (!indexesResponse.ok) throw new Error("index catalogue HTTP " + indexesResponse.status);
+    const indexes = await indexesResponse.json();
+    const index = Array.isArray(indexes) ? indexes.find(item => item && item.id && item.cdx_api) : null;
+    if (!index) return { status: "unavailable", source: "Common Crawl CDX index", results: [], note: "No current Common Crawl index endpoint was listed." };
+    const url = index.cdx_api + "?url=" + encodeURIComponent("*." + domain + "/*") + "&output=json&filter=status:200&fl=url,timestamp,mime,status&collapse=urlkey&matchType=domain";
+    const response = await fetch(url, { headers: { "accept": "application/json" }, signal: AbortSignal.timeout(10000) });
+    if (response.status === 429 || response.status === 503) return { status: "unavailable", source: "Common Crawl CDX index", results: [], note: "Common Crawl is rate-limiting this query; retry later." };
+    if (!response.ok) return { status: "unavailable", source: "Common Crawl CDX index", results: [], note: "Common Crawl returned HTTP " + response.status + "." };
+    const text = await response.text();
+    const lines = text.split("\n").filter(Boolean).slice(0, 80);
+    const extensions = /\.(?:pdf|docx?|xlsx?|pptx?|csv|txt|xml|json)(?:[?#]|$)/i;
+    const results = [];
+    for (const line of lines) {
+      try {
+        const item = JSON.parse(line);
+        const publicUrl = safePublicHttpUrl(item.url);
+        if (!publicUrl || !extensions.test(publicUrl)) continue;
+        results.push({ url: publicUrl, captured_at: item.timestamp || null, mime_type: String(item.mime || "").slice(0, 80), archive: "Common Crawl " + String(index.id).slice(0, 40) });
+        if (results.length >= 20) break;
+      } catch { /* Ignore malformed CDX lines. */ }
+    }
+    return { status: results.length ? "available" : "no_match", source: "Common Crawl public archive index", index: String(index.id).slice(0, 40), results, note: "Historical archive URL metadata only. Documents are not downloaded or parsed; archive coverage is incomplete and a listed URL may no longer be public." };
+  } catch (error) {
+    return { status: "unavailable", source: "Common Crawl CDX index", results: [], note: error?.name === "TimeoutError" ? "Common Crawl index search timed out." : "Common Crawl index search could not be completed." };
+  }
+}
+
+function safePublicHttpUrl(value) {
+  try {
+    const url = new URL(String(value || ""));
+    return url.protocol === "https:" || url.protocol === "http:" ? url.toString().slice(0, 1500) : null;
+  } catch { return null; }
 }
 
 async function inspectHibpDomainExposure(domain, env) {
