@@ -23,7 +23,7 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname === "/api/health" && request.method === "GET") {
-      return json({ ok: true, service: "tip-threat-api", version: "2026-12-06-deepsearch-news-search-v9", time: new Date().toISOString() }, 200, headers);
+      return json({ ok: true, service: "tip-threat-api", version: "2026-12-06-deepsearch-free-search-v10", time: new Date().toISOString() }, 200, headers);
     }
     if (url.pathname === "/api/deepsearch" && request.method === "POST") {
       if (origin && origin !== allowed) return json({ error: "Origin not allowed" }, 403, headers);
@@ -1624,25 +1624,103 @@ async function searchUrlscanDomain(domain, env) {
 
 async function searchGithubDomainReferences(domain, env) {
   const token = env.GITHUB_TOKEN;
-  if (!token) return { status: "not_configured", source: "GitHub public code search", results: [], note: "Optional GITHUB_TOKEN Worker secret is not configured. GitHub code search requires authentication; use a least-privilege token and expect API search quotas." };
+  const headers = {
+    "accept": "application/vnd.github+json",
+    "x-github-api-version": "2022-11-28",
+    "user-agent": "TIP-DeepSearch"
+  };
+
+  // With an operator token, search public source-code references. Without one,
+  // fall back to the unauthenticated repository search API and inspect README
+  // metadata only. This is intentionally labelled as a weaker discovery path.
+  if (token) {
+    try {
+      const query = '"' + domain.replace(/["\\]/g, "") + '" is:public';
+      const response = await fetch("https://api.github.com/search/code?q=" + encodeURIComponent(query) + "&per_page=10", {
+        headers: { ...headers, "authorization": "Bearer " + token },
+        signal: AbortSignal.timeout(9000)
+      });
+      if (response.status === 401 || response.status === 403) {
+        return {
+          status: "unavailable", source: "GitHub public code search", results: [],
+          diagnostics: ["GitHub rejected the configured token or the code-search quota was reached."],
+          note: "GitHub code search could not be used. Review the token and its search quota; no repository-content conclusion can be drawn."
+        };
+      }
+      if (!response.ok) return {
+        status: "unavailable", source: "GitHub public code search", results: [],
+        diagnostics: ["GitHub code search returned HTTP " + response.status + "."],
+        note: "Public code references could not be queried; this does not establish that no references exist."
+      };
+      const payload = await response.json();
+      const results = (Array.isArray(payload.items) ? payload.items : []).slice(0, 10).map(item => ({
+        repository: String(item.repository?.full_name || "").slice(0, 160),
+        path: String(item.path || "").slice(0, 240),
+        url: safePublicHttpUrl(item.html_url),
+        repository_url: safePublicHttpUrl(item.repository?.html_url),
+        reference_type: "code"
+      })).filter(item => item.url);
+      return {
+        status: results.length ? "available" : "no_match",
+        source: "GitHub public code search",
+        total: Number(payload.total_count) || 0,
+        results,
+        note: "Public code-search references containing the domain. Results are leads only; file contents and secret values are never retrieved or displayed."
+      };
+    } catch (error) {
+      return {
+        status: "unavailable", source: "GitHub public code search", results: [],
+        diagnostics: [error?.name === "TimeoutError" ? "GitHub code search timed out." : "GitHub code search request failed."],
+        note: "Public code references could not be queried; this does not establish that no references exist."
+      };
+    }
+  }
+
   try {
-    const query = '"' + domain.replace(/["\\]/g, "") + '" is:public';
-    const response = await fetch("https://api.github.com/search/code?q=" + encodeURIComponent(query) + "&per_page=10", {
-      headers: { "authorization": "Bearer " + token, "accept": "application/vnd.github+json", "x-github-api-version": "2022-11-28", "user-agent": "TIP-DeepSearch" },
+    const query = '"' + domain.replace(/["\\]/g, "") + '" in:readme';
+    const response = await fetch("https://api.github.com/search/repositories?q=" + encodeURIComponent(query) + "&per_page=10", {
+      headers,
       signal: AbortSignal.timeout(9000)
     });
-    if (response.status === 401 || response.status === 403) return { status: "unavailable", source: "GitHub code search", results: [], note: "GitHub rejected the token or its code-search permission, or the search quota was reached. Review token access and rate limits." };
-    if (!response.ok) return { status: "unavailable", source: "GitHub code search", results: [], note: "GitHub code search returned HTTP " + response.status + "." };
+    if (response.status === 403 || response.status === 429) {
+      const reset = response.headers.get("x-ratelimit-reset");
+      return {
+        status: "unavailable", source: "GitHub public repository search", results: [],
+        diagnostics: ["GitHub public search rate limit reached."],
+        retry_at: reset ? new Date(Number(reset) * 1000).toISOString() : null,
+        note: "GitHub's unauthenticated search allowance is limited. Retry after the provider quota resets; no-match cannot be concluded."
+      };
+    }
+    if (!response.ok) return {
+      status: "unavailable", source: "GitHub public repository search", results: [],
+      diagnostics: ["GitHub repository search returned HTTP " + response.status + "."],
+      note: "Public repository metadata could not be queried; this does not establish that no references exist."
+    };
     const payload = await response.json();
     const results = (Array.isArray(payload.items) ? payload.items : []).slice(0, 10).map(item => ({
-      repository: String(item.repository?.full_name || "").slice(0, 160),
-      path: String(item.path || "").slice(0, 240),
+      repository: String(item.full_name || "").slice(0, 160),
+      path: "README metadata match",
       url: safePublicHttpUrl(item.html_url),
-      repository_url: safePublicHttpUrl(item.repository?.html_url)
+      repository_url: safePublicHttpUrl(item.html_url),
+      description: String(item.description || "").slice(0, 240),
+      updated_at: item.updated_at || null,
+      reference_type: "repository_readme"
     })).filter(item => item.url);
-    return { status: results.length ? "available" : "no_match", source: "GitHub public code search", total: Number(payload.total_count) || 0, results, note: "These are public code-search references containing the domain, not confirmed secrets or vulnerabilities. File contents and secret values are never retrieved or displayed." };
+    return {
+      status: results.length ? "partial" : "no_match",
+      source: "GitHub public repository search (README metadata)",
+      total: Number(payload.total_count) || 0,
+      results,
+      note: results.length
+        ? "Repository search found README metadata mentioning the domain. This is not a source-code or exposed-secret finding; repository contents are not downloaded."
+        : "No public repository README matches were returned. GitHub search coverage and unauthenticated quotas are limited; this does not prove that no public references exist."
+    };
   } catch (error) {
-    return { status: "unavailable", source: "GitHub code search", results: [], note: error?.name === "TimeoutError" ? "GitHub code search timed out." : "GitHub code search could not be completed." };
+    return {
+      status: "unavailable", source: "GitHub public repository search", results: [],
+      diagnostics: [error?.name === "TimeoutError" ? "GitHub repository search timed out." : "GitHub repository search request failed."],
+      note: "Public repository metadata could not be queried; this does not establish that no references exist."
+    };
   }
 }
 
