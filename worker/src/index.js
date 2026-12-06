@@ -57,12 +57,12 @@ export default {
         summary: {
           available_sections: sections.filter(item => item.status === "available").length,
           no_match_sections: sections.filter(item => item.status === "no_match").length,
-          unavailable_sections: sections.filter(item => ["unavailable", "not_available"].includes(item.status)).length,
+          unavailable_sections: sections.filter(item => ["unavailable", "not_available", "not_configured"].includes(item.status)).length,
           not_run_sections: sections.filter(item => item.status === "not_run").length
         },
         sections,
         privacy: "No passwords, tokens, API keys, credential dumps or secret values are returned or retained. Breach results are aggregate metadata only."
-      }, 200, headers);
+      }, 200, { ...headers, "cache-control": "no-store" });
     }
     if (url.pathname === "/api/recent" && request.method === "GET") {
       return json({ items: [], note: "Recent indicator storage is not enabled in this starter deployment." }, 200, headers);
@@ -1604,12 +1604,12 @@ async function inspectHibpDomainExposure(domain, env) {
     const entries = payload && typeof payload === "object" && !Array.isArray(payload) ? Object.entries(payload) : [];
     const breaches = entries.slice(0, 100).map(([name, emails]) => ({
       name: String(name).slice(0, 120),
-      exposed_account_count: Array.isArray(emails) ? emails.length : 0
+      exposed_account_records: Array.isArray(emails) ? emails.length : 0
     }));
-    const uniqueCount = entries.reduce((total, [, emails]) => total + (Array.isArray(emails) ? emails.length : 0), 0);
+    const exposedAccountRecords = entries.reduce((total, [, emails]) => total + (Array.isArray(emails) ? emails.length : 0), 0);
     return {
       status: breaches.length ? "available" : "no_match", source: "Have I Been Pwned",
-      breach_count: breaches.length, exposed_account_count: uniqueCount, breaches,
+      breach_count: breaches.length, exposed_account_records: exposedAccountRecords, breaches,
       note: "Aggregate breach metadata only. Email addresses and password values are intentionally discarded before the response."
     };
   } catch (error) {
