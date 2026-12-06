@@ -21,7 +21,7 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname === "/api/health" && request.method === "GET") {
-      return json({ ok: true, service: "tip-threat-api", version: "2026-12-06-cloudflare-only-v1", time: new Date().toISOString() }, 200, headers);
+      return json({ ok: true, service: "tip-threat-api", version: "2026-12-06-security-completion-v1", time: new Date().toISOString() }, 200, headers);
     }
     if (url.pathname === "/api/recent" && request.method === "GET") {
       return json({ items: [], note: "Recent indicator storage is not enabled in this starter deployment." }, 200, headers);
@@ -401,6 +401,58 @@ function extractVersionedTechnologies(technologies) {
   return inventory.filter((item, index, list) => list.findIndex(other => other.product === item.product && other.version === item.version) === index).slice(0, 5);
 }
 
+function evaluateNvdCpeApplicability(configurations, inventoryItem) {
+  const aliases = {
+    "nginx": ["nginx:nginx"],
+    "apache http server": ["apache:http_server"],
+    "microsoft iis": ["microsoft:internet_information_services", "microsoft:iis"],
+    "php": ["php:php"],
+    "wordpress": ["wordpress:wordpress"],
+    "drupal": ["drupal:drupal"],
+    "jquery": ["jquery:jquery"]
+  };
+  const accepted = aliases[String(inventoryItem.product || "").toLowerCase()] || [];
+  if (!Array.isArray(configurations) || !configurations.length || !accepted.length) return "not_evaluated";
+  const compare = (left, right) => {
+    const a = String(left).split(/[._+-]/), b = String(right).split(/[._+-]/);
+    for (let i = 0; i < Math.max(a.length, b.length); i++) {
+      const av = a[i] || "0", bv = b[i] || "0";
+      if (/^\\d+$/.test(av) && /^\\d+$/.test(bv)) {
+        const delta = Number(av) - Number(bv);
+        if (delta) return delta < 0 ? -1 : 1;
+      } else {
+        const delta = av.localeCompare(bv, undefined, { numeric: true, sensitivity: "base" });
+        if (delta) return delta < 0 ? -1 : 1;
+      }
+    }
+    return 0;
+  };
+  const matches = [];
+  const walk = node => {
+    if (!node || typeof node !== "object") return;
+    for (const match of node.cpeMatch || []) {
+      if (!match.vulnerable || !match.criteria) continue;
+      const parts = String(match.criteria).split(":");
+      const identity = (parts[3] || "") + ":" + (parts[4] || "");
+      if (!accepted.includes(identity)) continue;
+      const cpeVersion = parts[5] || "*";
+      const observed = inventoryItem.version;
+      const hasStart = Boolean(match.versionStartIncluding || match.versionStartExcluding);
+      const hasEnd = Boolean(match.versionEndIncluding || match.versionEndExcluding);
+      const hasBounds = hasStart || hasEnd;
+      let inRange = hasBounds ? true : (cpeVersion === "*" || cpeVersion === "-" || cpeVersion === observed);
+      if (match.versionStartIncluding && compare(observed, match.versionStartIncluding) < 0) inRange = false;
+      if (match.versionStartExcluding && compare(observed, match.versionStartExcluding) <= 0) inRange = false;
+      if (match.versionEndIncluding && compare(observed, match.versionEndIncluding) > 0) inRange = false;
+      if (match.versionEndExcluding && compare(observed, match.versionEndExcluding) >= 0) inRange = false;
+      if (inRange && (hasBounds || cpeVersion === observed || cpeVersion === "*" || cpeVersion === "-")) matches.push(match);
+    }
+    for (const child of node.nodes || node.children || []) walk(child);
+  };
+  configurations.forEach(walk);
+  return matches.length ? "affected_version_range_match" : "no_matching_affected_cpe_range";
+}
+
 async function inspectCveCandidates(inventory, env = {}) {
   const evidence = { source: "NIST National Vulnerability Database (NVD) API 2.0 and CISA KEV catalog", observed_inventory: inventory, candidates: [], limitations: [] };
   if (!inventory.length) {
@@ -443,6 +495,7 @@ async function inspectCveCandidates(inventory, env = {}) {
         cvss_severity: cvss?.baseSeverity || null,
         description: description.slice(0, 420),
         applicability: "candidate_requires_CPE_and_affected_version_validation",
+        _nvd_configurations: cve.configurations || [],
         nvd_url: cve.id ? "https://nvd.nist.gov/vuln/detail/" + encodeURIComponent(cve.id) : null
       });
     }
@@ -469,7 +522,41 @@ async function inspectCveCandidates(inventory, env = {}) {
     evidence.kev = { status: "unavailable", matched_candidates: [] };
     evidence.limitations.push("CISA KEV catalog could not be retrieved during this inspection.");
   }
-  evidence.limitations.push("NVD keyword matches are research candidates only. TIP does not currently resolve exact CPEs or evaluate every affected-version range, backport or vendor advisory.");
+  // Match NVD CPE applicability data against the observed product/version. This is
+  // a conservative public-metadata match, not proof that a vendor build is vulnerable.
+  evidence.candidates.forEach(candidate => {
+    const inventoryItem = inventory.find(item => item.product === candidate.product && item.version === candidate.observed_version);
+    candidate.cpe_applicability = inventoryItem ? evaluateNvdCpeApplicability(candidate._nvd_configurations, inventoryItem) : "not_evaluated";
+    delete candidate._nvd_configurations;
+  });
+  // EPSS adds a probability-of-exploitation signal. The public FIRST API requires no key.
+  const cveIds = [...new Set(evidence.candidates.map(item => item.cve_id).filter(Boolean))].slice(0, 100);
+  if (cveIds.length) {
+    try {
+      const epssUrl = "https://api.first.org/data/v1/epss?cve=" + encodeURIComponent(cveIds.join(","));
+      const epssResponse = await fetch(epssUrl, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(8000) });
+      if (!epssResponse.ok) throw new Error("EPSS returned HTTP " + epssResponse.status);
+      const epssPayload = await epssResponse.json();
+      const epssById = new Map((epssPayload.data || []).map(item => [String(item.cve).toUpperCase(), item]));
+      evidence.epss = { status: "available", source: "FIRST.org EPSS API", date: (epssPayload.data || [])[0]?.date || null };
+      evidence.candidates.forEach(item => {
+        const score = epssById.get(String(item.cve_id || "").toUpperCase());
+        item.epss_score = score ? Number(score.epss) : null;
+        item.epss_percentile = score ? Number(score.percentile) : null;
+        item.epss_date = score?.date || null;
+      });
+    } catch {
+      evidence.epss = { status: "unavailable", source: "FIRST.org EPSS API" };
+      evidence.limitations.push("EPSS exploitation-probability enrichment was unavailable during this inspection.");
+    }
+  }
+  evidence.candidates.forEach(item => {
+    item.priority = item.cisa_kev_listed ? "Urgent · CISA KEV" :
+      item.cpe_applicability === "affected_version_range_match" && item.epss_score >= 0.1 ? "High · CPE match + EPSS" :
+      item.cpe_applicability === "affected_version_range_match" ? "Review · CPE match" :
+      item.epss_score >= 0.5 ? "Research · high EPSS" : "Research candidate";
+  });
+  evidence.limitations.push("NVD keyword matches remain research candidates. CPE version-range matches are automated metadata correlations and must be confirmed against vendor advisories, backports and the deployed build.");
   evidence.limitations.push("Public metadata may be incomplete or intentionally hidden. Confirm the deployed software inventory with the asset owner before prioritizing a CVE.");
   if (errors.length) evidence.limitations.push(...errors);
   const findings = candidates.slice(0, 8).map(item => item.cve_id + (item.cisa_kev_listed ? " is listed in CISA KEV; " : " candidate; ") + "product/version match for " + item.product + " " + item.observed_version + " still requires vendor/CPE applicability validation.");
