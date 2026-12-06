@@ -74,6 +74,25 @@
       data.subdomains.slice(0,30).forEach(name => list.append(el("li","",name)));
       if (data.count > 30) list.append(el("li","","Showing first 30 of " + data.count + " names."));
       section.append(list);
+    } else if (["public-identities","public-secrets","documents"].includes(section.id) && Array.isArray(data.results)) {
+      if (section.id === "public-identities" && data.total !== undefined) section.append(el("p","","Public scan references: " + data.total));
+      if (section.id === "public-secrets" && data.total !== undefined) section.append(el("p","","Public code references: " + data.total));
+      const list = el("ul");
+      data.results.forEach(item => {
+        const li = el("li");
+        const href = item.reference || item.url;
+        const label = item.title || (item.repository ? item.repository + " / " + item.path : item.url) || "Public source reference";
+        if (href) {
+          const link = el("a","",label);
+          link.href = href; link.target = "_blank"; link.rel = "noopener noreferrer";
+          li.append(link);
+        } else li.textContent = label;
+        const meta = [item.repository, item.path, item.captured_at, item.mime_type, item.scanned_at, item.malicious ? "Provider marked malicious" : ""].filter(Boolean).join(" · ");
+        if (meta) li.append(el("small","deep-source",meta));
+        list.append(li);
+      });
+      if (data.results.length) section.append(list);
+      else section.append(el("p","","No public references were returned by this source."));
     }
   }
   function sectionNodeAppend(section, node) { section.append(node); }
