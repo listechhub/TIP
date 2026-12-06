@@ -600,7 +600,7 @@
         });
       });
       const allFindings = groupData.entries.flatMap(entry => entry.findings);
-      if (allFindings.length && !["Secure", "Informational", "Not assessed", "Error"].includes(overallLevel)) {
+      if (allFindings.length && !["Secure", "Not assessed", "Error"].includes(overallLevel)) {
         const remediation = document.createElement("div");
         remediation.className = "finding-remediation";
         const remediationHeading = document.createElement("strong");
