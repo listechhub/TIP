@@ -102,7 +102,39 @@
         if (dnsMessage) dnsMessage.textContent = "The DNS inspection module did not load. Refresh the page and try again.";
       }
       await Promise.allSettled(tasks);
-      if (data.relatedDomainDiscovery) await assessRelatedDomains(data);
+      if (inspectionDomain && indicatorType === "domain") {
+        setAnalysisProgress("infrastructure", "Discovering exact-name TLDs, active subdomains and root/www hostnames…");
+        try {
+          const discoveryResponse = await fetch(apiBase + "/api/domain-discovery", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ domain: inspectionDomain, hostname: inspectionHostname || inspectionDomain })
+          });
+          const discoveryPayload = await discoveryResponse.json().catch(() => ({}));
+          if (!discoveryResponse.ok || !discoveryPayload.discovery) {
+            throw new Error(discoveryPayload.error || "HTTP " + discoveryResponse.status);
+          }
+          data.relatedDomainDiscovery = discoveryPayload.discovery;
+          renderDomainDiscovery(data);
+          await assessRelatedDomains(data);
+        } catch (discoveryError) {
+          data.relatedDomainDiscovery = {
+            status: "unavailable",
+            error: discoveryError.message || "The discovery endpoint is unavailable.",
+            subdomainError: discoveryError.message || "The discovery endpoint is unavailable.",
+            exactTldCandidates: [], subdomains: [], hostVariants: []
+          };
+          renderDomainDiscovery(data);
+          const discoveryNotice = document.createElement("p");
+          discoveryNotice.className = "domain-discovery-notice";
+          discoveryNotice.textContent = "Discovery service unavailable: " + (discoveryError.message || "request failed") +
+            ". The primary reputation and infrastructure report is still available. Redeploy the Cloudflare Worker if this endpoint is not recognized.";
+          document.querySelector("#domain-discovery-results")?.append(discoveryNotice);
+        }
+      } else if (data.relatedDomainDiscovery) {
+        renderDomainDiscovery(data);
+        await assessRelatedDomains(data);
+      }
       setAnalysisProgress("report", "Finalizing the risk assessment and assembling the report…");
       results.hidden = false;
       hideAnalysisProgress();
@@ -165,6 +197,64 @@
     return { score, level, count: candidates.length };
   }
 
+  function renderDomainDiscovery(data) {
+    const domainDiscoveryPanel = document.querySelector("#scope-domain-discovery");
+    const domainDiscoveryList = document.querySelector("#domain-discovery-results");
+    const discoveryList = domainDiscoveryList || document.querySelector("#sources");
+    if (domainDiscoveryList) domainDiscoveryList.replaceChildren();
+    if (data.relatedDomainDiscovery) {
+      if (domainDiscoveryPanel) domainDiscoveryPanel.hidden = false;
+      const related = data.relatedDomainDiscovery;
+      const renderNameGroup = (title, names, note) => {
+        const row = document.createElement("div");
+        row.className = "source";
+        const left = document.createElement("div");
+        const heading = document.createElement("b");
+        heading.textContent = title;
+        const detail = document.createElement("p");
+        detail.textContent = names.length ? names.join(", ") : note;
+        left.append(heading, detail);
+        const right = document.createElement("div");
+        right.className = "value";
+        right.textContent = names.length + " found";
+        row.append(left, right);
+        discoveryList.append(row);
+      };
+      const hostVariants = related.hostVariants || [];
+      renderNameGroup("Active root and www hostnames · DNS verified", hostVariants, "Neither the root hostname nor its www hostname returned a public A/AAAA record.");
+      const tldActive = related.exactTldCandidates || [];
+      const subdomainsActive = related.subdomains || [];
+      renderNameGroup("Active exact-name TLD domains · DNS verified", tldActive,
+        related.error || "No exact-name TLD candidates currently resolve in public DNS.");
+      renderNameGroup("Active subdomains · DNS verified · " + (data.canonicalDomain || data.indicator),
+        subdomainsActive, related.subdomainError || "No discovered subdomains currently resolve in public DNS.");
+      const activityNote = document.createElement("p");
+      activityNote.className = "domain-discovery-notice";
+      activityNote.textContent = "Activity check: public DNS A/AAAA records. Excluded " +
+        (Number(related.inactiveTldCount) || 0) + " non-resolving TLD candidate(s) and " +
+        (Number(related.inactiveSubdomainCount) || 0) + " non-resolving subdomain(s). DNS resolution confirms an active DNS name, not that its website is reachable.";
+      discoveryList.append(activityNote);
+      if (related.tldDiscoveryTruncated || related.subdomainDiscoveryTruncated) {
+        const sourceLimitNote = document.createElement("p");
+        sourceLimitNote.className = "domain-discovery-notice";
+        sourceLimitNote.textContent = "The passive discovery source returned more names than this lookup's safe validation window. Validated " +
+          tldActive.length + " active TLD candidate(s) from " + (Number(related.tldCandidatesObserved) || tldActive.length) +
+          " observed, and " + subdomainsActive.length + " active subdomain(s) from " +
+          (Number(related.subdomainsObserved) || subdomainsActive.length) +
+          " observed. Additional source records may require another discovery pass; they have not been treated as inactive.";
+        discoveryList.append(sourceLimitNote);
+      }
+      (data.relatedDomainResults || []).forEach(candidate => appendRelatedAssessment(candidate, discoveryList));
+    } else if (data.type === "domain") {
+      if (domainDiscoveryPanel) domainDiscoveryPanel.hidden = false;
+      const notice = document.createElement("p");
+      notice.className = "domain-discovery-notice";
+      notice.textContent = "Primary lookup completed. Passive TLD, subdomain and root/www hostname discovery is starting…";
+      discoveryList.append(notice);
+    }
+
+  }
+
   function render(data) {
     document.querySelector("#result-title").textContent = data.indicator;
     document.querySelector("#result-kind").textContent = data.inputMode === "subdomain_wildcard" ? "Domain · wildcard scope" : data.inputMode === "tld_pattern" ? "Domain pattern · TLD candidates" : data.type;
@@ -216,97 +306,10 @@
 
     const list = document.querySelector("#sources");
     list.replaceChildren();
-    const domainDiscoveryPanel = document.querySelector("#scope-domain-discovery");
-    const domainDiscoveryList = document.querySelector("#domain-discovery-results");
-    if (domainDiscoveryList) domainDiscoveryList.replaceChildren();
-    if (domainDiscoveryPanel) domainDiscoveryPanel.hidden = true;
-    if (data.inputMode === "tld_pattern") {
-      const discoveryRow = document.createElement("div");
-      discoveryRow.className = "source";
-      const discoveryLeft = document.createElement("div");
-      const discoveryTitle = document.createElement("b");
-      discoveryTitle.textContent = "TLD pattern discovery";
-      const discoveryDetail = document.createElement("p");
-      discoveryDetail.textContent = data.discovery?.error || data.discovery?.note || "No candidate domains were found in the available passive certificate records.";
-      discoveryLeft.append(discoveryTitle, discoveryDetail);
-      const discoveryValue = document.createElement("div");
-      discoveryValue.className = "value";
-      discoveryValue.textContent = (data.discovery?.candidates || []).length + " candidates";
-      discoveryRow.append(discoveryLeft, discoveryValue);
-      list.append(discoveryRow);
-    }
-    const renderSubdomainDiscovery = (headingText, discovery, target = list) => {
-      if (!discovery || !target) return;
-      const row = document.createElement("div");
-      row.className = "source";
-      const left = document.createElement("div");
-      const heading = document.createElement("b");
-      heading.textContent = headingText;
-      const detail = document.createElement("p");
-      const names = Array.isArray(discovery.subdomains) ? discovery.subdomains : [];
-      detail.textContent = discovery.error || (names.length
-        ? names.length + " subdomain name(s) found in passive Certificate Transparency records: " + names.join(", ")
-        : "No subdomains were returned by the available passive Certificate Transparency source.");
-      left.append(heading, detail);
-      const right = document.createElement("div");
-      right.className = "value";
-      right.textContent = discovery.status === "unavailable" ? "Unavailable" : names.length + " found";
-      row.append(left, right);
-      target.append(row);
-    };
-    if (data.relatedDomainDiscovery) {
-      if (domainDiscoveryPanel) domainDiscoveryPanel.hidden = false;
-      const discoveryList = domainDiscoveryList || list;
-      const related = data.relatedDomainDiscovery;
-      const renderNameGroup = (title, names, note) => {
-        const row = document.createElement("div");
-        row.className = "source";
-        const left = document.createElement("div");
-        const heading = document.createElement("b");
-        heading.textContent = title;
-        const detail = document.createElement("p");
-        detail.textContent = names.length ? names.join(", ") : note;
-        left.append(heading, detail);
-        const right = document.createElement("div");
-        right.className = "value";
-        right.textContent = names.length + " found";
-        row.append(left, right);
-        discoveryList.append(row);
-      };
-      const tldActive = related.exactTldCandidates || [];
-      const subdomainsActive = related.subdomains || [];
-      renderNameGroup("Active exact-name TLD domains · DNS verified", tldActive,
-        related.error || "No exact-name TLD candidates currently resolve in public DNS.");
-      renderNameGroup("Active subdomains · DNS verified · " + (data.canonicalDomain || data.indicator),
-        subdomainsActive, related.subdomainError || "No discovered subdomains currently resolve in public DNS.");
-      const activityNote = document.createElement("p");
-      activityNote.className = "domain-discovery-notice";
-      activityNote.textContent = "Activity check: public DNS A/AAAA records. Excluded " +
-        (Number(related.inactiveTldCount) || 0) + " non-resolving TLD candidate(s) and " +
-        (Number(related.inactiveSubdomainCount) || 0) + " non-resolving subdomain(s). DNS resolution confirms an active DNS name, not that its website is reachable.";
-      discoveryList.append(activityNote);
-      if (related.tldDiscoveryTruncated || related.subdomainDiscoveryTruncated) {
-        const sourceLimitNote = document.createElement("p");
-        sourceLimitNote.className = "domain-discovery-notice";
-        sourceLimitNote.textContent = "The passive discovery source returned more names than this lookup's safe validation window. Validated " +
-          tldActive.length + " active TLD candidate(s) from " + (Number(related.tldCandidatesObserved) || tldActive.length) +
-          " observed, and " + subdomainsActive.length + " active subdomain(s) from " +
-          (Number(related.subdomainsObserved) || subdomainsActive.length) +
-          " observed. Additional source records may require another discovery pass; they have not been treated as inactive.";
-        discoveryList.append(sourceLimitNote);
-      }
-      (data.relatedDomainResults || []).forEach(candidate => appendRelatedAssessment(candidate, discoveryList));
-    }
+    renderDomainDiscovery(data);
     if (data.inputMode === "subdomain_wildcard") {
       if (domainDiscoveryPanel) domainDiscoveryPanel.hidden = false;
       renderSubdomainDiscovery("Passive subdomain discovery · " + (data.canonicalDomain || data.hostname), data.subdomainDiscovery, domainDiscoveryList || list);
-    }
-    if (data.type === "domain" && !data.relatedDomainDiscovery && domainDiscoveryList) {
-      if (domainDiscoveryPanel) domainDiscoveryPanel.hidden = false;
-      const notice = document.createElement("p");
-      notice.className = "domain-discovery-notice";
-      notice.textContent = "Domain discovery data was not returned by the API. The Cloudflare Worker may need the latest domain-discovery update deployed. Provider reputation results are shown separately above.";
-      domainDiscoveryList.append(notice);
     }
     if (Array.isArray(data.patternResults) && data.patternResults.length) {
       data.patternResults.forEach(candidate => {
@@ -510,9 +513,10 @@
     const related = data.relatedDomainDiscovery;
     if (!related) return;
     const candidates = [
+      ...(related.hostVariantAssessments || []),
       ...(related.exactTldCandidates || []).map(domain => ({ domain, category: "Exact-name TLD" })),
       ...(related.subdomains || []).map(domain => ({ domain, category: "Active subdomain" }))
-    ];
+    ].filter((candidate, index, all) => all.findIndex(item => item.domain === candidate.domain) === index);
     if (!candidates.length) return;
     const target = document.querySelector("#domain-discovery-results");
     if (!target) return;
