@@ -333,7 +333,7 @@ async function inspectRemainingModules(domain, headerResult, subdomainResult, cl
         ...sourceMapFindings.map(url => "Public source map accessible: " + url)
       ],
       evidence: { security_txt_url: securityTxtUrl, security_txt_excerpt: securityTxt.slice(0, 3000), robots_txt_available: Boolean(robots), sitemap_available: Boolean(sitemap), disclosed_paths: disclosedPaths, public_source_maps: sourceMapFindings }
-    }
+    },
     { id: 20, name: "Web Application Hardening", status: headerResult?.hardening ? (headerResult.hardening.findings?.length ? "findings" : headerResult.status || "partial") : "unavailable", summary: "Passive policy-quality review covering CSP directives, HSTS preload readiness, CORS preflight behaviour and advertised HTTP methods. Only OPTIONS was used for method discovery.", findings: headerResult?.hardening?.findings || [] },
   ];
   // Normalize every module into a consistent risk classification.
