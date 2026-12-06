@@ -140,7 +140,7 @@
             const page = discoveryPayload.discovery;
             pages.push(page);
             hasMore = Boolean(page.hasMoreTldCandidates || page.hasMoreSubdomains);
-            offset += Number(page.pageSize) || 10;
+            offset += Number(page.pageSize) || 8;
             setAnalysisProgress("infrastructure", "Validating active related domains: " + Math.min(offset, 120) + " checked in discovery pages…");
           }
           const firstPage = pages[0];
@@ -189,6 +189,8 @@
       }
       setAnalysisProgress("report", "Finalizing the risk assessment and assembling the report…");
       results.hidden = false;
+      // Refresh the top-level remediation panel after the report is visible and all checks have settled.
+      renderRemediationSummary();
       hideAnalysisProgress();
       results.scrollIntoView({ behavior: "smooth", block: "start" });
     } catch (error) {
