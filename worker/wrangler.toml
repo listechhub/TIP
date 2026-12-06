@@ -4,6 +4,7 @@ compatibility_date = "2026-11-29"
 
 [vars]
 ALLOWED_ORIGIN = "https://listechhub.github.io"
+TIP_AI_ENABLED = "false"
 
 [previews]
 
@@ -50,3 +51,6 @@ namespace_id = "62061006"
 [ratelimits.simple]
 limit = 6
 period = 60
+
+[ai]
+binding = "AI"

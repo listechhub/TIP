@@ -79,6 +79,9 @@
         });
         section.append(list);
       } else section.append(el("p", "", "No matching public reporting references were returned by this source."));
+    } else if (section.id === "ai-assessment") {
+      if (data.summary) section.append(el("div", "deep-ai-summary", data.summary));
+      if (data.generated_at) section.append(el("small", "deep-source", "Generated " + new Date(data.generated_at).toLocaleString()));
     } else if (section.id === "infrastructure" && data.records) {
       const list = el("ul");
       Object.entries(data.records).forEach(([type, values]) => {

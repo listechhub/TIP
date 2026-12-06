@@ -23,7 +23,7 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname === "/api/health" && request.method === "GET") {
-      return json({ ok: true, service: "tip-threat-api", version: "2026-12-06-deepsearch-source-resilience-v12", time: new Date().toISOString() }, 200, headers);
+      return json({ ok: true, service: "tip-threat-api", version: "2026-12-06-deepsearch-cloudflare-ai-v13", time: new Date().toISOString() }, 200, headers);
     }
     if (url.pathname === "/api/deepsearch" && request.method === "POST") {
       if (origin && origin !== allowed) return json({ error: "Origin not allowed" }, 403, headers);
@@ -57,6 +57,8 @@ export default {
         { id: "documents", title: "Public documents & information", status: documentReferences.status, source: documentReferences.source, data: documentReferences, note: documentReferences.note || "Archive index references are historical and do not prove current public availability." },
         { id: "threat-correlation", title: "Threat intelligence correlation", status: "not_run", source: null, data: null, note: "Threat reputation checks remain in the separate Analysis Console; Deep Search does not merge its input or report." }
       ];
+      const aiAssessment = await analyzeDeepSearchWithAI(domain, sections, env);
+      sections.push({ id: "ai-assessment", title: "AI-assisted evidence assessment", status: aiAssessment.status, source: aiAssessment.source, data: aiAssessment, note: aiAssessment.note || null });
       return json({
         domain, checked_at: checkedAt, mode: "domain-exposure-intelligence",
         summary: {
@@ -1720,6 +1722,69 @@ async function searchGithubDomainReferences(domain, env) {
       status: "unavailable", source: "GitHub public repository search", results: [],
       diagnostics: [error?.name === "TimeoutError" ? "GitHub repository search timed out." : "GitHub repository search request failed."],
       note: "Public repository metadata could not be queried; this does not establish that no references exist."
+    };
+  }
+}
+
+
+async function analyzeDeepSearchWithAI(domain, sections, env) {
+  if (String(env.TIP_AI_ENABLED || "false").toLowerCase() !== "true") {
+    return { status: "not_configured", source: "Cloudflare Workers AI", note: "AI assessment is safely disabled until the Cloudflare account's free-plan quota or AI Gateway spend limit is confirmed. Public-source collection continues normally." };
+  }
+  if (!env.AI || typeof env.AI.run !== "function") {
+    return { status: "not_configured", source: "Cloudflare Workers AI", note: "Workers AI binding is not available on this deployment. Deploy the AI binding and retry." };
+  }
+  // Bounded public metadata only. Never send document bodies, credentials, secret values, or personal identity details.
+  const evidence = sections.filter(section => section.id !== "threat-correlation").map(section => {
+    const data = section.data || {};
+    return {
+      section: section.title, status: section.status, source: section.source,
+      note: String(section.note || data.note || "").slice(0, 350),
+      diagnostics: Array.isArray(data.diagnostics) ? data.diagnostics.slice(0, 4).map(x => String(x).slice(0, 140)) : [],
+      results: Array.isArray(data.results) ? data.results.slice(0, 4).map(item => ({
+        title: String(item.title || "").slice(0, 150),
+        publisher: String(item.publisher || item.archive || item.repository || "").slice(0, 90),
+        url: safePublicHttpUrl(item.url || item.reference),
+        captured_at: String(item.captured_at || item.published_at || "").slice(0, 32),
+        assessment: String(item.assessment || "").slice(0, 60)
+      })) : [],
+      records: data.records ? Object.fromEntries(Object.entries(data.records).slice(0, 4).map(([k,v]) => [k, Array.isArray(v) ? v.slice(0, 4).map(x => String(x).slice(0, 90)) : []])) : undefined
+    };
+  });
+  const prompt = [
+    "You are the evidence analyst for a public threat-intelligence platform.",
+    "Assess only supplied metadata. Do not browse, invent facts, infer a breach from unavailable sources, or claim compromise without corroborated public evidence.",
+    "Distinguish source facts, unverified reporting leads, attacker claims, no-match results, and unavailable sources.",
+    "Explain diagnostics and give up to 4 practical next steps. Never request or reproduce passwords, tokens, API keys, credential dumps, or secret values.",
+    "Threat reputation correlation is deliberately not run in Deep Search and must remain separate from the Analysis Console.",
+    "Return concise plain text with headings: Evidence overview; Source reliability and gaps; Recommended next steps; Confidence.",
+    "Target domain: " + domain,
+    "Public metadata evidence (JSON): " + JSON.stringify(evidence).slice(0, 6000)
+  ].join("\n\n");
+  try {
+    const response = await env.AI.run("@cf/meta/llama-3.1-8b-instruct", {
+      messages: [
+        { role: "system", content: "You are a cautious cyber threat-intelligence analyst. Be evidence-grounded, concise, and non-speculative." },
+        { role: "user", content: prompt }
+      ],
+      max_tokens: 600,
+      temperature: 0.2
+    });
+    const summary = String(response?.response || response?.result?.response || "").trim().slice(0, 6000);
+    if (!summary) throw new Error("Empty AI response");
+    return {
+      status: "available", source: "Cloudflare Workers AI (@cf/meta/llama-3.1-8b-instruct)",
+      generated_at: new Date().toISOString(), summary,
+      note: "AI interpretation of public metadata returned by this search. It is not an independent source and does not verify incidents."
+    };
+  } catch (error) {
+    const reason = String(error?.message || "");
+    const quota = /quota|neuron|billing|payment|limit|exceed|rate/i.test(reason);
+    return {
+      status: "unavailable", source: "Cloudflare Workers AI",
+      note: quota
+        ? "Workers AI did not run because quota, model access, billing configuration, or rate limits prevented inference. Public-source results remain unchanged."
+        : "Workers AI was temporarily unavailable. Public-source results remain unchanged."
     };
   }
 }
