@@ -476,7 +476,7 @@ function evaluateNvdCpeApplicability(configurations, inventoryItem) {
     const a = String(left).split(/[._+-]/), b = String(right).split(/[._+-]/);
     for (let i = 0; i < Math.max(a.length, b.length); i++) {
       const av = a[i] || "0", bv = b[i] || "0";
-      if (/^\\d+$/.test(av) && /^\\d+$/.test(bv)) {
+      if (/^\d+$/.test(av) && /^\d+$/.test(bv)) {
         const delta = Number(av) - Number(bv);
         if (delta) return delta < 0 ? -1 : 1;
       } else {
@@ -1274,7 +1274,7 @@ async function discoverRelatedDomains(domain, env, offset = 0) {
     const exact = new Set();
     for (const entry of exactPayload) {
       for (const raw of String(entry.name_value || entry.common_name || "").split(/[\\r\\n,]+/)) {
-        const name = raw.trim().toLowerCase().replace(/^\\*\\./, "");
+        const name = raw.trim().toLowerCase().replace(/^\\*\./, "");
         const parts = name.split(".");
         if (parts.length === 2 && parts[0] === label && /^[a-z]{2,}$/.test(parts[1]) && isValidDomain(name)) exact.add(name);
       }
@@ -1741,12 +1741,12 @@ async function searchCommonCrawlDocuments(domain) {
     if (!indexesResponse.ok) throw new Error("index catalogue HTTP " + indexesResponse.status);
     const indexes = await indexesResponse.json();
     const usableIndexes = Array.isArray(indexes)
-      ? indexes.filter(item => item && /^CC-MAIN-\\d{4}-\\d{2}$/.test(item.id || "") && item["cdx-api"]).slice(0, 3)
+      ? indexes.filter(item => item && /^CC-MAIN-\d{4}-\d{2}$/.test(item.id || "") && item["cdx-api"]).slice(0, 3)
       : [];
     if (!usableIndexes.length) {
       diagnostics.push("The Common Crawl catalogue did not return usable CDX endpoints.");
     } else {
-      const extensions = /\\.(?:pdf|docx?|xlsx?|pptx?|csv|txt|xml|json)(?:[?#]|$)/i;
+      const extensions = /\.(?:pdf|docx?|xlsx?|pptx?|csv|txt|xml|json)(?:[?#]|$)/i;
       for (const index of usableIndexes) {
         const endpoint = index["cdx-api"];
         let parsedEndpoint;
@@ -1782,7 +1782,7 @@ async function searchCommonCrawlDocuments(domain) {
           }
           if (!response.ok) {
             let detail = "";
-            try { detail = (await response.text()).replace(/\\s+/g, " ").slice(0, 120); } catch {}
+            try { detail = (await response.text()).replace(/\s+/g, " ").slice(0, 120); } catch {}
             diagnostics.push("HTTP " + response.status + " from " + String(index.id) + (detail ? ": " + detail : ""));
             failedIndexes.push(String(index.id));
             continue;
@@ -1908,7 +1908,7 @@ async function searchInternetArchiveDocuments(domain, headers) {
     }
     const fields = payload[0];
     const results = [];
-    const extensions = /\\.(?:pdf|docx?|xlsx?|pptx?|csv|txt|xml|json)(?:[?#]|$)/i;
+    const extensions = /\.(?:pdf|docx?|xlsx?|pptx?|csv|txt|xml|json)(?:[?#]|$)/i;
     for (const row of payload.slice(1, 251)) {
       if (!Array.isArray(row)) continue;
       const item = Object.fromEntries(fields.map((field, index) => [field, row[index]]));
@@ -1986,7 +1986,7 @@ async function searchPublicBreachDisclosures(domain) {
       return [...xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi)].slice(0, 10).map(match => {
         const block = match[1];
         const field = name => {
-          const m = block.match(new RegExp("<(?:[\\w.-]+:)?" + name + "\\b[^>]*>([\\s\\S]*?)<\\/(?:[\\w.-]+:)?" + name + "\\s*>", "i"));
+          const m = block.match(new RegExp("<(?:[\\w.-]+:)?" + name + "\\b[^>]*>([\s\\S]*?)<\\/(?:[\\w.-]+:)?" + name + "\s*>", "i"));
           return m ? decode(m[1].replace(/<[^>]+>/g, "")) : "";
         };
         let link = field("link");
