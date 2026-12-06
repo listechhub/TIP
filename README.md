@@ -81,6 +81,7 @@ The Worker performs public DNS record queries, basic SPF/DMARC presence checks, 
 | POST | `/api/enrich` | DNS and RDAP enrichment |
 | POST | `/api/domain-discovery` | Passive related-domain discovery and DNS validation |
 | POST | `/api/related-assess` | Assess discovered related hostnames |
+| POST | `/api/deepsearch` | Separate domain exposure and public intelligence investigation |
 
 ## Data and privacy notes
 
@@ -105,3 +106,14 @@ This is a community investigation tool, not a production-certified security serv
 The main search accepts one IPv4/IPv6 address, domain, or HTTP/HTTPS URL. The Cloudflare Worker detects the indicator type and queries applicable configured threat-intelligence providers. The frontend also runs DNS and RDAP enrichment for the relevant host. For domain and URL indicators, it runs DNS, TLS, security-header and passive discovery checks through the same Cloudflare Worker and consolidates the evidence into one investigation report. IP indicators receive applicable IP reputation and infrastructure checks; domain DNS inspection is not run for IP-only indicators.
 
 Not configured, unavailable, no match, and not run are distinct outcomes and must not be treated as a clean verdict. File-hash analysis is not currently implemented.
+
+
+## Deep Search workspace
+
+Deep Search is a separate domain-exposure investigation workspace at `deep-search.html`. It has its own domain input, API request, report rendering and browser-local history; it does not call or merge the Analysis Console input, inspection flow, or report state.
+
+The initial Deep Search baseline uses public DNS, IANA RDAP and Certificate Transparency data, plus optional Have I Been Pwned verified-domain breach metadata. Configure `HIBP_API_KEY` only as an encrypted Cloudflare Worker secret when the operator has an eligible HIBP subscription and has verified the domain in HIBP. Without it, breach coverage is explicitly marked not configured. HIBP email-address values are discarded in the Worker; only aggregate breach names and counts are returned. No password values are queried or exposed.
+
+Public email/identity discovery, global code-secret discovery and public document search are marked unavailable until a lawful source with suitable API access and usage terms is integrated. These states must not be represented as clean results. The platform does not fetch credential dumps, stealer logs, private resources or usable secret values. Deep Search does not establish that a domain is owned by the visitor; sensitive domain-wide breach searches rely on the upstream provider's domain-verification controls.
+
+Deep Search reports are stored only in the visitor's browser local storage, separately from Analysis Console history. No persistent server-side report database is enabled.
