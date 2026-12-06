@@ -780,7 +780,7 @@ async function validateActiveDomains(domains) {
         try {
           const response = await fetch(
             "https://cloudflare-dns.com/dns-query?name=" + encodeURIComponent(domain) + "&type=" + type,
-            { headers: { accept: "application/dns-json" }, signal: AbortSignal.timeout(5000) }
+            { headers: { accept: "application/dns-json" }, signal: AbortSignal.timeout(3500) }
           );
           if (!response.ok) return [];
           const data = await response.json();
@@ -801,8 +801,9 @@ async function validateActiveDomains(domains) {
 
 async function assessDiscoveredDomain(domain, category, env) {
   const selectors = [];
+  const providerDomain = getRegistrableDomain(domain);
   const [sources, cloudflareResult, renderResult, subdomainResult, tlsResult, headersResult] = await Promise.all([
-    queryThreatProviders("domain", domain, env),
+    queryThreatProviders("domain", providerDomain, env),
     inspectWithCloudflareDns(domain),
     inspectWithRenderDns(env, domain, selectors),
     discoverSubdomains(domain),
