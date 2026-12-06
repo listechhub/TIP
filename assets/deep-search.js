@@ -48,7 +48,7 @@
     });
   }
   function statusLabel(status) {
-    return ({available:"Available",no_match:"No match",not_configured:"Not configured",not_available:"Not available",not_run:"Not run",unavailable:"Unavailable",error:"Error"})[status] || status || "Unknown";
+    return ({available:"Available",partial:"Partial",no_match:"No match",not_configured:"Not configured",not_available:"Not available",not_run:"Not run",unavailable:"Unavailable",error:"Error"})[status] || status || "Unknown";
   }
   function appendData(section, data) {
     if (!data) return;
