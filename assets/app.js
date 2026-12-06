@@ -229,7 +229,7 @@
         discoveryList.append(row);
       };
       const hostVariants = related.hostVariants || [];
-      renderNameGroup("Active root and www hostnames · DNS verified", hostVariants, "Neither the root hostname nor its www hostname returned a public A/AAAA record.");
+      renderNameGroup("Active root and www hostnames · DNS verified", hostVariants, Number(related.unknownHostVariantCount) > 0 ? "DNS validation could not confirm the root/www hostname(s); they are not classified as inactive." : "Neither the root hostname nor its www hostname returned a public A/AAAA record.");
       const tldActive = related.exactTldCandidates || [];
       const subdomainsActive = related.subdomains || [];
       renderNameGroup("Active exact-name TLD domains · DNS verified", tldActive,
@@ -238,9 +238,14 @@
         subdomainsActive, related.subdomainError || "No discovered subdomains currently resolve in public DNS.");
       const activityNote = document.createElement("p");
       activityNote.className = "domain-discovery-notice";
-      activityNote.textContent = "Activity check: public DNS A/AAAA records. Excluded " +
-        (Number(related.inactiveTldCount) || 0) + " non-resolving TLD candidate(s) and " +
-        (Number(related.inactiveSubdomainCount) || 0) + " non-resolving subdomain(s). DNS resolution confirms an active DNS name, not that its website is reachable.";
+      activityNote.textContent = "Activity check: public DNS A/AAAA records. Confirmed " +
+        tldActive.length + " active exact-name TLD domain(s) and " + subdomainsActive.length + " active subdomain(s). " +
+        (Number(related.inactiveTldCount) || 0) + " TLD candidate(s) and " +
+        (Number(related.inactiveSubdomainCount) || 0) + " subdomain(s) returned no A/AAAA records; " +
+        (Number(related.unknownTldCount) || 0) + " TLD candidate(s), " +
+        (Number(related.unknownSubdomainCount) || 0) + " subdomain(s), and " +
+        (Number(related.unknownHostVariantCount) || 0) + " root/www hostname(s) could not be validated because DNS requests failed. " +
+        "Unknown results are not classified as inactive. DNS resolution confirms an active DNS name, not that its website is reachable.";
       discoveryList.append(activityNote);
       if (related.tldDiscoveryTruncated || related.subdomainDiscoveryTruncated) {
         const sourceLimitNote = document.createElement("p");
