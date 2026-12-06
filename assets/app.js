@@ -113,16 +113,53 @@
       if (inspectionDomain && indicatorType === "domain") {
         setAnalysisProgress("infrastructure", "Discovering exact-name TLDs, active subdomains and root/www hostnames…");
         try {
-          const discoveryResponse = await fetch(apiBase + "/api/domain-discovery", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ domain: inspectionDomain, hostname: inspectionHostname || inspectionDomain })
-          });
-          const discoveryPayload = await discoveryResponse.json().catch(() => ({}));
-          if (!discoveryResponse.ok || !discoveryPayload.discovery) {
-            throw new Error(discoveryPayload.error || "HTTP " + discoveryResponse.status);
+          const pages = [];
+          let offset = 0;
+          let pageError = null;
+          let hasMore = true;
+          while (hasMore && offset <= 110) {
+            const discoveryResponse = await fetch(apiBase + "/api/domain-discovery", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ domain: inspectionDomain, hostname: inspectionHostname || inspectionDomain, offset })
+            });
+            const discoveryPayload = await discoveryResponse.json().catch(() => ({}));
+            if (!discoveryResponse.ok || !discoveryPayload.discovery) {
+              const reason = discoveryPayload.error || "HTTP " + discoveryResponse.status;
+              if (!pages.length) throw new Error(reason);
+              pageError = reason;
+              break;
+            }
+            const page = discoveryPayload.discovery;
+            pages.push(page);
+            hasMore = Boolean(page.hasMoreTldCandidates || page.hasMoreSubdomains);
+            offset += Number(page.pageSize) || 10;
+            setAnalysisProgress("infrastructure", "Validating active related domains: " + Math.min(offset, 120) + " checked in discovery pages…");
           }
-          data.relatedDomainDiscovery = discoveryPayload.discovery;
+          const firstPage = pages[0];
+          const lastPage = pages[pages.length - 1];
+          const uniqueNames = key => [...new Set(pages.flatMap(page => page[key] || []))];
+          const total = key => pages.reduce((sum, page) => sum + (Number(page[key]) || 0), 0);
+          data.relatedDomainDiscovery = {
+            ...firstPage,
+            exactTldCandidates: uniqueNames("exactTldCandidates"),
+            subdomains: uniqueNames("subdomains"),
+            hostVariants: uniqueNames("hostVariants"),
+            hostVariantAssessments: pages.flatMap(page => page.hostVariantAssessments || []).filter((item, index, all) => all.findIndex(other => other.domain === item.domain) === index),
+            inactiveTldCount: total("inactiveTldCount"),
+            inactiveSubdomainCount: total("inactiveSubdomainCount"),
+            unknownTldCount: total("unknownTldCount"),
+            unknownSubdomainCount: total("unknownSubdomainCount"),
+            tldDiscoveryTruncated: Boolean(lastPage.tldDiscoveryTruncated),
+            subdomainDiscoveryTruncated: Boolean(lastPage.subdomainDiscoveryTruncated),
+            hasMoreTldCandidates: Boolean(lastPage.hasMoreTldCandidates),
+            hasMoreSubdomains: Boolean(lastPage.hasMoreSubdomains),
+            pageError
+          };
+          if (pageError) {
+            data.relatedDomainDiscovery.status = "partial";
+            data.relatedDomainDiscovery.pageError = pageError;
+          }
           renderDomainDiscovery(data);
           await assessRelatedDomains(data);
         } catch (discoveryError) {
