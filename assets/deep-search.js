@@ -54,7 +54,7 @@
     if (!data) return;
     if (section.id === "breaches" && Array.isArray(data.breaches) && data.breaches.length) {
       const list = el("ul");
-      data.breaches.forEach(breach => list.append(el("li", "", breach.name + " — " + breach.exposed_account_count + " exposed account record(s)")));
+      data.breaches.forEach(breach => list.append(el("li", "", breach.name + " — " + breach.exposed_account_records + " exposed account record(s)")));
       sectionNodeAppend(section, list);
       section.append(el("p", "", "Aggregate metadata only. No email addresses or passwords are included."));
     } else if (section.id === "infrastructure" && data.records) {
