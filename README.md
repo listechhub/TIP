@@ -59,7 +59,6 @@ For Cloudflare Workers Builds:
 - `URLSCAN_API_KEY`
 - `ABUSECH_API_KEY`
 - `NVD_API_KEY` (optional; improves NVD API rate limits)
-- `HIBP_API_KEY` (optional; requires an eligible Have I Been Pwned subscription and verified domain ownership). Public breach-disclosure news search uses GDELT and requires no key.
 
 No new API key is required for FIRST.org EPSS or the CISA KEV catalog; both are public feeds. EPSS is queried automatically for returned CVE candidates. `NVD_API_KEY` is optional and improves NVD rate limits. Optional reputation-provider keys may have free-tier limits, changeable terms or non-commercial restrictions; do not assume unlimited or commercial-use access.
 
@@ -114,7 +113,6 @@ Not configured, unavailable, no match, and not run are distinct outcomes and mus
 Deep Search is a separate domain-exposure workspace and report. Its public-source coverage is intentionally passive and does not perform brute-force discovery, authenticated scanning, or credential harvesting.
 
 Optional Cloudflare Worker secrets:
-- `HIBP_API_KEY`: Have I Been Pwned domain breach metadata. Requires an eligible HIBP subscription and verified domain ownership.
 - `URLSCAN_API_KEY`: searches public urlscan.io scan metadata. Account access and provider quotas/terms apply.
 - `GITHUB_TOKEN`: authenticated GitHub code search, restricted to public repositories. Use a least-privilege token; GitHub search quotas apply. (The token-free public-search fallback is being evaluated separately.)
 
@@ -134,9 +132,9 @@ Safety and coverage:
 
 Deep Search is a separate domain-exposure investigation workspace at `deep-search.html`. It has its own domain input, API request, report rendering and browser-local history; it does not call or merge the Analysis Console input, inspection flow, or report state.
 
-The initial Deep Search baseline uses public DNS, IANA RDAP and Certificate Transparency data, plus optional Have I Been Pwned verified-domain breach metadata. Configure `HIBP_API_KEY` only as an encrypted Cloudflare Worker secret when the operator has an eligible HIBP subscription and has verified the domain in HIBP. Without it, breach coverage is explicitly marked not configured. HIBP email-address values are discarded in the Worker; only aggregate breach names and counts are returned. No password values are queried or exposed.
+Deep Search uses public DNS, IANA RDAP, Certificate Transparency, public web-scan metadata, public code-search references, historical document URL metadata and public breach-disclosure reporting. No paid breach database integration is required.
 
-Public breach-disclosure discovery uses the GDELT DOC 2.0 public news index to return article metadata and publisher links for exact-domain searches combined with breach-related terms. It searches a rolling three-month news window, requires no API key, and is explicitly labelled as unverified reporting rather than a confirmed breach. GDELT may rate-limit requests and its news coverage is incomplete. HIBP remains a separate optional verified-domain breach database. Public email/identity discovery, global code-secret discovery and public document search remain limited to their separately documented sources; these states must not be represented as clean results. The platform does not fetch credential dumps, stealer logs, private resources or usable secret values. Deep Search does not establish that a domain is owned by the visitor; sensitive domain-wide breach searches rely on the upstream provider's domain-verification controls.
+Public breach-disclosure discovery uses the GDELT DOC 2.0 public news index to return article metadata and publisher links for exact-domain searches combined with breach-related terms. It searches a rolling three-month news window, requires no API key, and is explicitly labelled as unverified reporting rather than a confirmed breach. GDELT may rate-limit requests and its news coverage is incomplete. Public email/identity discovery, global code-secret discovery and public document search remain limited to their separately documented sources; these states must not be represented as clean results. The platform does not fetch credential dumps, stealer logs, private resources or usable secret values. Deep Search does not establish that a domain is owned by the visitor; sensitive domain-wide breach searches rely on the upstream provider's domain-verification controls.
 
 Deep Search reports are stored only in the visitor's browser local storage, separately from Analysis Console history. No persistent server-side report database is enabled.
 
@@ -144,7 +142,5 @@ Deep Search reports are stored only in the visitor's browser local storage, sepa
 ### Public breach disclosure collection
 
 Deep Search queries the GDELT DOC 2.0 public news index for the submitted exact domain combined with breach, ransomware, cyberattack, hacking and data-leak terms. It returns only article title, publisher domain, publication/seen date, language, country and the publisher URL. It does not fetch article bodies, leaked files, credential dumps or passwords. Results are **unverified public-reporting leads**, not confirmed breaches; users must review and corroborate the linked publisher report. The search covers GDELT's rolling three-month news window and can be rate-limited. No API key is required. Attribution: [The GDELT Project](https://www.gdeltproject.org/).
-
-HIBP remains optional and separate: its verified-domain breach search requires an eligible subscription and proof of domain ownership. A HIBP result is not queried when the operator has not configured that integration.
 
 No persistent server-side breach database is enabled. Deep Search returns metadata in the current report; its existing browser history stores the searched domain and timestamp, not a server-side copy of the report. No raw breach data or credentials are stored.
