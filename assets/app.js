@@ -233,9 +233,9 @@
       const tldActive = related.exactTldCandidates || [];
       const subdomainsActive = related.subdomains || [];
       renderNameGroup("Active exact-name TLD domains · DNS verified", tldActive,
-        related.error || "No exact-name TLD candidates currently resolve in public DNS.");
+        related.error || (Number(related.unknownTldCount) > 0 ? "DNS validation could not complete for some exact-name TLD candidates; they are not classified as inactive." : "No exact-name TLD candidates currently resolve in public DNS."));
       renderNameGroup("Active subdomains · DNS verified · " + (data.canonicalDomain || data.indicator),
-        subdomainsActive, related.subdomainError || "No discovered subdomains currently resolve in public DNS.");
+        subdomainsActive, related.subdomainError || (Number(related.unknownSubdomainCount) > 0 ? "DNS validation could not complete for some discovered subdomains; they are not classified as inactive." : "No discovered subdomains currently resolve in public DNS."));
       const activityNote = document.createElement("p");
       activityNote.className = "domain-discovery-notice";
       activityNote.textContent = "Activity check: public DNS A/AAAA records. Confirmed " +
