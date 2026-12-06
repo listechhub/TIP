@@ -68,6 +68,14 @@
       });
       if (data.results.length) section.append(list);
       else section.append(el("p", "", "No matching public reporting references were returned by this source."));
+      if (Array.isArray(data.diagnostics) && data.diagnostics.length) {
+        const diagnostics = el("details", "deep-diagnostics");
+        diagnostics.append(el("summary", "", "Source diagnostics"));
+        const diagnosticList = el("ul");
+        data.diagnostics.forEach(message => diagnosticList.append(el("li", "", message)));
+        diagnostics.append(diagnosticList);
+        section.append(diagnostics);
+      }
     } else if (section.id === "infrastructure" && data.records) {
       const list = el("ul");
       Object.entries(data.records).forEach(([type, values]) => {
