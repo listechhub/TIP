@@ -494,7 +494,6 @@
         limitations.textContent = "Assessment applies only to " + candidate.domain + ". Error and Not assessed checks are excluded from risk scoring, not counted as passing. DNS validation confirms name resolution, not website reachability.";
         report.append(limitations);
         target.append(report);
-      });
   }
 
   async function assessRelatedDomains(data) {
