@@ -50,3 +50,6 @@ namespace_id = "62061006"
 [ratelimits.simple]
 limit = 6
 period = 60
+
+[ai]
+binding = "AI"
