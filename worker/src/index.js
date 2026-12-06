@@ -33,7 +33,7 @@ export default {
     }
     if (url.pathname === "/api/dns/inspect" && request.method === "POST") {
       if (origin && origin !== allowed) return json({ error: "Origin not allowed" }, 403, headers);
-      if (!allowDnsRequest(request, env)) {
+      if (!(await allowDnsRequest(request, env))) {
         return json({ error: "DNS inspection rate limit reached. Please wait one minute and try again." }, 429, headers);
       }
       let body;
@@ -59,7 +59,7 @@ export default {
     }
     if (url.pathname === "/api/enrich" && request.method === "POST") {
       if (origin && origin !== allowed) return json({ error: "Origin not allowed" }, 403, headers);
-      if (!allowApiRequest(request, "/api/enrich", 30, env)) {
+      if (!(await allowApiRequest(request, "/api/enrich", 30, env)) {
         return json({ error: "Public API rate limit reached for /api/enrich. Please wait one minute and try again." }, 429, { ...headers, "retry-after": "60" });
       }
       let body;
@@ -77,7 +77,7 @@ export default {
     }
     if (url.pathname === "/api/domain-discovery" && request.method === "POST") {
       if (origin && origin !== allowed) return json({ error: "Origin not allowed" }, 403, headers);
-      if (!allowApiRequest(request, "/api/domain-discovery", 12, env)) {
+      if (!(await allowApiRequest(request, "/api/domain-discovery", 12, env)) {
         return json({ error: "Public API rate limit reached for /api/domain-discovery. Please wait one minute and try again." }, 429, { ...headers, "retry-after": "60" });
       }
       let body;
@@ -120,7 +120,7 @@ export default {
     }
     if (url.pathname === "/api/related-assess" && request.method === "POST") {
       if (origin && origin !== allowed) return json({ error: "Origin not allowed" }, 403, headers);
-      if (!allowApiRequest(request, "/api/related-assess", 20, env)) {
+      if (!(await allowApiRequest(request, "/api/related-assess", 20, env)) {
         return json({ error: "Public API rate limit reached for /api/related-assess. Please wait one minute and try again." }, 429, { ...headers, "retry-after": "60" });
       }
       let body;
@@ -138,7 +138,7 @@ export default {
     }
     if (url.pathname === "/api/lookup" && request.method === "POST") {
       if (origin && origin !== allowed) return json({ error: "Origin not allowed" }, 403, headers);
-      if (!allowApiRequest(request, "/api/lookup", 20, env)) {
+      if (!(await allowApiRequest(request, "/api/lookup", 20, env)) {
         return json({ error: "Public API rate limit reached for /api/lookup. Please wait one minute and try again." }, 429, { ...headers, "retry-after": "60" });
       }
       let body;
