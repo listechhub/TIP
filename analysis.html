@@ -11,13 +11,13 @@
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Space+Grotesk:wght@500;700&family=Syne:wght@700;800&family=Unbounded:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="assets/styles.css?v=unified-20261204-1">
-  <link rel="stylesheet" href="assets/analysis.css?v=related-assessment-20261206-1">
+  <link rel="stylesheet" href="assets/analysis.css?v=related-assessment-20261206-2">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <link rel="stylesheet" href="assets/theme.css?v=live-20261205-1">
 <link rel="stylesheet" href="assets/report.css?v=transparent-progress-20261205-1">
   <script src="config.js"></script>
   <script defer src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-  <script defer src="assets/app.js?v=related-full-assessment-20261206-1"></script>
+  <script defer src="assets/app.js?v=unlimited-related-assessments-20261206-2"></script>
   <script defer src="assets/live.js?v=1"></script>
   <script defer src="assets/dns.js?v=domain-pattern-20261205-1"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
@@ -127,7 +127,7 @@
       <div id="scope-report-overview" class="scope-report-overview" aria-live="polite"></div>
       <section id="scope-domain-discovery" class="domain-discovery-panel" hidden aria-live="polite">
         <div class="dashboard-heading"><div><p class="eyebrow">Passive asset correlation</p><h3>Domain discovery &amp; related names</h3></div><span class="local-note">Certificate Transparency leads</span></div>
-        <p class="domain-discovery-intro">Exact-name TLD domains, possible similar names and discovered subdomains are listed separately. These are discovery leads, not proof of common ownership, current reachability or malicious activity. Candidate reputation scores apply only to each named candidate.</p>
+        <p class="domain-discovery-intro">Exact-name TLD candidates and discovered subdomains are validated against public DNS. Every DNS-active name is queued for its own provider reputation, infrastructure and composite risk assessment. Certificate Transparency results are discovery leads, not proof of common ownership or malicious activity.</p>
         <div id="domain-discovery-results" class="domain-discovery-results"></div>
       </section>
       <div class="risk-panel">
