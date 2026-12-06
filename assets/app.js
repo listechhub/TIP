@@ -437,78 +437,108 @@
   }
 
 
-  function appendRelatedAssessment(candidate, target) {
+  let relatedAssessmentResults = [];
 
-        const assessment = candidate.riskAssessment || {};
-        const composite = candidate.compositeRisk || {};
-        const infrastructure = candidate.infrastructure || {};
-        const row = document.createElement("article");
-        row.className = "source related-assessment-card";
-        const left = document.createElement("div");
-        const heading = document.createElement("b");
-        heading.textContent = candidate.category + " · " + candidate.domain;
-        const detail = document.createElement("p");
-        detail.textContent = "Provider reputation: " +
-          (assessment.score == null ? "Insufficient data" : (assessment.level || "Unclassified") + " · " + assessment.score + "/100") +
-          " · Infrastructure risk: " + (composite.infrastructureRisk == null ? "Insufficient data" : composite.infrastructureRisk + "/100") +
-          " · Composite security risk: " + (composite.score == null ? "Insufficient data" : composite.level + " · " + composite.score + "/100");
-        left.append(heading, detail);
-        const right = document.createElement("div");
-        right.className = "value";
-        right.textContent = composite.score == null ? "Not scored" : composite.score + "/100";
-        row.append(left, right);
-        target.append(row);
+  function appendRelatedAssessment(candidate) {
+    relatedAssessmentResults.push(candidate);
+  }
 
-        const report = document.createElement("details");
-        report.className = "related-assessment-details";
-        const reportSummary = document.createElement("summary");
-        reportSummary.textContent = "View full assessment · Provider, infrastructure & composite evidence";
-        report.append(reportSummary);
+  function renderConsolidatedRelatedReport(target) {
+    const assessments = relatedAssessmentResults.slice();
+    if (!target || !assessments.length) return;
+    const report = document.createElement("section");
+    report.className = "related-assessment-details consolidated-domain-report";
+    const heading = document.createElement("h3");
+    heading.textContent = "Consolidated inspection findings";
+    const intro = document.createElement("p");
+    intro.textContent = "Evidence from the primary domain, active root/www hostnames, exact-name TLD domains and active subdomains is grouped by inspection title and category. Each finding identifies the hostname where it was observed.";
+    report.append(heading, intro);
 
-        const scoreLine = document.createElement("p");
-        scoreLine.textContent = "Composite: " + (composite.score == null ? "Insufficient evidence" : composite.score + "/100 · " + composite.level) +
-          " | Provider reputation: " + (assessment.score == null ? "Not scored" : assessment.score + "/100") +
-          " | Infrastructure risk: " + (composite.infrastructureRisk == null ? "Not scored" : composite.infrastructureRisk + "/100");
-        report.append(scoreLine);
-
-        const providerHeading = document.createElement("h4");
-        providerHeading.textContent = "Provider reputation evidence";
-        report.append(providerHeading);
-        (candidate.sources || []).forEach(source => {
-          const p = document.createElement("p");
-          p.textContent = (source.name || "Provider") + ": " + (source.error || source.summary || source.status || "No summary returned.");
-          report.append(p);
+    const providerGroups = new Map();
+    assessments.forEach(candidate => {
+      (candidate.sources || []).forEach(source => {
+        const key = source.name || "Threat intelligence provider";
+        if (!providerGroups.has(key)) providerGroups.set(key, []);
+        providerGroups.get(key).push({
+          domain: candidate.domain,
+          detail: source.error || source.summary || source.status || "No summary returned."
         });
+      });
+    });
+    const providerSection = document.createElement("div");
+    providerSection.className = "consolidated-report-category";
+    const providerTitle = document.createElement("h4");
+    providerTitle.textContent = "Provider intelligence";
+    providerSection.append(providerTitle);
+    providerGroups.forEach((items, name) => {
+      const group = document.createElement("div");
+      group.className = "consolidated-report-finding";
+      const title = document.createElement("b");
+      title.textContent = name;
+      group.append(title);
+      items.forEach(item => {
+        const line = document.createElement("p");
+        line.textContent = item.domain + " — " + item.detail;
+        group.append(line);
+      });
+      providerSection.append(group);
+    });
+    report.append(providerSection);
 
-        const infrastructureHeading = document.createElement("h4");
-        infrastructureHeading.textContent = "Infrastructure risk · " + (infrastructure.overall_status || "not available");
-        report.append(infrastructureHeading);
-        const engines = infrastructure.engines || {};
-        ["cloudflare","render"].forEach(key => {
-          const engine = engines[key] || {};
-          const p = document.createElement("p");
-          p.textContent = (engine.name || key) + ": " + (engine.status || "unavailable") +
-            (engine.error ? " · " + engine.error : "");
-          report.append(p);
+    const moduleGroups = new Map();
+    assessments.forEach(candidate => {
+      const modules = candidate.infrastructure && Array.isArray(candidate.infrastructure.modules)
+        ? candidate.infrastructure.modules : [];
+      modules.forEach(module => {
+        const key = String(module.id ?? "") + "|" + String(module.name || "Inspection area");
+        if (!moduleGroups.has(key)) moduleGroups.set(key, { id: module.id, name: module.name || "Inspection area", entries: [] });
+        const findings = Array.isArray(module.findings) && module.findings.length
+          ? module.findings : [module.summary || module.status || "No detailed evidence returned."];
+        moduleGroups.get(key).entries.push({
+          domain: candidate.domain,
+          level: module.risk_level || "Not assessed",
+          findings
         });
-        const modules = Array.isArray(infrastructure.modules) ? infrastructure.modules : [];
-        modules.forEach(module => {
-          const p = document.createElement("p");
-          const evidence = Array.isArray(module.findings) && module.findings.length ? module.findings.join(" · ") : (module.summary || "");
-          p.textContent = (module.name || "Inspection module") + " — " + (module.risk_level || "Not assessed") + (evidence ? ": " + evidence : "");
-          report.append(p);
+      });
+    });
+    const infrastructureSection = document.createElement("div");
+    infrastructureSection.className = "consolidated-report-category";
+    const infrastructureTitle = document.createElement("h4");
+    infrastructureTitle.textContent = "Infrastructure & security inspection";
+    infrastructureSection.append(infrastructureTitle);
+    const severityOrder = { Critical: 6, Warning: 5, Moderate: 4, Informational: 3, Secure: 2, Error: 1, "Not assessed": 0 };
+    Array.from(moduleGroups.values()).sort((a,b) => Number(a.id || 0) - Number(b.id || 0)).forEach(groupData => {
+      const card = document.createElement("article");
+      card.className = "consolidated-report-finding";
+      const levels = groupData.entries.map(item => item.level);
+      const overallLevel = levels.reduce((best, level) =>
+        (severityOrder[level] || 0) > (severityOrder[best] || 0) ? level : best, "Not assessed");
+      const title = document.createElement("b");
+      title.textContent = (groupData.id ? "Inspection " + groupData.id + " · " : "") + groupData.name + " · " + overallLevel;
+      card.append(title);
+      groupData.entries.forEach(entry => {
+        entry.findings.forEach(finding => {
+          const line = document.createElement("p");
+          line.textContent = entry.domain + " · " + entry.level + " — " + finding;
+          card.append(line);
         });
-        if (infrastructure.validation) {
-          const coverage = document.createElement("p");
-          coverage.textContent = "Infrastructure coverage: " + (infrastructure.validation.assessed_modules || 0) + "/" +
-            (infrastructure.validation.total_modules || 0) + " modules assessed.";
-          report.append(coverage);
-        }
-        const limitations = document.createElement("p");
-        limitations.className = "domain-discovery-notice";
-        limitations.textContent = "Assessment applies only to " + candidate.domain + ". Error and Not assessed checks are excluded from risk scoring, not counted as passing. DNS validation confirms name resolution, not website reachability.";
-        report.append(limitations);
-        target.append(report);
+      });
+      infrastructureSection.append(card);
+    });
+    report.append(infrastructureSection);
+
+    const scoreSection = document.createElement("div");
+    scoreSection.className = "consolidated-report-category";
+    const scoreTitle = document.createElement("h4");
+    scoreTitle.textContent = "Discovered-asset assessment coverage";
+    const scoreSummary = document.createElement("p");
+    scoreSummary.textContent = assessments.length + " discovered hostname/domain assessment(s) merged into this report. Per-domain scores are not presented as separate reports; the composite score above is calculated from the combined evidence set.";
+    scoreSection.append(scoreTitle, scoreSummary);
+    report.append(scoreSection);
+    target.append(report);
+    window.dispatchEvent(new CustomEvent("tip:related-assessments-complete", {
+      detail: { assessments: assessments }
+    }));
   }
 
   async function assessRelatedDomains(data) {
@@ -519,7 +549,11 @@
       ...(related.exactTldCandidates || []).map(domain => ({ domain, category: "Exact-name TLD" })),
       ...(related.subdomains || []).map(domain => ({ domain, category: "Active subdomain" }))
     ].filter((candidate, index, all) => all.findIndex(item => item.domain === candidate.domain) === index);
-    if (!candidates.length) return;
+    relatedAssessmentResults = [];
+    if (!candidates.length) {
+      window.dispatchEvent(new CustomEvent("tip:related-assessments-complete", { detail: { assessments: [] } }));
+      return;
+    }
     const target = document.querySelector("#domain-discovery-results");
     if (!target) return;
     const progress = document.createElement("p");
@@ -540,7 +574,7 @@
           });
           const payload = await response.json().catch(() => ({}));
           if (!response.ok || !payload.assessment) throw new Error(payload.error || "HTTP " + response.status);
-          appendRelatedAssessment(payload.assessment, target);
+          appendRelatedAssessment(payload.assessment);
         } catch (error) {
           failed++;
           const issue = document.createElement("p");
@@ -557,7 +591,8 @@
       }));
     }
     progress.textContent = "Discovered-domain assessment complete: " + completed + " of " + candidates.length +
-      " processed · " + failed + " unavailable. Each unavailable assessment remains unscored.";
+      " processed · " + failed + " unavailable. Unavailable assessments remain unscored.";
+    renderConsolidatedRelatedReport(target);
   }
 
   async function loadEnrichment(indicator) {
