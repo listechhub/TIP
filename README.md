@@ -9,7 +9,7 @@ A unified threat-intelligence investigation workspace. Each indicator is organiz
 ## Current capabilities
 
 - Indicator lookup for public IPv4/IPv6 addresses, domains and HTTP/HTTPS URLs.
-- Reputation context from VirusTotal, AlienVault OTX, AbuseIPDB, urlscan.io, abuse.ch URLhaus and abuse.ch ThreatFox (where supported/configured).
+- Reputation context from VirusTotal, AlienVault OTX, AbuseIPDB, urlscan.io, abuse.ch URLhaus and abuse.ch ThreatFox (where supported/configured; provider keys are optional and depend on each provider's current free-tier terms and quotas).
 - DNS A, AAAA, MX, NS, TXT, SOA, CAA, DS and DNSKEY lookups through Cloudflare DNS-over-HTTPS.
 - SPF and DMARC presence checks, plus DKIM TXT checks for selectors supplied by the operator.
 - DNSSEC resolver evidence (AD bit and DS/DNSKEY visibility); this is not an independent cryptographic chain validation.
@@ -51,7 +51,7 @@ For Cloudflare Workers Builds:
 - Build command: leave blank
 - Deploy command: `npm run deploy`
 
-Configure provider keys as encrypted Cloudflare Worker secrets only. Never add API keys to GitHub or frontend files:
+**No paid API or self-hosted scanner is required for the baseline public service.** Configure optional provider keys as encrypted Cloudflare Worker secrets only. Never add API keys to GitHub or frontend files:
 
 - `VIRUSTOTAL_API_KEY`
 - `OTX_API_KEY`
@@ -60,7 +60,7 @@ Configure provider keys as encrypted Cloudflare Worker secrets only. Never add A
 - `ABUSECH_API_KEY`
 - `NVD_API_KEY` (optional; improves NVD API rate limits)
 
-No new API key is required for FIRST.org EPSS or the CISA KEV catalog; both are public feeds. EPSS is queried automatically for returned CVE candidates.
+No new API key is required for FIRST.org EPSS or the CISA KEV catalog; both are public feeds. EPSS is queried automatically for returned CVE candidates. `NVD_API_KEY` is optional and improves NVD rate limits. Optional reputation-provider keys may have free-tier limits, changeable terms or non-commercial restrictions; do not assume unlimited or commercial-use access.
 
 The allowed frontend origin is configured by `ALLOWED_ORIGIN` in `worker/wrangler.toml`.
 
@@ -88,12 +88,17 @@ The Worker performs public DNS record queries, basic SPF/DMARC presence checks, 
 - The session monitor and dashboard counters describe this browser's local history, not global platform activity.
 - The hosting-location feature resolves domains using Cloudflare DNS and sends resolved public IP addresses to public geolocation providers to obtain approximate location/network information.
 - Geolocation is approximate. CDN and cloud IP addresses may identify an edge location rather than the origin server.
+- Indicator queries may be sent to configured third-party intelligence providers and public DNS/RDAP/CT services. Do not submit confidential indicators or personal data unless the operator has reviewed each provider's privacy and retention terms.
 - Provider availability, quotas, coverage and results vary. A missing report is not proof that an indicator is safe.
 - The displayed risk score is a heuristic summary of available provider signals and infrastructure evidence, not a definitive verdict.
 
-## Operational security
+## Public deployment and free-service policy
 
-This is a community investigation tool, not a production-certified security service. CORS is a browser-origin policy, not authentication; it does not prevent direct API calls. Before broad public use, add server-side rate limiting/abuse controls, monitoring, retention/privacy policies and an operational incident process. Corroborate findings before taking action.
+The public baseline is designed to run without a paid scanner subscription or a self-hosted server. It uses the Cloudflare Worker for orchestration and public/free intelligence endpoints where their terms permit. Optional provider API keys are operator-managed; visitors never need to supply keys. A provider key may be subject to a free-tier quota, non-commercial restriction or changing terms. If a provider is unavailable, unconfigured or rate-limited, its result must be shown as unavailable/not configured rather than silently treated as clean.
+
+The Worker applies best-effort per-isolate request limits to expensive public POST routes. These in-memory limits are not a global enforcement mechanism because Worker isolates do not share memory. Configure Cloudflare edge Rate Limiting rules for `/api/*` (and tighter limits for `/api/domain-discovery` and `/api/related-assess`) before broad public launch. Keep CORS as an additional browser control only; it is not authentication and does not stop direct API calls. Monitor Worker usage and provider quotas, and adjust limits to the Cloudflare plan and observed legitimate traffic.
+
+This is a community investigation tool, not a production-certified security service. It does not provide continuous monitoring, authenticated penetration testing, full TCP port scanning, or independent compliance certification. Add a public privacy/acceptable-use notice, retention policy, abuse contact and operational incident process before broad launch. Corroborate findings before taking action.
 
 ## Single-input unified analysis
 

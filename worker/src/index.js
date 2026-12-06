@@ -1,5 +1,6 @@
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8" };
 const dnsRateBuckets = new Map();
+const apiRateBuckets = new Map();
 const nvdCandidateCache = new Map();
 let cisaKevCache = null;
 let cisaKevFetchedAt = 0;
@@ -58,6 +59,9 @@ export default {
     }
     if (url.pathname === "/api/enrich" && request.method === "POST") {
       if (origin && origin !== allowed) return json({ error: "Origin not allowed" }, 403, headers);
+      if (!allowApiRequest(request, "/api/enrich", 30)) {
+        return json({ error: "Public API rate limit reached for /api/enrich. Please wait one minute and try again." }, 429, { ...headers, "retry-after": "60" });
+      }
       let body;
       try { body = await request.json(); } catch { return json({ error: "Request body must be valid JSON" }, 400, headers); }
       const indicator = String(body.indicator || "").trim();
@@ -73,6 +77,9 @@ export default {
     }
     if (url.pathname === "/api/domain-discovery" && request.method === "POST") {
       if (origin && origin !== allowed) return json({ error: "Origin not allowed" }, 403, headers);
+      if (!allowApiRequest(request, "/api/domain-discovery", 12)) {
+        return json({ error: "Public API rate limit reached for /api/domain-discovery. Please wait one minute and try again." }, 429, { ...headers, "retry-after": "60" });
+      }
       let body;
       try { body = await request.json(); } catch { return json({ error: "Request body must be valid JSON" }, 400, headers); }
       const domain = String(body.domain || "").trim().toLowerCase();
@@ -113,6 +120,9 @@ export default {
     }
     if (url.pathname === "/api/related-assess" && request.method === "POST") {
       if (origin && origin !== allowed) return json({ error: "Origin not allowed" }, 403, headers);
+      if (!allowApiRequest(request, "/api/related-assess", 20)) {
+        return json({ error: "Public API rate limit reached for /api/related-assess. Please wait one minute and try again." }, 429, { ...headers, "retry-after": "60" });
+      }
       let body;
       try { body = await request.json(); } catch { return json({ error: "Request body must be valid JSON" }, 400, headers); }
       const domain = String(body.domain || "").trim().toLowerCase();
@@ -128,6 +138,9 @@ export default {
     }
     if (url.pathname === "/api/lookup" && request.method === "POST") {
       if (origin && origin !== allowed) return json({ error: "Origin not allowed" }, 403, headers);
+      if (!allowApiRequest(request, "/api/lookup", 20)) {
+        return json({ error: "Public API rate limit reached for /api/lookup. Please wait one minute and try again." }, 429, { ...headers, "retry-after": "60" });
+      }
       let body;
       try { body = await request.json(); } catch { return json({ error: "Request body must be valid JSON" }, 400, headers); }
       const indicator = String(body.indicator || body.value || "").trim();
@@ -1001,6 +1014,32 @@ async function inspectWithCloudflareDns(domain, selectors = []) {
     },
     errors
   };
+}
+
+// Best-effort per-isolate abuse guard. Configure Cloudflare Rate Limiting rules as the
+// authoritative edge-wide control because Worker isolates do not share this in-memory map.
+function allowApiRequest(request, route, limit) {
+  const now = Date.now();
+  const client = request.headers.get("CF-Connecting-IP") || "unknown";
+  const key = route + ":" + client;
+  let bucket = apiRateBuckets.get(key);
+  if (!bucket || now - bucket.startedAt >= 60000) {
+    bucket = { startedAt: now, count: 0 };
+    apiRateBuckets.set(key, bucket);
+  }
+  if (bucket.count >= limit) return false;
+  bucket.count += 1;
+  if (apiRateBuckets.size > 10000) {
+    for (const [entry, value] of apiRateBuckets) {
+      if (now - value.startedAt >= 60000) apiRateBuckets.delete(entry);
+    }
+    while (apiRateBuckets.size > 10000) {
+      const oldest = apiRateBuckets.keys().next().value;
+      if (oldest === undefined) break;
+      apiRateBuckets.delete(oldest);
+    }
+  }
+  return true;
 }
 
 function allowDnsRequest(request) {
