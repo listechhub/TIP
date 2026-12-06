@@ -624,7 +624,10 @@
     }
 
     const actions = resultsRoot.querySelector(".report-actions");
-    resultsRoot.insertBefore(panel, actions || null);
+    // A reference node may have been moved by another report renderer. Only use
+    // insertBefore when it is still a direct child of this exact parent.
+    if (actions && actions.parentNode === resultsRoot) resultsRoot.insertBefore(panel, actions);
+    else resultsRoot.append(panel);
   }
 
   function renderConsolidatedRelatedReport(target) {
@@ -635,8 +638,12 @@
       evidenceSection = document.createElement("section");
       evidenceSection.id = "scope-dns-evidence";
       evidenceSection.className = "enrichment-panel";
+      const resultsRoot = document.querySelector("#results");
       const providerSection = document.querySelector("#scope-provider-results");
-      document.querySelector("#results").insertBefore(evidenceSection, providerSection || null);
+      // Guard against stale/detached anchors so a report section can never abort
+      // domain discovery rendering with a DOM NotFoundError.
+      if (providerSection && providerSection.parentNode === resultsRoot) resultsRoot.insertBefore(evidenceSection, providerSection);
+      else resultsRoot.append(evidenceSection);
     }
     let sectionHeading = evidenceSection.querySelector(":scope > h3");
     if (!sectionHeading) {
