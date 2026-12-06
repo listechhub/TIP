@@ -96,6 +96,21 @@ export default {
       ]);
       return json({ indicator, hostname: host, dns, registration, checkedAt: new Date().toISOString() }, 200, headers);
     }
+    if (url.pathname === "/api/related-assess" && request.method === "POST") {
+      if (origin && origin !== allowed) return json({ error: "Origin not allowed" }, 403, headers);
+      let body;
+      try { body = await request.json(); } catch { return json({ error: "Request body must be valid JSON" }, 400, headers); }
+      const domain = String(body.domain || "").trim().toLowerCase();
+      const category = String(body.category || "");
+      if (!isValidDomain(domain)) return json({ error: "A valid public domain is required." }, 400, headers);
+      if (!["Exact-name TLD", "Active subdomain"].includes(category)) return json({ error: "Unsupported discovered-domain category." }, 400, headers);
+      try {
+        const assessment = await assessDiscoveredDomain(domain, category, env);
+        return json({ assessment }, 200, headers);
+      } catch (error) {
+        return json({ error: "The independent assessment could not be completed: " + (error?.name === "TimeoutError" ? "the inspection timed out." : "an inspection error occurred.") }, 502, headers);
+      }
+    }
     if (url.pathname === "/api/lookup" && request.method === "POST") {
       if (origin && origin !== allowed) return json({ error: "Origin not allowed" }, 403, headers);
       let body;
@@ -149,14 +164,8 @@ export default {
       const relatedDomainDiscovery = type === "domain"
         ? await discoverRelatedDomains(canonicalDomain, env)
         : undefined;
-      const relatedCandidates = relatedDomainDiscovery ? [
-        ...(relatedDomainDiscovery.exactTldCandidates || []).slice(0, 5).map(domain => ({ domain, category: "Exact-name TLD" })),
-        ...(relatedDomainDiscovery.subdomains || []).slice(0, 8).map(domain => ({ domain, category: "Active subdomain" }))
-      ] : [];
-      const [relatedDomainResults, sources] = await Promise.all([
-        Promise.all(relatedCandidates.map(candidate => assessDiscoveredDomain(candidate.domain, candidate.category, env))),
-        queryThreatProviders(type, lookupIndicator, env)
-      ]);
+      const relatedDomainResults = [];
+      const sources = await queryThreatProviders(type, lookupIndicator, env);
       const riskAssessment = calculateReputationRisk(sources);
       return json({
         indicator, type, canonicalDomain: canonicalDomain || undefined,
@@ -694,7 +703,7 @@ async function discoverRelatedDomains(domain, env) {
       discoverSubdomains(root)
     ]);
     const [exactResponse, subdomainDiscovery] = queries;
-    const discoveredSubdomains = (subdomainDiscovery.subdomains || []).slice(0, 60);
+    const discoveredSubdomains = (subdomainDiscovery.subdomains || []).slice(0, 120);
     result.subdomainStatus = subdomainDiscovery.status;
     result.subdomainError = subdomainDiscovery.error || null;
 
@@ -708,7 +717,7 @@ async function discoverRelatedDomains(domain, env) {
         if (parts.length === 2 && parts[0] === label && /^[a-z]{2,}$/.test(parts[1]) && isValidDomain(name)) exact.add(name);
       }
     }
-    const discoveredTldCandidates = [...exact].filter(name => name !== root).sort().slice(0, 20);
+    const discoveredTldCandidates = [...exact].filter(name => name !== root).sort().slice(0, 100);
 
     const [activeTldCandidates, activeSubdomains] = await Promise.all([
       validateActiveDomains(discoveredTldCandidates),
@@ -716,6 +725,10 @@ async function discoverRelatedDomains(domain, env) {
     ]);
     result.exactTldCandidates = activeTldCandidates.filter(item => item.active).map(item => item.domain);
     result.subdomains = activeSubdomains.filter(item => item.active).map(item => item.domain);
+    result.tldCandidatesObserved = exact.size;
+    result.subdomainsObserved = Number(subdomainDiscovery.count) || discoveredSubdomains.length;
+    result.tldDiscoveryTruncated = exact.size > discoveredTldCandidates.length;
+    result.subdomainDiscoveryTruncated = (Number(subdomainDiscovery.count) || 0) > discoveredSubdomains.length;
     result.inactiveTldCount = activeTldCandidates.filter(item => !item.active).length;
     result.inactiveSubdomainCount = activeSubdomains.filter(item => !item.active).length;
     result.activityValidation = "Public DNS A/AAAA resolution";
@@ -729,7 +742,7 @@ async function discoverRelatedDomains(domain, env) {
 async function validateActiveDomains(domains) {
   const unique = [...new Set((domains || []).filter(domain => isValidDomain(domain)))];
   const results = [];
-  const batchSize = 8;
+  const batchSize = 24;
   for (let offset = 0; offset < unique.length; offset += batchSize) {
     const batch = unique.slice(offset, offset + batchSize);
     const checked = await Promise.all(batch.map(async domain => {
