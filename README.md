@@ -10,24 +10,24 @@ A unified threat-intelligence investigation workspace. Each indicator is organiz
 
 - Indicator lookup for public IPv4/IPv6 addresses, domains and HTTP/HTTPS URLs.
 - Reputation context from VirusTotal, AlienVault OTX, AbuseIPDB, urlscan.io, abuse.ch URLhaus and abuse.ch ThreatFox (where supported/configured).
-- AbuseIPDB confidence score, network context and recent community reports.
-- DNS A, AAAA, MX, NS and TXT lookups for domain/URL hosts.
+- DNS A, AAAA, MX, NS, TXT, SOA, CAA, DS and DNSKEY lookups through Cloudflare DNS-over-HTTPS.
+- SPF and DMARC presence checks, plus DKIM TXT checks for selectors supplied by the operator.
+- DNSSEC resolver evidence (AD bit and DS/DNSKEY visibility); this is not an independent cryptographic chain validation.
 - IANA RDAP bootstrap-based domain and IP registration enrichment.
-- RiskRadar passive DNS discovery, validation, DNSSEC evidence and resolver comparison through the separate Render API.
+- Passive Certificate Transparency discovery, active DNS hostname validation, TLS and HTTP security checks.
+- CVE research candidates and CISA KEV correlation, with affected-version validation limitations clearly identified.
+- Audit/compliance evidence crosswalks and SOC operational evidence requirements.
 - Approximate IP hosting geolocation and network path visualization.
 - Browser-local investigation history, saved indicators, filtering and JSON/CSV export.
-- Session-only telemetry, risk distribution, event stream and printable reports.
 
 ## Repository structure
 
-- `index.html`, `config.js`, `assets/`: GitHub Pages frontend.
-- `worker/`: Cloudflare Worker API.
-- `riskradar/backend/`: authenticated Python/FastAPI DNS inspection service.
-- `render.yaml`: Render Blueprint for the RiskRadar DNS API.
+- `index.html`, `analysis.html`, `config.js`, `assets/`: GitHub Pages frontend.
+- `worker/`: Cloudflare Worker API and DNS inspection engine.
 
 ## Frontend deployment
 
-GitHub Pages is configured to publish the `main` branch from the repository root.
+GitHub Pages publishes the `main` branch from the repository root.
 
 Live URL: https://listechhub.github.io/TIP/
 
@@ -41,9 +41,9 @@ window.TIP_CONFIG = {
 
 ## Cloudflare Worker deployment
 
-The Worker configuration is in `worker/wrangler.toml` and its deployed name is `tip`.
+The Worker configuration is in `worker/wrangler.toml`; deployed Worker name is `tip`.
 
-For a Cloudflare Workers Builds integration, use:
+For Cloudflare Workers Builds:
 
 - Repository: `listechhub/TIP`
 - Production branch: `main`
@@ -51,42 +51,34 @@ For a Cloudflare Workers Builds integration, use:
 - Build command: leave blank
 - Deploy command: `npm run deploy`
 
-The Worker uses encrypted secrets. Configure these in Cloudflare Worker settings; do not add keys to GitHub or frontend files:
+Configure provider keys as encrypted Cloudflare Worker secrets only. Never add API keys to GitHub or frontend files:
 
 - `VIRUSTOTAL_API_KEY`
 - `OTX_API_KEY`
-- `ABUSEIPDB_API_KEY`  
-- `URLSCAN_API_KEY`  
-- `ABUSECH_API_KEY` (abuse.ch Auth-Key used for URLhaus and ThreatFox)
-- `RISKRADAR_DNS_API` (Render service base URL, without a path)
-- `RISKRADAR_API_TOKEN` (same value as the Render `TIP_API_TOKEN` environment variable)
+- `ABUSEIPDB_API_KEY`
+- `URLSCAN_API_KEY`
+- `ABUSECH_API_KEY`
+- `NVD_API_KEY` (optional; improves NVD API rate limits)
 
 The allowed frontend origin is configured by `ALLOWED_ORIGIN` in `worker/wrangler.toml`.
+
+## DNS inspection architecture
+
+DNS inspection runs directly from the Cloudflare Worker using Cloudflare DNS-over-HTTPS. There is no separate DNS hosting service, external DNS API token, or Render dependency.
+
+The Worker performs public DNS record queries, basic SPF/DMARC presence checks, optional DKIM selector TXT queries, DNSSEC evidence collection, Certificate Transparency discovery, TLS checks and HTTP security-header inspection. DNSSEC AD-bit and DS/DNSKEY observations are resolver evidence, not a complete independent DNSSEC validation. SPF/DMARC checks are presence checks rather than full policy syntax evaluation.
 
 ## API routes
 
 | Method | Route | Purpose |
 |---|---|---|
 | GET | `/api/health` | Worker health check |
-| GET | `/api/recent` | Placeholder; server-side history is not enabled |
+| GET | `/api/dns/health` | Cloudflare DNS inspection engine status |
+| POST | `/api/dns/inspect` | DNS, TLS, headers and discovery inspection |
 | POST | `/api/lookup` | Query connected threat-intelligence providers |
 | POST | `/api/enrich` | DNS and RDAP enrichment |
-
-POST requests use a JSON body such as:
-
-```json
-{"indicator":"8.8.8.8"}
-```
-
-The Worker validates indicator syntax and queries provider APIs. urlscan.io searches its existing scan index; URLhaus and ThreatFox query their IOC databases. Submitted URLs are treated as indicators; the Worker does not submit them for scanning, open them or crawl their destinations.
-
-## RiskRadar DNS API deployment
-
-The Python API is deployed separately from the Cloudflare Worker using the root-level `render.yaml` Blueprint. Its service root is `riskradar/backend` and its public process health endpoint is `/health`.
-
-Render creates the `TIP_API_TOKEN` secret. Copy that value into the Cloudflare Worker secret `RISKRADAR_API_TOKEN`; set `RISKRADAR_DNS_API` to the Render service base URL (do not append `/health` or an API route). Never place either value in frontend files or commit them to GitHub.
-
-The frontend checks `GET /api/dns/health` on page load. That route passes through the Worker and verifies the Render API token without launching a full DNS scan. DNS inspection is submitted separately to `POST /api/dns/inspect`.
+| POST | `/api/domain-discovery` | Passive related-domain discovery and DNS validation |
+| POST | `/api/related-assess` | Assess discovered related hostnames |
 
 ## Data and privacy notes
 
@@ -95,15 +87,14 @@ The frontend checks `GET /api/dns/health` on page load. That route passes throug
 - The hosting-location feature resolves domains using Cloudflare DNS and sends resolved public IP addresses to public geolocation providers to obtain approximate location/network information.
 - Geolocation is approximate. CDN and cloud IP addresses may identify an edge location rather than the origin server.
 - Provider availability, quotas, coverage and results vary. A missing report is not proof that an indicator is safe.
-- The displayed risk score is a heuristic summary of available provider signals, not a definitive verdict.
+- The displayed risk score is a heuristic summary of available provider signals and infrastructure evidence, not a definitive verdict.
 
 ## Operational security
 
-This is a community investigation tool, not a production-certified security service. CORS is a browser-origin policy, not authentication; it does not prevent direct API calls. Before broad public use, add server-side rate limiting/abuse controls, request timeouts, monitoring, retention/privacy policies and an operational incident process. Corroborate findings before taking action.
-
+This is a community investigation tool, not a production-certified security service. CORS is a browser-origin policy, not authentication; it does not prevent direct API calls. Before broad public use, add server-side rate limiting/abuse controls, monitoring, retention/privacy policies and an operational incident process. Corroborate findings before taking action.
 
 ## Single-input unified analysis
 
-The main search accepts one IPv4/IPv6 address, domain, or HTTP/HTTPS URL. The Cloudflare Worker detects the indicator type and queries the applicable configured threat-intelligence providers in parallel. The frontend also runs DNS and RDAP enrichment for the relevant host. For domain and URL indicators, it automatically submits a passive DNS inspection through the authenticated RiskRadar DNS API and includes the DNS report evidence in the same investigation view. IP indicators receive the applicable IP reputation and infrastructure checks; DNS domain inspection is not run for IP-only indicators.
+The main search accepts one IPv4/IPv6 address, domain, or HTTP/HTTPS URL. The Cloudflare Worker detects the indicator type and queries applicable configured threat-intelligence providers. The frontend also runs DNS and RDAP enrichment for the relevant host. For domain and URL indicators, it runs DNS, TLS, security-header and passive discovery checks through the same Cloudflare Worker and consolidates the evidence into one investigation report. IP indicators receive applicable IP reputation and infrastructure checks; domain DNS inspection is not run for IP-only indicators.
 
-The optional DNS workbench remains available for a separate DNS inspection and user-supplied DKIM selectors. Provider results, enrichment, and DNS evidence remain separated into clearly labelled sections within the consolidated report. Not configured, unavailable, no match, and not run are distinct outcomes and must not be treated as a clean verdict. File-hash analysis is not currently implemented.
+Not configured, unavailable, no match, and not run are distinct outcomes and must not be treated as a clean verdict. File-hash analysis is not currently implemented.
