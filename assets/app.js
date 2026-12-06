@@ -13,7 +13,7 @@
   let enrichmentRequestId = 0;
   let primaryInfrastructureReport = null;
   let activeLookupData = null;
-  window.addEventListener("tip:dns-inspection-complete", event => { primaryInfrastructureReport = event.detail || null; });
+  window.addEventListener("tip:dns-inspection-complete", event => { primaryInfrastructureReport = event.detail || null; renderRemediationSummary(); });
 
   // Prefill an indicator passed from the dashboard; never launch a lookup automatically.
   const requestedIndicator = new URLSearchParams(window.location.search).get("indicator");
@@ -47,6 +47,8 @@
     button.disabled = true;
     primaryInfrastructureReport = null;
     activeLookupData = null;
+    relatedAssessmentResults = [];
+    document.querySelector("#consolidated-remediation-guidance")?.remove();
     button.textContent = "Analyzing…";
     message.textContent = "";
     results.hidden = true;
@@ -484,6 +486,90 @@
     return guidance;
   }
 
+  function renderRemediationSummary() {
+    const resultsRoot = document.querySelector("#results");
+    if (!resultsRoot) return;
+    const previous = document.querySelector("#consolidated-remediation-guidance");
+    if (previous) previous.remove();
+
+    const groups = new Map();
+    const addModules = (modules, asset) => {
+      (Array.isArray(modules) ? modules : []).forEach(module => {
+        const id = module.id ?? "";
+        const name = module.name || "Inspection area";
+        const key = String(id) + "|" + name;
+        if (!groups.has(key)) groups.set(key, { id, name, entries: [] });
+        const level = module.risk_level || module.level || "Not assessed";
+        const findings = Array.isArray(module.findings) && module.findings.length
+          ? module.findings.map(value => typeof value === "string" ? value : (value.title || value.description || JSON.stringify(value)))
+          : (module.summary && !["Not assessed", "Secure"].includes(level) ? [module.summary] : []);
+        groups.get(key).entries.push({ asset, level, findings });
+      });
+    };
+
+    if (primaryInfrastructureReport) {
+      addModules(primaryInfrastructureReport.modules, primaryInfrastructureReport.hostname || primaryInfrastructureReport.domain || (activeLookupData && activeLookupData.canonicalDomain) || "Primary domain");
+    }
+    relatedAssessmentResults.forEach(candidate => {
+      addModules(candidate.infrastructure && candidate.infrastructure.modules, candidate.domain);
+    });
+
+    const panel = document.createElement("section");
+    panel.id = "consolidated-remediation-guidance";
+    panel.className = "consolidated-remediation-guidance";
+    panel.setAttribute("aria-live", "polite");
+    const title = document.createElement("h3");
+    title.textContent = "Remediation & corrective actions";
+    const intro = document.createElement("p");
+    intro.textContent = "Corrective actions are generated from findings in the primary inspection and any discovered DNS-active assets.";
+    panel.append(title, intro);
+
+    const severityOrder = { Critical: 6, Warning: 5, High: 5, Moderate: 4, Informational: 3, Secure: 2, Error: 1, "Not assessed": 0 };
+    let count = 0;
+    Array.from(groups.values()).sort((a,b) => Number(a.id || 0) - Number(b.id || 0)).forEach(group => {
+      const entries = group.entries.filter(entry => entry.findings.length && !["Secure", "Not assessed", "Error"].includes(entry.level));
+      if (!entries.length) return;
+      const findings = entries.flatMap(entry => entry.findings);
+      const actions = remediationForInspection(group.id, findings);
+      if (!actions.length) return;
+      count++;
+      const card = document.createElement("article");
+      card.className = "remediation-action-card";
+      const heading = document.createElement("h4");
+      const priority = entries.reduce((best, entry) => (severityOrder[entry.level] || 0) > (severityOrder[best] || 0) ? entry.level : best, "Informational");
+      heading.textContent = (group.id ? "Inspection " + group.id + " · " : "") + group.name + " · " + priority;
+      card.append(heading);
+      const affected = document.createElement("p");
+      affected.className = "remediation-affected-assets";
+      affected.textContent = "Affected asset(s): " + [...new Set(entries.map(entry => entry.asset))].join(", ");
+      card.append(affected);
+      actions.forEach(action => {
+        const line = document.createElement("p");
+        line.className = "remediation-action";
+        line.textContent = "→ " + action;
+        card.append(line);
+      });
+      panel.append(card);
+    });
+
+    if (count) {
+      const note = document.createElement("p");
+      note.className = "remediation-priority-note";
+      note.textContent = count + " inspection area(s) have recommended corrective actions. Address Critical and Warning findings first, then re-run the inspection to verify the fixes.";
+      panel.append(note);
+    } else {
+      const empty = document.createElement("p");
+      empty.className = "remediation-empty";
+      empty.textContent = primaryInfrastructureReport
+        ? "No actionable remediation findings have been returned by the completed infrastructure checks. Unavailable or not-assessed checks are not treated as secure."
+        : "Remediation guidance will appear here as soon as the primary infrastructure findings are available.";
+      panel.append(empty);
+    }
+
+    const actions = resultsRoot.querySelector(".report-actions");
+    resultsRoot.insertBefore(panel, actions || null);
+  }
+
   function renderConsolidatedRelatedReport(target) {
     const assessments = relatedAssessmentResults.slice();
     if (!target || !assessments.length) return;
@@ -692,6 +778,7 @@
     ].filter((candidate, index, all) => all.findIndex(item => item.domain === candidate.domain) === index);
     relatedAssessmentResults = [];
     if (!candidates.length) {
+      renderRemediationSummary();
       window.dispatchEvent(new CustomEvent("tip:related-assessments-complete", { detail: { assessments: [] } }));
       return;
     }
@@ -734,6 +821,7 @@
     progress.textContent = "Discovered-domain assessment complete: " + completed + " of " + candidates.length +
       " processed · " + failed + " unavailable. Unavailable assessments remain unscored.";
     renderConsolidatedRelatedReport(target);
+    renderRemediationSummary();
   }
 
   async function loadEnrichment(indicator) {
