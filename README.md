@@ -15,7 +15,7 @@ A unified threat-intelligence investigation workspace. Each indicator is organiz
 - DNSSEC resolver evidence (AD bit and DS/DNSKEY visibility); this is not an independent cryptographic chain validation.
 - IANA RDAP bootstrap-based domain and IP registration enrichment.
 - Passive Certificate Transparency discovery, active DNS hostname validation, TLS and HTTP security checks.
-- CVE research candidates and CISA KEV correlation, with affected-version validation limitations clearly identified.
+- CVE research candidates enriched with NVD CPE affected-version metadata, CISA KEV and FIRST.org EPSS prioritization; results remain subject to vendor/build validation.
 - Audit/compliance evidence crosswalks and SOC operational evidence requirements.
 - Approximate IP hosting geolocation and network path visualization.
 - Browser-local investigation history, saved indicators, filtering and JSON/CSV export.
@@ -59,6 +59,8 @@ Configure provider keys as encrypted Cloudflare Worker secrets only. Never add A
 - `URLSCAN_API_KEY`
 - `ABUSECH_API_KEY`
 - `NVD_API_KEY` (optional; improves NVD API rate limits)
+
+No new API key is required for FIRST.org EPSS or the CISA KEV catalog; both are public feeds. EPSS is queried automatically for returned CVE candidates.
 
 The allowed frontend origin is configured by `ALLOWED_ORIGIN` in `worker/wrangler.toml`.
 
