@@ -1,1 +1,0 @@
-"""Passive inspection modules."""

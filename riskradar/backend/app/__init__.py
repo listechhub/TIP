@@ -1,1 +1,0 @@
-"""RiskRadar backend application package."""
