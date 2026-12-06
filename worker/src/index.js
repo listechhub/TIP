@@ -18,7 +18,7 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname === "/api/health" && request.method === "GET") {
-      return json({ ok: true, service: "tip-threat-api", version: "2026-12-06-hardening-v1", time: new Date().toISOString() }, 200, headers);
+      return json({ ok: true, service: "tip-threat-api", version: "2026-12-06-security-expansion-v2", time: new Date().toISOString() }, 200, headers);
     }
     if (url.pathname === "/api/recent" && request.method === "GET") {
       return json({ items: [], note: "Recent indicator storage is not enabled in this starter deployment." }, 200, headers);
@@ -469,10 +469,26 @@ async function inspectCveCandidates(inventory) {
     }
   }
   evidence.candidates = candidates.slice(0, 12);
+  try {
+    const kevResponse = await fetch("https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json", {
+      headers: { accept: "application/json" }, signal: AbortSignal.timeout(8000)
+    });
+    if (!kevResponse.ok) throw new Error("CISA KEV returned HTTP " + kevResponse.status);
+    const kevPayload = await kevResponse.json();
+    const knownIds = new Set((kevPayload.vulnerabilities || []).map(item => String(item.cveID || "").toUpperCase()));
+    evidence.kev = { status: "available", catalog_version: kevPayload.catalogVersion || null, date_released: kevPayload.dateReleased || null, matched_candidates: [] };
+    evidence.candidates.forEach(item => {
+      item.cisa_kev_listed = Boolean(item.cve_id && knownIds.has(item.cve_id.toUpperCase()));
+      if (item.cisa_kev_listed) evidence.kev.matched_candidates.push(item.cve_id);
+    });
+  } catch {
+    evidence.kev = { status: "unavailable", matched_candidates: [] };
+    evidence.limitations.push("CISA KEV catalog could not be retrieved during this inspection.");
+  }
   evidence.limitations.push("NVD keyword matches are research candidates only. TIP does not currently resolve exact CPEs or evaluate every affected-version range, backport or vendor advisory.");
   evidence.limitations.push("Public metadata may be incomplete or intentionally hidden. Confirm the deployed software inventory with the asset owner before prioritizing a CVE.");
   if (errors.length) evidence.limitations.push(...errors);
-  const findings = candidates.slice(0, 8).map(item => item.cve_id + " candidate for " + item.product + " " + item.observed_version + "; verify affected-version applicability before treating as a vulnerability.");
+  const findings = candidates.slice(0, 8).map(item => item.cve_id + (item.cisa_kev_listed ? " is listed in CISA KEV; " : " candidate; ") + "product/version match for " + item.product + " " + item.observed_version + " still requires vendor/CPE applicability validation.");
   return {
     status: errors.length ? "partial" : "informational",
     summary: inventory.length + " versioned product signal(s) observed; " + candidates.length + " NVD keyword candidate(s) returned. Applicability is not confirmed.",
