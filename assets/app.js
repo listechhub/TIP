@@ -102,6 +102,7 @@
         if (dnsMessage) dnsMessage.textContent = "The DNS inspection module did not load. Refresh the page and try again.";
       }
       await Promise.allSettled(tasks);
+      if (data.relatedDomainDiscovery) await assessRelatedDomains(data);
       setAnalysisProgress("report", "Finalizing the risk assessment and assembling the report…");
       results.hidden = false;
       hideAnalysisProgress();
@@ -284,78 +285,7 @@
         (Number(related.inactiveTldCount) || 0) + " non-resolving TLD candidate(s) and " +
         (Number(related.inactiveSubdomainCount) || 0) + " non-resolving subdomain(s). DNS resolution confirms an active DNS name, not that its website is reachable.";
       discoveryList.append(activityNote);
-      (data.relatedDomainResults || []).forEach(candidate => {
-        const assessment = candidate.riskAssessment || {};
-        const composite = candidate.compositeRisk || {};
-        const infrastructure = candidate.infrastructure || {};
-        const row = document.createElement("article");
-        row.className = "source related-assessment-card";
-        const left = document.createElement("div");
-        const heading = document.createElement("b");
-        heading.textContent = candidate.category + " · " + candidate.domain;
-        const detail = document.createElement("p");
-        detail.textContent = "Provider reputation: " +
-          (assessment.score == null ? "Insufficient data" : (assessment.level || "Unclassified") + " · " + assessment.score + "/100") +
-          " · Infrastructure risk: " + (composite.infrastructureRisk == null ? "Insufficient data" : composite.infrastructureRisk + "/100") +
-          " · Composite security risk: " + (composite.score == null ? "Insufficient data" : composite.level + " · " + composite.score + "/100");
-        left.append(heading, detail);
-        const right = document.createElement("div");
-        right.className = "value";
-        right.textContent = composite.score == null ? "Not scored" : composite.score + "/100";
-        row.append(left, right);
-        discoveryList.append(row);
-
-        const report = document.createElement("details");
-        report.className = "related-assessment-details";
-        const reportSummary = document.createElement("summary");
-        reportSummary.textContent = "View full assessment · Provider, infrastructure & composite evidence";
-        report.append(reportSummary);
-
-        const scoreLine = document.createElement("p");
-        scoreLine.textContent = "Composite: " + (composite.score == null ? "Insufficient evidence" : composite.score + "/100 · " + composite.level) +
-          " | Provider reputation: " + (assessment.score == null ? "Not scored" : assessment.score + "/100") +
-          " | Infrastructure risk: " + (composite.infrastructureRisk == null ? "Not scored" : composite.infrastructureRisk + "/100");
-        report.append(scoreLine);
-
-        const providerHeading = document.createElement("h4");
-        providerHeading.textContent = "Provider reputation evidence";
-        report.append(providerHeading);
-        (candidate.sources || []).forEach(source => {
-          const p = document.createElement("p");
-          p.textContent = (source.name || "Provider") + ": " + (source.error || source.summary || source.status || "No summary returned.");
-          report.append(p);
-        });
-
-        const infrastructureHeading = document.createElement("h4");
-        infrastructureHeading.textContent = "Infrastructure risk · " + (infrastructure.overall_status || "not available");
-        report.append(infrastructureHeading);
-        const engines = infrastructure.engines || {};
-        ["cloudflare","render"].forEach(key => {
-          const engine = engines[key] || {};
-          const p = document.createElement("p");
-          p.textContent = (engine.name || key) + ": " + (engine.status || "unavailable") +
-            (engine.error ? " · " + engine.error : "");
-          report.append(p);
-        });
-        const modules = Array.isArray(infrastructure.modules) ? infrastructure.modules : [];
-        modules.forEach(module => {
-          const p = document.createElement("p");
-          const evidence = Array.isArray(module.findings) && module.findings.length ? module.findings.join(" · ") : (module.summary || "");
-          p.textContent = (module.name || "Inspection module") + " — " + (module.risk_level || "Not assessed") + (evidence ? ": " + evidence : "");
-          report.append(p);
-        });
-        if (infrastructure.validation) {
-          const coverage = document.createElement("p");
-          coverage.textContent = "Infrastructure coverage: " + (infrastructure.validation.assessed_modules || 0) + "/" +
-            (infrastructure.validation.total_modules || 0) + " modules assessed.";
-          report.append(coverage);
-        }
-        const limitations = document.createElement("p");
-        limitations.className = "domain-discovery-notice";
-        limitations.textContent = "Assessment applies only to " + candidate.domain + ". Error and Not assessed checks are excluded from risk scoring, not counted as passing. DNS validation confirms name resolution, not website reachability.";
-        report.append(limitations);
-        discoveryList.append(report);
-      });
+      (data.relatedDomainResults || []).forEach(candidate => appendRelatedAssessment(candidate, discoveryList));
     }
     if (data.inputMode === "subdomain_wildcard") {
       if (domainDiscoveryPanel) domainDiscoveryPanel.hidden = false;
@@ -491,6 +421,129 @@
     renderDashboard();
   }
 
+
+  function appendRelatedAssessment(candidate, target) {
+
+        const assessment = candidate.riskAssessment || {};
+        const composite = candidate.compositeRisk || {};
+        const infrastructure = candidate.infrastructure || {};
+        const row = document.createElement("article");
+        row.className = "source related-assessment-card";
+        const left = document.createElement("div");
+        const heading = document.createElement("b");
+        heading.textContent = candidate.category + " · " + candidate.domain;
+        const detail = document.createElement("p");
+        detail.textContent = "Provider reputation: " +
+          (assessment.score == null ? "Insufficient data" : (assessment.level || "Unclassified") + " · " + assessment.score + "/100") +
+          " · Infrastructure risk: " + (composite.infrastructureRisk == null ? "Insufficient data" : composite.infrastructureRisk + "/100") +
+          " · Composite security risk: " + (composite.score == null ? "Insufficient data" : composite.level + " · " + composite.score + "/100");
+        left.append(heading, detail);
+        const right = document.createElement("div");
+        right.className = "value";
+        right.textContent = composite.score == null ? "Not scored" : composite.score + "/100";
+        row.append(left, right);
+        target.append(row);
+
+        const report = document.createElement("details");
+        report.className = "related-assessment-details";
+        const reportSummary = document.createElement("summary");
+        reportSummary.textContent = "View full assessment · Provider, infrastructure & composite evidence";
+        report.append(reportSummary);
+
+        const scoreLine = document.createElement("p");
+        scoreLine.textContent = "Composite: " + (composite.score == null ? "Insufficient evidence" : composite.score + "/100 · " + composite.level) +
+          " | Provider reputation: " + (assessment.score == null ? "Not scored" : assessment.score + "/100") +
+          " | Infrastructure risk: " + (composite.infrastructureRisk == null ? "Not scored" : composite.infrastructureRisk + "/100");
+        report.append(scoreLine);
+
+        const providerHeading = document.createElement("h4");
+        providerHeading.textContent = "Provider reputation evidence";
+        report.append(providerHeading);
+        (candidate.sources || []).forEach(source => {
+          const p = document.createElement("p");
+          p.textContent = (source.name || "Provider") + ": " + (source.error || source.summary || source.status || "No summary returned.");
+          report.append(p);
+        });
+
+        const infrastructureHeading = document.createElement("h4");
+        infrastructureHeading.textContent = "Infrastructure risk · " + (infrastructure.overall_status || "not available");
+        report.append(infrastructureHeading);
+        const engines = infrastructure.engines || {};
+        ["cloudflare","render"].forEach(key => {
+          const engine = engines[key] || {};
+          const p = document.createElement("p");
+          p.textContent = (engine.name || key) + ": " + (engine.status || "unavailable") +
+            (engine.error ? " · " + engine.error : "");
+          report.append(p);
+        });
+        const modules = Array.isArray(infrastructure.modules) ? infrastructure.modules : [];
+        modules.forEach(module => {
+          const p = document.createElement("p");
+          const evidence = Array.isArray(module.findings) && module.findings.length ? module.findings.join(" · ") : (module.summary || "");
+          p.textContent = (module.name || "Inspection module") + " — " + (module.risk_level || "Not assessed") + (evidence ? ": " + evidence : "");
+          report.append(p);
+        });
+        if (infrastructure.validation) {
+          const coverage = document.createElement("p");
+          coverage.textContent = "Infrastructure coverage: " + (infrastructure.validation.assessed_modules || 0) + "/" +
+            (infrastructure.validation.total_modules || 0) + " modules assessed.";
+          report.append(coverage);
+        }
+        const limitations = document.createElement("p");
+        limitations.className = "domain-discovery-notice";
+        limitations.textContent = "Assessment applies only to " + candidate.domain + ". Error and Not assessed checks are excluded from risk scoring, not counted as passing. DNS validation confirms name resolution, not website reachability.";
+        report.append(limitations);
+        target.append(report);
+      });
+  }
+
+  async function assessRelatedDomains(data) {
+    const related = data.relatedDomainDiscovery;
+    if (!related) return;
+    const candidates = [
+      ...(related.exactTldCandidates || []).map(domain => ({ domain, category: "Exact-name TLD" })),
+      ...(related.subdomains || []).map(domain => ({ domain, category: "Active subdomain" }))
+    ];
+    if (!candidates.length) return;
+    const target = document.querySelector("#domain-discovery-results");
+    if (!target) return;
+    const progress = document.createElement("p");
+    progress.className = "domain-discovery-notice";
+    progress.textContent = "Full assessments queued for " + candidates.length + " DNS-active domain(s).";
+    target.append(progress);
+    let completed = 0;
+    let failed = 0;
+    const batchSize = 2;
+    for (let offset = 0; offset < candidates.length; offset += batchSize) {
+      const batch = candidates.slice(offset, offset + batchSize);
+      await Promise.all(batch.map(async candidate => {
+        try {
+          const response = await fetch(apiBase + "/api/related-assess", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(candidate)
+          });
+          const payload = await response.json().catch(() => ({}));
+          if (!response.ok || !payload.assessment) throw new Error(payload.error || "HTTP " + response.status);
+          appendRelatedAssessment(payload.assessment, target);
+        } catch (error) {
+          failed++;
+          const issue = document.createElement("p");
+          issue.className = "domain-discovery-notice";
+          issue.textContent = candidate.domain + " — assessment unavailable: " + (error.message || "request failed") + ". This is not a clean result.";
+          target.append(issue);
+        } finally {
+          completed++;
+          progress.textContent = "Full assessments completed: " + completed + " of " + candidates.length +
+            " · Failed or timed out: " + failed + ".";
+          setAnalysisProgress("infrastructure", "Assessing discovered domains: " + completed + " of " + candidates.length +
+            " completed" + (failed ? " · " + failed + " unavailable" : "") + "…");
+        }
+      }));
+    }
+    progress.textContent = "Discovered-domain assessment complete: " + completed + " of " + candidates.length +
+      " processed · " + failed + " unavailable. Each unavailable assessment remains unscored.";
+  }
 
   async function loadEnrichment(indicator) {
     const requestId = ++enrichmentRequestId;
