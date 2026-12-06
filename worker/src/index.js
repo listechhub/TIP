@@ -437,12 +437,14 @@ function evaluateNvdCpeApplicability(configurations, inventoryItem) {
       if (!accepted.includes(identity)) continue;
       const cpeVersion = parts[5] || "*";
       const observed = inventoryItem.version;
-      let inRange = cpeVersion === "*" || cpeVersion === "-" || cpeVersion === observed;
-      if (match.versionStartIncluding && compare(observed, match.versionStartIncluding) >= 0) inRange = true;
-      if (match.versionStartExcluding && compare(observed, match.versionStartExcluding) > 0) inRange = true;
-      if (match.versionEndIncluding && compare(observed, match.versionEndIncluding) <= 0) inRange = true;
-      if (match.versionEndExcluding && compare(observed, match.versionEndExcluding) < 0) inRange = true;
-      const hasBounds = Boolean(match.versionStartIncluding || match.versionStartExcluding || match.versionEndIncluding || match.versionEndExcluding);
+      const hasStart = Boolean(match.versionStartIncluding || match.versionStartExcluding);
+      const hasEnd = Boolean(match.versionEndIncluding || match.versionEndExcluding);
+      const hasBounds = hasStart || hasEnd;
+      let inRange = hasBounds ? true : (cpeVersion === "*" || cpeVersion === "-" || cpeVersion === observed);
+      if (match.versionStartIncluding && compare(observed, match.versionStartIncluding) < 0) inRange = false;
+      if (match.versionStartExcluding && compare(observed, match.versionStartExcluding) <= 0) inRange = false;
+      if (match.versionEndIncluding && compare(observed, match.versionEndIncluding) > 0) inRange = false;
+      if (match.versionEndExcluding && compare(observed, match.versionEndExcluding) >= 0) inRange = false;
       if (inRange && (hasBounds || cpeVersion === observed || cpeVersion === "*" || cpeVersion === "-")) matches.push(match);
     }
     for (const child of node.nodes || node.children || []) walk(child);
