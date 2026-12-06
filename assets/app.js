@@ -11,6 +11,9 @@
   const MAX_SAVED = 100;
   let currentIndicator = null;
   let enrichmentRequestId = 0;
+  let primaryInfrastructureReport = null;
+  let activeLookupData = null;
+  window.addEventListener("tip:dns-inspection-complete", event => { primaryInfrastructureReport = event.detail || null; });
 
   // Prefill an indicator passed from the dashboard; never launch a lookup automatically.
   const requestedIndicator = new URLSearchParams(window.location.search).get("indicator");
@@ -42,6 +45,8 @@
     }
 
     button.disabled = true;
+    primaryInfrastructureReport = null;
+    activeLookupData = null;
     button.textContent = "Analyzing…";
     message.textContent = "";
     results.hidden = true;
@@ -64,6 +69,7 @@
       if (!data || !Array.isArray(data.sources) || !data.indicator) {
         throw new Error("The API response is missing expected lookup data. Check the Worker deployment.");
       }
+      activeLookupData = data;
       render(data);
       // Keep the newly rendered report hidden until every applicable investigation
       // request has settled, so stale/partial content cannot be mistaken for final output.
@@ -455,6 +461,12 @@
     report.append(heading, intro);
 
     const providerGroups = new Map();
+    const primaryDomain = activeLookupData && (activeLookupData.canonicalDomain || activeLookupData.hostname || activeLookupData.indicator) || "Primary indicator";
+    (activeLookupData && activeLookupData.sources || []).forEach(source => {
+      const key = source.name || "Threat intelligence provider";
+      if (!providerGroups.has(key)) providerGroups.set(key, []);
+      providerGroups.get(key).push({ domain: primaryDomain, detail: source.error || source.summary || source.status || "No summary returned." });
+    });
     assessments.forEach(candidate => {
       (candidate.sources || []).forEach(source => {
         const key = source.name || "Threat intelligence provider";
@@ -486,6 +498,14 @@
     report.append(providerSection);
 
     const moduleGroups = new Map();
+    if (primaryInfrastructureReport && Array.isArray(primaryInfrastructureReport.modules)) {
+      primaryInfrastructureReport.modules.forEach(module => {
+        const key = String(module.id ?? "") + "|" + String(module.name || "Inspection area");
+        if (!moduleGroups.has(key)) moduleGroups.set(key, { id: module.id, name: module.name || "Inspection area", entries: [] });
+        const findings = Array.isArray(module.findings) && module.findings.length ? module.findings : [module.summary || module.status || "No detailed evidence returned."];
+        moduleGroups.get(key).entries.push({ domain: primaryInfrastructureReport.domain || primaryDomain, level: module.risk_level || "Not assessed", findings });
+      });
+    }
     assessments.forEach(candidate => {
       const modules = candidate.infrastructure && Array.isArray(candidate.infrastructure.modules)
         ? candidate.infrastructure.modules : [];
