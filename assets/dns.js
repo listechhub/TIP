@@ -193,16 +193,21 @@
     const cveEvidence = cveModule?.evidence || {};
     if (Array.isArray(cveEvidence.candidates) && cveEvidence.candidates.length) {
       moduleSection.append(node("h4", "", "CVE research candidates · applicability not confirmed"));
+      moduleSection.append(node("p", "empty-history", "CVE entries are research candidates unless an observed product/version matches NVD CPE affected-version metadata. Even a range match requires vendor-advisory and deployed-build confirmation."));
       moduleSection.append(table(
-        ["CVE", "Product / observed version", "CVSS", "CISA KEV", "Description"],
+        ["CVE", "Observed product / version", "CVSS", "EPSS probability", "CISA KEV", "CPE applicability", "Priority", "Description"],
         cveEvidence.candidates.map(item => [
           item.cve_id || "—",
           item.product + " " + item.observed_version,
           item.cvss_score == null ? "—" : item.cvss_score + (item.cvss_severity ? " · " + item.cvss_severity : ""),
+          item.epss_score == null ? "Unavailable" : (item.epss_score * 100).toFixed(2) + "% · " + (item.epss_percentile == null ? "—" : (item.epss_percentile * 100).toFixed(1) + " percentile"),
           item.cisa_kev_listed ? "Listed" : "Not listed",
+          item.cpe_applicability === "affected_version_range_match" ? "Affected range match" : item.cpe_applicability === "no_matching_affected_cpe_range" ? "No matching CPE range" : "Not evaluated",
+          item.priority || "Research candidate",
           item.description || "No English description returned."
         ])
       ));
+      if (cveEvidence.epss) moduleSection.append(node("p", "empty-history", "EPSS source: FIRST.org · Status: " + cveEvidence.epss.status + (cveEvidence.epss.date ? " · Data date: " + cveEvidence.epss.date : "")));
     }
     (cveEvidence.limitations || []).forEach(note => moduleSection.append(node("p", "empty-history", note)));
 
