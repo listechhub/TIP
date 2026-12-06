@@ -371,6 +371,17 @@ async function inspectRemainingModules(domain, headerResult, subdomainResult, cl
     return { risk_level: "Informational", validation_status: "Evidence available", risk_reason: "Evidence was returned, but this module does not have enough passing checks to claim the asset is secure." };
   };
   modules.forEach(module => Object.assign(module, classify(module)));
+  modules.push({
+    id: 24,
+    name: "SOC Readiness & Operational Controls",
+    status: "not_assessed",
+    summary: "Internal SOC capabilities cannot be verified from a public website scan. Requires organization-provided evidence or connected SIEM, ticketing, identity, change-management and incident-response systems.",
+    findings: [],
+    evidence: { required_evidence: ["Asset inventory and ownership", "Centralized logging and retention", "Detection use cases and alert triage", "Incident response plan and exercise records", "Identity and access reviews", "Change and vulnerability remediation records", "Backup and recovery testing", "Vendor and risk management evidence"], status: "not_assessed" }
+  });
+  modules[modules.length - 1].risk_level = "Not assessed";
+  modules[modules.length - 1].validation_status = "Not assessed";
+  modules[modules.length - 1].risk_reason = modules[modules.length - 1].summary;
   const compliance = buildFrameworkMappings(modules);
   modules.push({
     id: 23,
@@ -379,14 +390,6 @@ async function inspectRemainingModules(domain, headerResult, subdomainResult, cl
     summary: "Technical evidence mapped to OWASP ASVS, NIST CSF 2.0, ISO/IEC 27001:2022, SOC 2 Trust Services Criteria, CIS Controls v8 and HITRUST CSF. This is a technical evidence crosswalk, not a compliance attestation.",
     findings: compliance.frameworks.map(item => item.framework + ": " + item.evidence_available + " mapped technical evidence area(s); " + item.not_assessed + " control area(s) require additional evidence."),
     evidence: compliance
-  });
-  modules.push({
-    id: 24,
-    name: "SOC Readiness & Operational Controls",
-    status: "not_assessed",
-    summary: "Internal SOC capabilities cannot be verified from a public website scan. Requires organization-provided evidence or connected SIEM, ticketing, identity, change-management and incident-response systems.",
-    findings: [],
-    evidence: { required_evidence: ["Asset inventory and ownership", "Centralized logging and retention", "Detection use cases and alert triage", "Incident response plan and exercise records", "Identity and access reviews", "Change and vulnerability remediation records", "Backup and recovery testing", "Vendor and risk management evidence"], status: "not_assessed" }
   });
   modules.forEach(module => { if (!module.risk_level) Object.assign(module, classify(module)); });
   const riskCounts = modules.reduce((counts, module) => {
@@ -527,7 +530,8 @@ function buildFrameworkMappings(modules) {
     { area: "TLS, transport and web hardening", moduleIds: [3, 4, 5, 20], controls: { "OWASP ASVS": ["V9 Communications", "V14 Configuration"], "NIST CSF 2.0": ["PR.DS", "PR.PS"], "ISO/IEC 27001:2022": ["A.8.20 Network security", "A.8.24 Use of cryptography"], "SOC 2": ["CC6.1", "CC6.7"], "CIS Controls v8": ["4 Secure Configuration", "3 Data Protection"], "HITRUST CSF": ["Transmission Protection", "Endpoint and Web Application Protection"] } },
     { area: "Software inventory and vulnerability management", moduleIds: [9, 10, 21], controls: { "OWASP ASVS": ["V1 Architecture", "V14 Configuration"], "NIST CSF 2.0": ["ID.AM", "ID.RA", "PR.PS"], "ISO/IEC 27001:2022": ["A.8.8 Management of technical vulnerabilities"], "SOC 2": ["CC7.1", "CC7.2"], "CIS Controls v8": ["2 Inventory and Control of Software Assets", "7 Continuous Vulnerability Management"], "HITRUST CSF": ["Vulnerability Management", "Configuration Management"] } },
     { area: "Threat intelligence and external exposure", moduleIds: [6, 13, 15, 16, 22], controls: { "OWASP ASVS": ["V1 Architecture", "V14 Configuration"], "NIST CSF 2.0": ["ID.RA", "DE.CM"], "ISO/IEC 27001:2022": ["A.8.16 Monitoring activities", "A.8.20 Network security"], "SOC 2": ["CC3.2", "CC7.1"], "CIS Controls v8": ["7 Continuous Vulnerability Management", "13 Network Monitoring and Defense"], "HITRUST CSF": ["Threat Monitoring", "Risk Management"] } },
-    { area: "Identity, privacy, application and data protection", moduleIds: [5, 6, 17, 18, 19], controls: { "OWASP ASVS": ["V2 Authentication", "V3 Session Management", "V4 Access Control", "V8 Data Protection"], "NIST CSF 2.0": ["PR.AA", "PR.DS"], "ISO/IEC 27001:2022": ["A.5.15 Access control", "A.8.11 Data masking", "A.8.12 Data leakage prevention"], "SOC 2": ["CC6.1", "CC6.2", "C1.1"], "CIS Controls v8": ["5 Account Management", "6 Access Control Management", "3 Data Protection"], "HITRUST CSF": ["Access Control", "Privacy and Data Protection"] } }
+    { area: "Identity, privacy, application and data protection", moduleIds: [5, 6, 17, 18, 19], controls: { "OWASP ASVS": ["V2 Authentication", "V3 Session Management", "V4 Access Control", "V8 Data Protection"], "NIST CSF 2.0": ["PR.AA", "PR.DS"], "ISO/IEC 27001:2022": ["A.5.15 Access control", "A.8.11 Data masking", "A.8.12 Data leakage prevention"], "SOC 2": ["CC6.1", "CC6.2", "C1.1"], "CIS Controls v8": ["5 Account Management", "6 Access Control Management", "3 Data Protection"], "HITRUST CSF": ["Access Control", "Privacy and Data Protection"] } },
+    { area: "SOC monitoring and incident response operations", moduleIds: [24], controls: { "OWASP ASVS": ["V16 Security Logging and Error Handling"], "NIST CSF 2.0": ["GV.OV", "DE.CM", "DE.AE", "RS.MA", "RS.AN", "RS.CO", "RC.RP"], "ISO/IEC 27001:2022": ["A.5.24 Incident management planning", "A.8.15 Logging", "A.8.16 Monitoring activities"], "SOC 2": ["CC7.2", "CC7.3", "CC7.4", "CC8.1"], "CIS Controls v8": ["8 Audit Log Management", "13 Network Monitoring and Defense", "17 Incident Response Management"], "HITRUST CSF": ["Incident Management", "Security Operations", "Logging and Monitoring"] } }
   ];
   const frameworks = ["OWASP ASVS", "NIST CSF 2.0", "ISO/IEC 27001:2022", "SOC 2", "CIS Controls v8", "HITRUST CSF"].map(framework => {
     const controls = areas.flatMap(area => (area.controls[framework] || []).map(control => {
