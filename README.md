@@ -114,7 +114,7 @@ Deep Search is a separate domain-exposure workspace and report. Its public-sourc
 
 Optional Cloudflare Worker secrets:
 - `URLSCAN_API_KEY`: searches public urlscan.io scan metadata. Account access and provider quotas/terms apply.
-- `GITHUB_TOKEN`: authenticated GitHub code search, restricted to public repositories. Use a least-privilege token; GitHub search quotas apply. (The token-free public-search fallback is being evaluated separately.)
+- `GITHUB_TOKEN`: optional authenticated GitHub public code search. Without this secret, Deep Search falls back to unauthenticated GitHub repository search over README metadata; it does not download repository files or expose secret values. GitHub's anonymous search quota is limited, so rate-limited responses are reported as unavailable.
 
 Common Crawl document URL indexing is queried without an API key and is subject to archive coverage and rate limits.
 

@@ -52,38 +52,33 @@
   }
   function appendData(section, data) {
     if (!data) return;
-    if (section.id === "documents" && Array.isArray(data.diagnostics) && data.diagnostics.length) {
+    if (Array.isArray(data.diagnostics) && data.diagnostics.length) {
       const diagnostics = el("details", "deep-diagnostics");
       diagnostics.append(el("summary", "", "Source diagnostics"));
       const diagnosticList = el("ul");
       data.diagnostics.forEach(message => diagnosticList.append(el("li", "", message)));
+      if (data.retry_at) diagnosticList.append(el("li", "", "Retry after: " + data.retry_at));
       diagnostics.append(diagnosticList);
       section.append(diagnostics);
     }
-    if (section.id === "public-disclosures" && Array.isArray(data.results)) {
-      section.append(el("p", "deep-source", "Public reporting leads: " + data.results.length + " · Search window: " + (data.query_window || "not specified")));
-      const list = el("ul");
-      data.results.forEach(item => {
-        const li = el("li");
-        if (item.url) {
-          const link = el("a", "", item.title || "Public incident report");
-          link.href = item.url; link.target = "_blank"; link.rel = "noopener noreferrer";
-          li.append(link);
-        } else li.append(el("span", "", item.title || "Public incident report"));
-        const meta = [item.publisher, item.published_at, item.source_country, item.language, "Unverified reporting lead"].filter(Boolean).join(" · ");
-        if (meta) li.append(el("small", "deep-source", meta));
-        list.append(li);
-      });
-      if (data.results.length) section.append(list);
-      else section.append(el("p", "", "No matching public reporting references were returned by this source."));
-      if (Array.isArray(data.diagnostics) && data.diagnostics.length) {
-        const diagnostics = el("details", "deep-diagnostics");
-        diagnostics.append(el("summary", "", "Source diagnostics"));
-        const diagnosticList = el("ul");
-        data.diagnostics.forEach(message => diagnosticList.append(el("li", "", message)));
-        diagnostics.append(diagnosticList);
-        section.append(diagnostics);
-      }
+    if (section.id === "public-disclosures") {
+      const results = Array.isArray(data.results) ? data.results : [];
+      section.append(el("p", "deep-source", "Public reporting leads: " + results.length + " · Search window: " + (data.query_window || "not specified")));
+      if (results.length) {
+        const list = el("ul");
+        results.forEach(item => {
+          const li = el("li");
+          if (item.url) {
+            const link = el("a", "", item.title || "Public incident report");
+            link.href = item.url; link.target = "_blank"; link.rel = "noopener noreferrer";
+            li.append(link);
+          } else li.append(el("span", "", item.title || "Public incident report"));
+          const meta = [item.publisher, item.published_at, item.source_country, item.language, "Unverified reporting lead"].filter(Boolean).join(" · ");
+          if (meta) li.append(el("small", "deep-source", meta));
+          list.append(li);
+        });
+        section.append(list);
+      } else section.append(el("p", "", "No matching public reporting references were returned by this source."));
     } else if (section.id === "infrastructure" && data.records) {
       const list = el("ul");
       Object.entries(data.records).forEach(([type, values]) => {
@@ -101,24 +96,25 @@
       data.subdomains.slice(0,30).forEach(name => list.append(el("li","",name)));
       if (data.count > 30) list.append(el("li","","Showing first 30 of " + data.count + " names."));
       section.append(list);
-    } else if (["public-identities","public-secrets","documents"].includes(section.id) && Array.isArray(data.results)) {
+    } else if (["public-identities","public-secrets","documents"].includes(section.id)) {
+      const results = Array.isArray(data.results) ? data.results : [];
       if (section.id === "public-identities" && data.total !== undefined) section.append(el("p","","Public scan references: " + data.total));
-      if (section.id === "public-secrets" && data.total !== undefined) section.append(el("p","","Public code references: " + data.total));
+      if (section.id === "public-secrets" && data.total !== undefined) section.append(el("p","","Public repository/code references: " + data.total));
       const list = el("ul");
-      data.results.forEach(item => {
+      results.forEach(item => {
         const li = el("li");
         const href = item.reference || item.url;
-        const label = item.title || (item.repository ? item.repository + " / " + item.path : item.url) || "Public source reference";
+        const label = item.title || (item.repository ? item.repository + " / " + (item.path || "") : item.url) || "Public source reference";
         if (href) {
           const link = el("a","",label);
           link.href = href; link.target = "_blank"; link.rel = "noopener noreferrer";
           li.append(link);
         } else li.textContent = label;
-        const meta = [item.repository, item.path, item.captured_at, item.mime_type, item.scanned_at, item.malicious ? "Provider marked malicious" : ""].filter(Boolean).join(" · ");
+        const meta = [item.repository, item.path, item.captured_at, item.mime_type, item.scanned_at, item.updated_at, item.description, item.malicious ? "Provider marked malicious" : ""].filter(Boolean).join(" · ");
         if (meta) li.append(el("small","deep-source",meta));
         list.append(li);
       });
-      if (data.results.length) section.append(list);
+      if (results.length) section.append(list);
       else section.append(el("p","","No public references were returned by this source."));
     }
   }
