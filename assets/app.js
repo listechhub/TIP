@@ -308,8 +308,10 @@
     list.replaceChildren();
     renderDomainDiscovery(data);
     if (data.inputMode === "subdomain_wildcard") {
-      if (domainDiscoveryPanel) domainDiscoveryPanel.hidden = false;
-      renderSubdomainDiscovery("Passive subdomain discovery · " + (data.canonicalDomain || data.hostname), data.subdomainDiscovery, domainDiscoveryList || list);
+      const wildcardPanel = document.querySelector("#scope-domain-discovery");
+      const wildcardList = document.querySelector("#domain-discovery-results");
+      if (wildcardPanel) wildcardPanel.hidden = false;
+      renderSubdomainDiscovery("Passive subdomain discovery · " + (data.canonicalDomain || data.hostname), data.subdomainDiscovery, wildcardList || list);
     }
     if (Array.isArray(data.patternResults) && data.patternResults.length) {
       data.patternResults.forEach(candidate => {
