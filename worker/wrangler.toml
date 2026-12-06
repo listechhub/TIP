@@ -4,7 +4,7 @@ compatibility_date = "2026-11-29"
 
 [vars]
 ALLOWED_ORIGIN = "https://listechhub.github.io"
-TIP_AI_ENABLED = "false"
+TIP_AI_ENABLED = "true"
 
 [previews]
 
