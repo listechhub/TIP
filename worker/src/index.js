@@ -45,7 +45,7 @@ export default {
       if (!isValidDomain(hostname)) return json({ error: "Enter a valid hostname for web and TLS inspection." }, 400, headers);
       const selectors = Array.isArray(body.dkim_selectors) ? body.dkim_selectors.slice(0, 10) : [];
       const [cloudflareResult, subdomainResult, tlsResult, headersResult] = await Promise.all([
-        inspectWithCloudflareDns(domain), discoverSubdomains(domain), inspectSslTls(hostname), inspectHttpSecurityHeaders(hostname)
+        inspectWithCloudflareDns(domain, selectors), discoverSubdomains(domain), inspectSslTls(hostname), inspectHttpSecurityHeaders(hostname)
       ]);
       const moduleInspection = await inspectRemainingModules(hostname, headersResult, subdomainResult, cloudflareResult, tlsResult, env);
       const cloudflareOk = cloudflareResult.status === "available";
@@ -832,7 +832,7 @@ async function discoverSubdomains(domain) {
   }
 }
 
-async function inspectWithCloudflareDns(domain) {
+async function inspectWithCloudflareDns(domain, selectors = []) {
   const types = [
     ["A", 1], ["AAAA", 28], ["MX", 15], ["NS", 2],
     ["TXT", 16], ["SOA", 6], ["CAA", 257], ["DS", 43], ["DNSKEY", 48]
@@ -875,6 +875,20 @@ async function inspectWithCloudflareDns(domain) {
     errors.push("DMARC TXT query failed");
     records.push({ type: "DMARC TXT", status: "error", values: [], error: "Query failed" });
   }
+  const dkimSelectors = [...new Set(selectors.map(value => String(value || "").trim().toLowerCase()).filter(value => /^[a-z0-9_-]{1,63}$/.test(value)))].slice(0, 10);
+  const dkimRecords = await Promise.all(dkimSelectors.map(async selector => {
+    try {
+      const response = await fetch("https://cloudflare-dns.com/dns-query?name=" + encodeURIComponent(selector + "._domainkey." + domain) + "&type=16&do=1", {
+        headers: { "accept": "application/dns-json" }, signal: AbortSignal.timeout(7000)
+      });
+      const payload = await response.json().catch(() => ({}));
+      const answers = Array.isArray(payload.Answer) ? payload.Answer : [];
+      return { type: "DKIM " + selector, status: payload.Status === 0 ? (answers.length ? "found" : "no_record") : "dns_error", rcode: payload.Status, authenticated_data: payload.AD === true, values: answers.map(item => String(item.data || "").slice(0, 1000)), ttl: answers.length ? Number(answers[0].TTL) || null };
+    } catch {
+      return { type: "DKIM " + selector, status: "error", values: [], error: "Query failed" };
+    }
+  }));
+  records.push(...dkimRecords);
   const txt = records.find(item => item.type === "TXT")?.values || [];
   const dmarc = records.find(item => item.type === "DMARC TXT")?.values || [];
   const presence = record => !record || record.status === "error" || record.status === "dns_error"
