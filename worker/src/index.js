@@ -1986,7 +1986,7 @@ async function searchPublicBreachDisclosures(domain) {
       return [...xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi)].slice(0, 10).map(match => {
         const block = match[1];
         const field = name => {
-          const m = block.match(new RegExp("<(?:[\\w.-]+:)?" + name + "\\b[^>]*>([\s\\S]*?)<\\/(?:[\\w.-]+:)?" + name + "\s*>", "i"));
+          const m = block.match(new RegExp("<(?:[\\w.-]+:)?" + name + "\\b[^>]*>([\\s\\S]*?)<\\/(?:[\\w.-]+:)?" + name + "\\s*>", "i"));
           return m ? decode(m[1].replace(/<[^>]+>/g, "")) : "";
         };
         let link = field("link");
