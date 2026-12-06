@@ -460,6 +460,12 @@
       const providerSection = document.querySelector("#scope-provider-results");
       document.querySelector("#results").insertBefore(evidenceSection, providerSection || null);
     }
+    let sectionHeading = evidenceSection.querySelector(":scope > h3");
+    if (!sectionHeading) {
+      sectionHeading = document.createElement("h3");
+      evidenceSection.prepend(sectionHeading);
+    }
+    sectionHeading.textContent = "Unified inspection evidence · grouped by title and category";
     const oldUnified = evidenceSection.querySelector("#consolidated-correlated-evidence");
     if (oldUnified) oldUnified.remove();
     const primaryCopy = evidenceSection.querySelector("#unified-dns-report-copy");
