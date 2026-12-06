@@ -17,6 +17,8 @@
   }
   function reportType(title) {
     const value = String(title || "").toLowerCase();
+    if (/soc readiness|operational control|incident response|security operations/.test(value)) return "soc";
+    if (/compliance|framework|hitrust|iso 27001|nist|soc 2|cis control|owasp/.test(value)) return "compliance";
     if (/cloudflare|render|dns|resolver|dnssec|record/.test(value)) return "dns";
     if (/ssl|tls|certificate|https/.test(value)) return "tls";
     if (/inspection coverage|inspection area/.test(value)) return "coverage";
