@@ -1023,7 +1023,7 @@ async function inspectWithCloudflareDns(domain, selectors = []) {
       });
       const payload = await response.json().catch(() => ({}));
       const answers = Array.isArray(payload.Answer) ? payload.Answer : [];
-      return { type: "DKIM " + selector, status: payload.Status === 0 ? (answers.length ? "found" : "no_record") : "dns_error", rcode: payload.Status, authenticated_data: payload.AD === true, values: answers.map(item => String(item.data || "").slice(0, 1000)), ttl: answers.length ? Number(answers[0].TTL) || null };
+      return { type: "DKIM " + selector, status: payload.Status === 0 ? (answers.length ? "found" : "no_record") : "dns_error", rcode: payload.Status, authenticated_data: payload.AD === true, values: answers.map(item => String(item.data || "").slice(0, 1000)), ttl: answers.length ? (Number(answers[0].TTL) || null) : null };
     } catch {
       return { type: "DKIM " + selector, status: "error", values: [], error: "Query failed" };
     }
