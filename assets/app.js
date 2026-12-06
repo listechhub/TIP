@@ -617,6 +617,53 @@
     });
     report.append(infrastructureSection);
 
+    // Put remediation in a dedicated, visible report panel as well as beside each finding.
+    const visibleRemediation = document.createElement("section");
+    visibleRemediation.id = "consolidated-remediation-guidance";
+    visibleRemediation.className = "consolidated-remediation-guidance";
+    const remediationTitle = document.createElement("h3");
+    remediationTitle.textContent = "Remediation & corrective actions";
+    const remediationIntro = document.createElement("p");
+    remediationIntro.textContent = "Prioritized actions for issues identified across the primary domain and its DNS-active related assets.";
+    visibleRemediation.append(remediationTitle, remediationIntro);
+    let remediationCount = 0;
+    Array.from(moduleGroups.values()).sort((a,b) => Number(a.id || 0) - Number(b.id || 0)).forEach(groupData => {
+      const allFindings = groupData.entries.flatMap(entry => entry.findings);
+      const actionable = !["Secure", "Not assessed", "Error"].includes(
+        groupData.entries.map(entry => entry.level).sort((a,b) => (severityOrder[b] || 0) - (severityOrder[a] || 0))[0] || "Not assessed"
+      );
+      if (!allFindings.length || !actionable) return;
+      const actions = remediationForInspection(groupData.id, allFindings);
+      if (!actions.length) return;
+      remediationCount++;
+      const item = document.createElement("article");
+      item.className = "remediation-action-card";
+      const title = document.createElement("h4");
+      title.textContent = (groupData.id ? "Inspection " + groupData.id + " · " : "") + groupData.name;
+      item.append(title);
+      const affected = document.createElement("p");
+      affected.className = "remediation-affected-assets";
+      affected.textContent = "Affected asset(s): " + [...new Set(groupData.entries.filter(entry => entry.findings.length).map(entry => entry.domain))].join(", ");
+      item.append(affected);
+      actions.forEach(action => {
+        const actionLine = document.createElement("p");
+        actionLine.className = "remediation-action";
+        actionLine.textContent = "→ " + action;
+        item.append(actionLine);
+      });
+      visibleRemediation.append(item);
+    });
+    if (remediationCount) {
+      const priority = document.createElement("p");
+      priority.className = "remediation-priority-note";
+      priority.textContent = remediationCount + " inspection area(s) have recommended corrective actions. Address Critical and Warning findings first, then re-run the inspection to validate the fixes.";
+      visibleRemediation.append(priority);
+      const existingRemediation = document.querySelector("#consolidated-remediation-guidance");
+      if (existingRemediation) existingRemediation.remove();
+      const resultsRoot = document.querySelector("#results");
+      resultsRoot.insertBefore(visibleRemediation, resultsRoot.querySelector(".report-actions"));
+    }
+
     const scoreSection = document.createElement("div");
     scoreSection.className = "consolidated-report-category";
     const scoreTitle = document.createElement("h4");
