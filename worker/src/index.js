@@ -23,7 +23,7 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname === "/api/health" && request.method === "GET") {
-      return json({ ok: true, service: "tip-threat-api", version: "2026-12-06-deepsearch-cloudflare-ai-v14", time: new Date().toISOString() }, 200, headers);
+      return json({ ok: true, service: "tip-threat-api", version: "2026-12-06-deepsearch-progressive-v15", time: new Date().toISOString() }, 200, headers);
     }
     if (url.pathname === "/api/deepsearch" && request.method === "POST") {
       if (origin && origin !== allowed) return json({ error: "Origin not allowed" }, 403, headers);
@@ -37,6 +37,9 @@ export default {
         return json({ error: "Enter a valid registrable root domain (for example, example.com)." }, 400, headers);
       }
       const checkedAt = new Date().toISOString();
+      if ((request.headers.get("accept") || "").includes("text/event-stream")) {
+        return streamDeepSearchReport(domain, env, headers, checkedAt);
+      }
       const [dns, registration, certificates, webReferences, codeReferences, documentReferences, publicBreachReports] = await Promise.all([
         lookupDns(domain),
         lookupRdap(domain, "domain"),
@@ -1727,6 +1730,78 @@ async function searchGithubDomainReferences(domain, env) {
 }
 
 
+function streamDeepSearchReport(domain, env, baseHeaders, checkedAt) {
+  const stream = new ReadableStream({
+    start(controller) {
+      const encoder = new TextEncoder();
+      const send = (event, data) => {
+        try { controller.enqueue(encoder.encode("event: " + event + "\ndata: " + JSON.stringify(data) + "\n\n")); }
+        catch {}
+      };
+      const run = async () => {
+        send("meta", { domain, checked_at: checkedAt, mode: "domain-exposure-intelligence" });
+        const definitions = [
+          ["public-disclosures", "Public breach disclosures & incident reports", () => searchPublicBreachDisclosures(domain)],
+          ["infrastructure", "Domain infrastructure", () => lookupDns(domain)],
+          ["registration", "Domain registration", () => lookupRdap(domain, "domain")],
+          ["certificates", "Certificate & subdomain footprint", () => discoverSubdomains(domain)],
+          ["public-identities", "Public web & identity references", () => searchUrlscanDomain(domain, env)],
+          ["public-secrets", "Public code & exposed-secret references", () => searchGithubDomainReferences(domain, env)],
+          ["documents", "Public documents & information", () => searchCommonCrawlDocuments(domain)]
+        ];
+        const sections = await Promise.all(definitions.map(async ([id, title, lookup]) => {
+          send("progress", { label: "Collecting " + title + "…" });
+          try {
+            const data = await lookup();
+            const status = id === "public-identities" && data.status === "available" ? "partial" : data.status || "unavailable";
+            const source = data.source || (id === "infrastructure" ? "Cloudflare DNS-over-HTTPS" : id === "registration" ? "IANA RDAP" : null);
+            const note = data.note || (
+              id === "public-identities" ? "Public scan metadata only; email addresses and personal identity details are not extracted." :
+              id === "public-secrets" ? "Public code references are leads only. Secret values are never returned; validate findings in the source repository." :
+              id === "documents" ? "Archive index references are historical and do not prove current public availability." : null
+            );
+            const section = { id, title, status, source, data, note };
+            send("section", { section });
+            return section;
+          } catch {
+            const section = { id, title, status: "unavailable", source: null, data: { status: "unavailable", results: [], diagnostics: ["This source check failed unexpectedly; retry this investigation."] }, note: "This source could not complete. Other sections continue independently." };
+            send("section", { section });
+            return section;
+          }
+        }));
+        const threatSection = { id: "threat-correlation", title: "Threat intelligence correlation", status: "not_run", source: null, data: null, note: "Threat reputation checks remain in the separate Analysis Console; Deep Search does not merge its input or report." };
+        sections.push(threatSection);
+        send("section", { section: threatSection });
+        send("progress", { label: "Assessing collected public evidence with Workers AI…" });
+        const aiAssessment = await analyzeDeepSearchWithAI(domain, sections, env);
+        const aiSection = { id: "ai-assessment", title: "AI-assisted evidence assessment", status: aiAssessment.status, source: aiAssessment.source, data: aiAssessment, note: aiAssessment.note || null };
+        sections.push(aiSection);
+        send("section", { section: aiSection });
+        const payload = {
+          domain, checked_at: checkedAt, mode: "domain-exposure-intelligence",
+          summary: {
+            available_sections: sections.filter(item => item.status === "available").length,
+            partial_sections: sections.filter(item => item.status === "partial").length,
+            no_match_sections: sections.filter(item => item.status === "no_match").length,
+            unavailable_sections: sections.filter(item => ["unavailable", "not_available", "not_configured"].includes(item.status)).length,
+            not_run_sections: sections.filter(item => item.status === "not_run").length
+          },
+          sections,
+          privacy: "No passwords, tokens, API keys, credential dumps or secret values are returned or retained. Breach results are aggregate metadata only."
+        };
+        send("complete", payload);
+      };
+      run().catch(() => send("fatal", { message: "Deep Search could not complete the report stream. Please retry." })).finally(() => {
+        try { controller.close(); } catch {}
+      });
+    }
+  });
+  return new Response(stream, {
+    status: 200,
+    headers: { ...baseHeaders, "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store, no-transform", "x-accel-buffering": "no" }
+  });
+}
+
 async function analyzeDeepSearchWithAI(domain, sections, env) {
   if (String(env.TIP_AI_ENABLED || "false").toLowerCase() !== "true") {
     return { status: "not_configured", source: "Cloudflare Workers AI", note: "AI assessment is safely disabled until the Cloudflare account's free-plan quota or AI Gateway spend limit is confirmed. Public-source collection continues normally." };
@@ -1767,10 +1842,10 @@ async function analyzeDeepSearchWithAI(domain, sections, env) {
         { role: "system", content: "You are a cautious cyber threat-intelligence analyst. Be evidence-grounded, concise, and non-speculative." },
         { role: "user", content: prompt }
       ],
-      max_tokens: 600,
+      max_completion_tokens: 600,
       temperature: 0.2
     });
-    const summary = String(response?.response || response?.result?.response || "").trim().slice(0, 6000);
+    const summary = String(response?.response || response?.result?.response || response?.choices?.[0]?.message?.content || response?.result?.choices?.[0]?.message?.content || response?.output_text || "").trim().slice(0, 6000);
     if (!summary) throw new Error("Empty AI response");
     return {
       status: "available", source: "Cloudflare Workers AI (@cf/zai-org/glm-4.7-flash)",
@@ -1778,9 +1853,10 @@ async function analyzeDeepSearchWithAI(domain, sections, env) {
       note: "AI interpretation of public metadata returned by this search. It is not an independent source and does not verify incidents."
     };
   } catch (error) {
-    const reason = String(error?.message || "");
-    const detail = (String(error?.name || "") + " " + reason).toLowerCase();
-    const code = detail.match(/\b(400|401|403|404|408|410|429|500|502|503|504)\b/)?.[1] || "";
+    const reason = String(error?.message || error?.cause?.message || "");
+    const errorCode = String(error?.code || error?.status || error?.cause?.code || error?.cause?.status || "");
+    const detail = (String(error?.name || "") + " " + reason + " " + errorCode).toLowerCase();
+    const code = detail.match(/\b(400|401|403|404|408|410|429|500|502|503|504|3040|5035)\b/)?.[1] || "";
     let explanation = "the inference service could not complete the request";
     if (/quota|neuron|billing|payment|limit|exceed|rate|429/.test(detail)) explanation = "the free daily quota or a rate limit may have been reached";
     else if (/410|5028|deprecated|unknown model|model.*not found/.test(detail)) explanation = "the configured model is unavailable or deprecated";
@@ -1796,7 +1872,7 @@ async function analyzeDeepSearchWithAI(domain, sections, env) {
 async function searchCommonCrawlDocuments(domain) {
   const headers = {
     "accept": "application/json",
-    "user-agent": "TIP-DeepSearch/1.3 (+https://listechhub.github.io/TIP/; public archive metadata lookup)"
+    "user-agent": "TIP-DeepSearch/1.4 (+https://listechhub.github.io/TIP/; public archive metadata lookup)"
   };
   const diagnostics = [];
   const checkedIndexes = [];
@@ -1804,126 +1880,108 @@ async function searchCommonCrawlDocuments(domain) {
   const results = [];
   try {
     const indexesResponse = await fetch("https://index.commoncrawl.org/collinfo.json", {
-      headers,
-      signal: AbortSignal.timeout(12000)
+      headers, signal: AbortSignal.timeout(9000)
     });
     if (!indexesResponse.ok) throw new Error("index catalogue HTTP " + indexesResponse.status);
     const indexes = await indexesResponse.json();
     const usableIndexes = Array.isArray(indexes)
       ? indexes.filter(item => item && /^CC-MAIN-\d{4}-\d{2}$/.test(item.id || "") && item["cdx-api"]).slice(0, 3)
       : [];
-    if (!usableIndexes.length) {
-      diagnostics.push("The Common Crawl catalogue did not return usable CDX endpoints.");
-    } else {
-      const extensions = /\.(?:pdf|docx?|xlsx?|pptx?|csv|txt|xml|json)(?:[?#]|$)/i;
-      for (const index of usableIndexes) {
-        const endpoint = index["cdx-api"];
-        let parsedEndpoint;
-        try { parsedEndpoint = new URL(endpoint); } catch { 
-          diagnostics.push("Invalid CDX endpoint in catalogue for " + index.id + ".");
-          failedIndexes.push(String(index.id));
-          continue;
-        }
-        if (parsedEndpoint.protocol !== "https:" || parsedEndpoint.hostname !== "index.commoncrawl.org") {
-          diagnostics.push("Rejected an unexpected CDX endpoint for " + index.id + ".");
-          failedIndexes.push(String(index.id));
-          continue;
-        }
-        const params = new URLSearchParams({
-          url: "*." + domain,
-          output: "json",
-          filter: "status:200",
-          fl: "url,timestamp,mime,status",
-          collapse: "urlkey",
-          matchType: "domain",
-          limit: "60"
+    if (!usableIndexes.length) diagnostics.push("The Common Crawl catalogue did not return usable CDX endpoints.");
+    const outcomes = await Promise.all(usableIndexes.map(async index => {
+      const endpoint = index["cdx-api"];
+      let parsedEndpoint;
+      try { parsedEndpoint = new URL(endpoint); } catch {
+        return { id: String(index.id), failed: true, diagnostic: "Invalid CDX endpoint in catalogue." };
+      }
+      if (parsedEndpoint.protocol !== "https:" || parsedEndpoint.hostname !== "index.commoncrawl.org") {
+        return { id: String(index.id), failed: true, diagnostic: "Rejected an unexpected CDX endpoint." };
+      }
+      const params = new URLSearchParams({
+        url: domain,
+        output: "json",
+        filter: "status:200",
+        fl: "url,timestamp,mime,status",
+        collapse: "urlkey",
+        matchType: "domain",
+        limit: "60"
+      });
+      params.append("filter", "url:.*\\.(pdf|doc|docx|xls|xlsx|ppt|pptx|csv|txt|xml|json)([?#].*)?$");
+      try {
+        const response = await fetch(endpoint + "?" + params.toString(), {
+          headers, signal: AbortSignal.timeout(10000)
         });
-        try {
-          const response = await fetch(endpoint + "?" + params.toString(), {
-            headers,
-            signal: AbortSignal.timeout(12000)
-          });
-          if (response.status === 404) {
-            // CDX commonly uses 404 for an empty match set for this query.
-            checkedIndexes.push(String(index.id));
-            diagnostics.push("No matching captures returned by " + String(index.id) + " (HTTP 404).");
-            continue;
-          }
-          if (!response.ok) {
-            let detail = "";
-            try { detail = (await response.text()).replace(/\s+/g, " ").slice(0, 120); } catch {}
-            diagnostics.push("HTTP " + response.status + " from " + String(index.id) + (detail ? ": " + detail : ""));
-            failedIndexes.push(String(index.id));
-            continue;
-          }
-          checkedIndexes.push(String(index.id));
-          const body = await response.text();
-          const lines = body.split("\n").filter(Boolean).slice(0, 60);
-          for (const line of lines) {
-            try {
-              const item = JSON.parse(line);
-              if (item.error) continue;
-              const publicUrl = safePublicHttpUrl(item.url);
-              let hostname = "";
-              try { hostname = new URL(publicUrl).hostname.toLowerCase(); } catch {}
-              if (!publicUrl || !(hostname === domain || hostname.endsWith("." + domain)) || !extensions.test(publicUrl)) continue;
-              if (!results.some(existing => existing.url === publicUrl)) {
-                results.push({
-                  url: publicUrl,
-                  captured_at: item.timestamp || null,
-                  mime_type: String(item.mime || "").slice(0, 80),
-                  archive: "Common Crawl " + String(index.id).slice(0, 40)
-                });
-              }
-              if (results.length >= 20) break;
-            } catch { /* Ignore malformed CDX lines. */ }
-          }
-          if (results.length >= 20) break;
-        } catch (error) {
-          diagnostics.push((error?.name === "TimeoutError" ? "Request timed out for " : "Request failed for ") + String(index.id) + ".");
-          failedIndexes.push(String(index.id));
+        if (response.status === 404) {
+          return { id: String(index.id), empty: true, diagnostic: "No matching document captures returned (HTTP 404)." };
+        }
+        if (!response.ok) {
+          let detail = "";
+          try { detail = (await response.text()).replace(/\s+/g, " ").slice(0, 100); } catch {}
+          return { id: String(index.id), failed: true, diagnostic: "HTTP " + response.status + (detail ? ": " + detail : "") };
+        }
+        const body = await response.text();
+        const found = [];
+        for (const line of body.split("\n").filter(Boolean).slice(0, 60)) {
+          try {
+            const item = JSON.parse(line);
+            if (item.error) continue;
+            const publicUrl = safePublicHttpUrl(item.url);
+            let hostname = "";
+            try { hostname = new URL(publicUrl).hostname.toLowerCase(); } catch {}
+            if (!publicUrl || !(hostname === domain || hostname.endsWith("." + domain))) continue;
+            found.push({
+              url: publicUrl, captured_at: item.timestamp || null,
+              mime_type: String(item.mime || "").slice(0, 80),
+              archive: "Common Crawl " + String(index.id).slice(0, 40)
+            });
+          } catch {}
+        }
+        return { id: String(index.id), results: found };
+      } catch (error) {
+        return { id: String(index.id), failed: true, diagnostic: error?.name === "TimeoutError" ? "CDX query timed out." : "CDX connection failed." };
+      }
+    }));
+    for (const outcome of outcomes) {
+      if (outcome.failed) {
+        failedIndexes.push(outcome.id);
+        diagnostics.push(outcome.id + ": " + outcome.diagnostic);
+      } else {
+        checkedIndexes.push(outcome.id);
+        if (outcome.diagnostic) diagnostics.push("No matching captures returned by " + outcome.id + " (" + outcome.diagnostic + ")");
+        for (const item of outcome.results || []) {
+          if (!results.some(existing => existing.url === item.url)) results.push(item);
         }
       }
     }
-
     if (results.length) {
       return {
-        status: "available", source: "Common Crawl public archive index",
-        indexes_checked: checkedIndexes, diagnostics, results,
+        status: failedIndexes.length ? "partial" : "available",
+        source: "Common Crawl public archive index",
+        indexes_checked: checkedIndexes, diagnostics, results: results.slice(0, 20),
         note: "Historical archive URL metadata only. Documents are not downloaded or parsed; archive coverage is incomplete and a listed URL may no longer be public."
       };
     }
-
-    // If Common Crawl is unavailable or returns no document leads, make one
-    // bounded query to the Internet Archive as a separate free archive fallback.
     const archiveFallback = await searchInternetArchiveDocuments(domain, headers);
     const combinedDiagnostics = diagnostics.concat(archiveFallback.diagnostics || []);
     if (archiveFallback.results?.length) {
       return {
         status: failedIndexes.length ? "partial" : "available",
         source: "Common Crawl + Internet Archive public archive metadata",
-        indexes_checked: checkedIndexes,
-        diagnostics: combinedDiagnostics,
+        indexes_checked: checkedIndexes, diagnostics: combinedDiagnostics,
         results: archiveFallback.results,
         note: "Public archive URL metadata from the Internet Archive fallback. Common Crawl may have been unavailable; archive records are historical references, not proof that a document remains publicly accessible. No document contents are downloaded."
       };
     }
     if (failedIndexes.length || archiveFallback.status === "unavailable") {
       return {
-        status: "unavailable",
-        source: "Common Crawl CDX + Internet Archive fallback",
-        results: [],
-        indexes_checked: checkedIndexes,
-        diagnostics: combinedDiagnostics,
+        status: "unavailable", source: "Common Crawl CDX + Internet Archive fallback",
+        results: [], indexes_checked: checkedIndexes, diagnostics: combinedDiagnostics,
         note: "One or more public archive indexes could not be queried and the fallback returned no usable document references. This does not establish that documents are absent."
       };
     }
     return {
-      status: "no_match",
-      source: "Common Crawl + Internet Archive public archive indexes",
-      results: [],
-      indexes_checked: checkedIndexes,
-      diagnostics: combinedDiagnostics,
+      status: "no_match", source: "Common Crawl + Internet Archive public archive indexes",
+      results: [], indexes_checked: checkedIndexes, diagnostics: combinedDiagnostics,
       note: "No matching public document URLs were found in the archive indexes that responded successfully. Coverage is incomplete; this does not prove that no public documents exist."
     };
   } catch (error) {
@@ -1932,18 +1990,14 @@ async function searchCommonCrawlDocuments(domain) {
     const combinedDiagnostics = diagnostics.concat(archiveFallback.diagnostics || []);
     if (archiveFallback.results?.length) {
       return {
-        status: "partial",
-        source: "Internet Archive public archive metadata (Common Crawl fallback)",
-        results: archiveFallback.results,
-        diagnostics: combinedDiagnostics,
+        status: "partial", source: "Internet Archive public archive metadata (Common Crawl fallback)",
+        results: archiveFallback.results, diagnostics: combinedDiagnostics,
         note: "Common Crawl could not be queried; document references are from the Internet Archive fallback only. Records are historical metadata and no document contents are downloaded."
       };
     }
     return {
-      status: "unavailable",
-      source: "Common Crawl CDX + Internet Archive fallback",
-      results: [],
-      diagnostics: combinedDiagnostics,
+      status: "unavailable", source: "Common Crawl CDX + Internet Archive fallback",
+      results: [], diagnostics: combinedDiagnostics,
       note: "Common Crawl and its public archive fallback could not provide usable results. This does not establish that documents are absent."
     };
   }
@@ -1969,7 +2023,7 @@ async function searchInternetArchiveDocuments(domain, headers) {
     params.append("filter", "original:.*\\.(pdf|doc|docx|xls|xlsx|ppt|pptx|csv|txt|xml|json)([?#].*)?$");
     const response = await fetch("https://web.archive.org/cdx/search/cdx?" + params.toString(), {
       headers: { ...headers, "accept": "application/json" },
-      signal: AbortSignal.timeout(12000)
+      signal: AbortSignal.timeout(18000)
     });
     if (!response.ok) {
       diagnostics.push("Internet Archive CDX returned HTTP " + response.status + ".");
@@ -2010,7 +2064,7 @@ async function searchInternetArchiveDocuments(domain, headers) {
       note: "Internet Archive CDX provides historical URL metadata; archived document contents are not downloaded or parsed."
     };
   } catch (error) {
-    diagnostics.push(error?.name === "TimeoutError" ? "Internet Archive CDX request timed out (12-second limit)." : "Internet Archive CDX request failed.");
+    diagnostics.push(error?.name === "TimeoutError" ? "Internet Archive CDX request timed out (18-second limit)." : "Internet Archive CDX request failed.");
     return { status: "unavailable", results: [], diagnostics };
   }
 }
@@ -2023,8 +2077,6 @@ function safePublicHttpUrl(value) {
 }
 
 async function searchPublicBreachDisclosures(domain) {
-  // Public article metadata only. GDELT is primary; Bing News RSS is the first
-  // fallback because Google News RSS may block requests from cloud runtimes.
   const cacheKey = domain.toLowerCase();
   const now = Date.now();
   const cached = publicBreachDisclosureCache.get(cacheKey);
@@ -2032,154 +2084,112 @@ async function searchPublicBreachDisclosures(domain) {
   if (cached && cached.expiresAt > now) return cached.value;
 
   const pending = (async () => {
-    const toResult = (articles, source, notePrefix = "") => {
-      const results = articles.slice(0, 8).map(item => ({
-        title: String(item.title || "Public incident report").replace(/<[^>]*>/g, "").slice(0, 240),
-        url: safePublicHttpUrl(item.url),
-        publisher: String(item.publisher || "").slice(0, 160),
-        published_at: String(item.published_at || "").slice(0, 40),
-        assessment: "unverified_public_reporting"
-      })).filter(item => item.url);
-      return {
-        status: results.length ? "partial" : "no_match",
-        source,
-        result_count: results.length,
-        results,
-        note: results.length
-          ? (notePrefix ? notePrefix + " " : "") + "Public reporting leads mentioning the domain and breach-related terms. These are not proof of compromise; review and corroborate the publisher report."
-          : "No matching public reports were returned. News coverage and indexing are incomplete; this does not prove that no breach occurred."
-      };
-    };
-
-    const parseRss = xml => {
-      const decode = value => String(value || "")
-        .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
-        .replace(/&amp;/g, "&").replace(/&quot;/g, '"')
-        .replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, "<")
-        .replace(/&gt;/g, ">").replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
-        .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16))).trim();
-      return [...xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi)].slice(0, 10).map(match => {
-        const block = match[1];
-        const field = name => {
-          const m = block.match(new RegExp("<(?:[\\w.-]+:)?" + name + "\b[^>]*>([\\s\\S]*?)<\\/(?:[\\w.-]+:)?" + name + "\\s*>", "i"));
-          return m ? decode(m[1].replace(/<[^>]+>/g, "")) : "";
-        };
-        let link = field("link");
-        try {
-          const parsed = new URL(link);
-          const destination = parsed.searchParams.get("url");
-          if (parsed.hostname.endsWith("bing.com") && destination) link = destination;
-        } catch { /* safePublicHttpUrl validates the original link below. */ }
-        return { title: field("title"), url: link, publisher: field("source") || field("Source"), published_at: field("pubDate") };
-      });
-    };
-
     const query = '"' + domain + '" (breach OR ransomware OR cyberattack OR "data leak" OR "data breach" OR "security incident")';
-    const failures = [];
-    try {
-      const params = new URLSearchParams({ query, mode: "ArtList", format: "json", maxrecords: "5", timespan: "3m", sort: "DateDesc" });
-      const response = await fetch("https://api.gdeltproject.org/api/v2/doc/doc?" + params.toString(), {
-        headers: { "accept": "application/json", "user-agent": "TIP-DeepSearch/1.0" },
-        signal: AbortSignal.timeout(9000)
-      });
-      if (response.ok && (response.headers.get("content-type") || "").toLowerCase().includes("json")) {
-        const payload = await response.json();
-        if (payload && Array.isArray(payload.articles)) {
-          const primary = toResult(payload.articles.map(item => ({ title:item.title,url:item.url,publisher:item.domain,published_at:item.seendate })), "GDELT public news index");
-          if (primary.results.length) return primary;
-        } else failures.push("GDELT returned an unexpected response");
-        if (payload && Array.isArray(payload.articles) && !payload.articles.length) failures.push("GDELT returned zero articles");
-      } else failures.push("GDELT HTTP " + response.status);
-    } catch (error) {
-      failures.push(error?.name === "TimeoutError" ? "GDELT timed out" : "GDELT request failed");
-    }
-
-    try {
-      const bingQuery = '"' + domain + '" (breach OR ransomware OR cyberattack OR "data leak" OR "data breach" OR "security incident")';
-      const rssUrl = "https://www.bing.com/news/search?q=" + encodeURIComponent(bingQuery) + "&format=rss&setmkt=en-US";
-      const response = await fetch(rssUrl, {
-        headers: { "accept": "application/rss+xml, application/xml, text/xml", "user-agent": "Mozilla/5.0 (compatible; TIP-DeepSearch/1.0)" },
-        signal: AbortSignal.timeout(9000)
-      });
-      if (!response.ok) throw new Error("HTTP " + response.status);
-      const xml = await response.text();
-      if (!/<item\b/i.test(xml)) throw new Error("No RSS items in response");
-      const fallback = toResult(parseRss(xml), "Bing News public RSS (GDELT fallback)", "GDELT was unavailable or returned no matching articles; Bing News RSS was used.");
-      if (fallback.results.length) return fallback;
-      failures.push("Bing News returned no matching articles");
-    } catch (error) {
-      failures.push(error?.name === "TimeoutError" ? "Bing News timed out" : "Bing News RSS unavailable");
-    }
-
-    try {
-      // Search for reports mentioning the target domain, not only pages hosted by it.
-      const googleQuery = '"' + domain + '" (breach OR ransomware OR cyberattack OR "data leak" OR "data breach" OR "security incident")';
-      const rssUrl = "https://news.google.com/rss/search?q=" + encodeURIComponent(googleQuery) + "&hl=en-US&gl=US&ceid=US:en";
-      const response = await fetch(rssUrl, {
-        headers: { "accept": "application/rss+xml, application/xml, text/xml", "user-agent": "Mozilla/5.0 (compatible; TIP-DeepSearch/1.0)" },
-        signal: AbortSignal.timeout(9000)
-      });
-      if (!response.ok) throw new Error("HTTP " + response.status);
-      const xml = await response.text();
-      if (!/<rss\b|<feed\b/i.test(xml) || !/<item\b/i.test(xml)) throw new Error("No RSS items in response");
-      const fallback = toResult(parseRss(xml), "Google News public RSS (GDELT/Bing fallback)", "GDELT and Bing News did not return usable results; Google News RSS was used.");
-      if (fallback.results.length) return fallback;
-      return { ...fallback, note: "No matching public reports were returned by the available news indexes. Coverage is incomplete; this does not prove that no breach occurred." };
-    } catch (error) {
-      failures.push(error?.name === "TimeoutError" ? "Google News timed out" : "Google News RSS unavailable");
-    }
-
-    // Supplemental public ransomware-claim feed. These are attacker claims,
-    // not verified breach disclosures; never expose onion URLs or credential data.
-    try {
-      const ransomwareUrl = "https://api.ransomware.live/v2/searchvictims/" + encodeURIComponent(domain);
-      const response = await fetch(ransomwareUrl, {
-        headers: { "accept": "application/json", "user-agent": "TIP-DeepSearch/1.0 (public metadata lookup)" },
-        signal: AbortSignal.timeout(7000)
-      });
-      if (!response.ok) {
-        failures.push("Ransomware.live returned HTTP " + response.status);
-      } else {
-        const payload = await response.json();
-        const entries = Array.isArray(payload) ? payload : Array.isArray(payload?.victims) ? payload.victims : [];
-        const matches = entries.filter(item => {
-          const rawCandidate = String(item.domain || item.website || "").trim().toLowerCase();
-          let candidate = rawCandidate;
-          try { candidate = new URL(rawCandidate.includes("://") ? rawCandidate : "https://" + rawCandidate).hostname.toLowerCase(); } catch { candidate = rawCandidate.replace(/^www\./, "").split(/[/:]/)[0]; }
-          return candidate === domain || candidate.endsWith("." + domain);
-        }).slice(0, 8).map(item => {
-          const press = Array.isArray(item.press) ? item.press.map(safePublicHttpUrl).find(Boolean) : null;
-          const reportUrl = safePublicHttpUrl(item.url);
-          return {
-            title: String(item.victim || domain).slice(0, 180) + " — ransomware group claim: " + String(item.group || "unknown group").slice(0, 80),
-            url: press || reportUrl,
-            publisher: "Ransomware.live (unverified attacker claim)",
-            published_at: String(item.discovered || item.attackdate || "").slice(0, 40),
-            assessment: "unverified_attacker_claim"
-          };
-        }).filter(item => item.url);
-        if (matches.length) {
-          return {
-            status: "partial",
-            source: "GDELT / Bing News / Google News + Ransomware.live public victim claims",
-            result_count: matches.length,
-            results: matches,
-            diagnostics: failures,
-            note: "Ransomware.live records are claims published by ransomware groups and are not verified breach disclosures. Treat as leads only and corroborate with victim or trusted independent reporting. Onion links and credential data are not returned."
-          };
+    const decode = value => String(value || "")
+      .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
+      .replace(/&amp;/g, "&").replace(/&quot;/g, '"')
+      .replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">").replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
+      .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16))).trim();
+    const parseRss = xml => [...xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi)].slice(0, 12).map(match => {
+      const block = match[1];
+      const field = name => {
+        const found = block.match(new RegExp("<(?:[\\w.-]+:)?" + name + "\\b[^>]*>([\\s\\S]*?)<\\/(?:[\\w.-]+:)?" + name + "\\s*>", "i"));
+        return found ? decode(found[1].replace(/<[^>]+>/g, "")) : "";
+      };
+      let link = field("link");
+      try {
+        const parsed = new URL(link);
+        const destination = parsed.searchParams.get("url");
+        if (parsed.hostname.endsWith("bing.com") && destination) link = destination;
+      } catch {}
+      return { title: field("title"), url: link, publisher: field("source") || field("Source"), published_at: field("pubDate") };
+    });
+    const providers = [
+      {
+        name: "GDELT",
+        run: async () => {
+          const params = new URLSearchParams({ query, mode: "ArtList", format: "json", maxrecords: "8", timespan: "3m", sort: "DateDesc" });
+          const response = await fetch("https://api.gdeltproject.org/api/v2/doc/doc?" + params.toString(), {
+            headers: { "accept": "application/json", "user-agent": "TIP-DeepSearch/1.1" },
+            signal: AbortSignal.timeout(10000)
+          });
+          if (!response.ok) throw new Error("HTTP " + response.status);
+          const payload = await response.json();
+          if (!Array.isArray(payload?.articles)) throw new Error("Unexpected GDELT response");
+          return payload.articles.map(item => ({ title: item.title, url: item.url, publisher: item.domain, published_at: item.seendate }));
         }
-        failures.push("Ransomware.live returned no matching public victim claims");
+      },
+      {
+        name: "Bing News RSS",
+        run: async () => {
+          const url = "https://www.bing.com/news/search?q=" + encodeURIComponent(query) + "&format=rss&setmkt=en-US";
+          const response = await fetch(url, {
+            headers: { "accept": "application/rss+xml, application/xml, text/xml", "user-agent": "Mozilla/5.0 (compatible; TIP-DeepSearch/1.1)" },
+            signal: AbortSignal.timeout(10000)
+          });
+          if (!response.ok) throw new Error("HTTP " + response.status);
+          const xml = await response.text();
+          if (!/<item\b/i.test(xml)) throw new Error("No RSS items");
+          return parseRss(xml);
+        }
+      },
+      {
+        name: "Google News RSS",
+        run: async () => {
+          const url = "https://news.google.com/rss/search?q=" + encodeURIComponent(query) + "&hl=en-US&gl=US&ceid=US:en";
+          const response = await fetch(url, {
+            headers: { "accept": "application/rss+xml, application/xml, text/xml", "user-agent": "Mozilla/5.0 (compatible; TIP-DeepSearch/1.1)" },
+            signal: AbortSignal.timeout(10000)
+          });
+          if (!response.ok) throw new Error("HTTP " + response.status);
+          const xml = await response.text();
+          if (!/<rss\b|<feed\b/i.test(xml)) throw new Error("No RSS feed");
+          return parseRss(xml);
+        }
       }
-    } catch (error) {
-      failures.push(error?.name === "TimeoutError" ? "Ransomware.live timed out" : "Ransomware.live public API unavailable");
+    ];
+    const outcomes = await Promise.all(providers.map(async provider => {
+      try {
+        const articles = await provider.run();
+        const results = articles.slice(0, 8).map(item => ({
+          title: String(item.title || "Public incident report").replace(/<[^>]*>/g, "").slice(0, 240),
+          url: safePublicHttpUrl(item.url),
+          publisher: String(item.publisher || provider.name).slice(0, 160),
+          published_at: String(item.published_at || "").slice(0, 40),
+          assessment: "unverified_public_reporting"
+        })).filter(item => item.url);
+        return { name: provider.name, ok: true, results };
+      } catch (error) {
+        return { name: provider.name, ok: false, error: error?.name === "TimeoutError" ? "timed out" : String(error?.message || "unavailable").slice(0, 100) };
+      }
+    }));
+    const allResults = [];
+    const seen = new Set();
+    for (const outcome of outcomes) for (const item of outcome.results || []) {
+      if (!seen.has(item.url)) { seen.add(item.url); allResults.push(item); }
     }
-
+    const diagnostics = outcomes.filter(item => !item.ok).map(item => item.name + " " + item.error);
+    const successful = outcomes.filter(item => item.ok);
+    const sourceNames = successful.map(item => item.name);
+    if (allResults.length) {
+      return {
+        status: "partial", source: sourceNames.join(" / ") + " public reporting",
+        result_count: allResults.length, results: allResults.slice(0, 12), diagnostics,
+        note: "Public reporting leads mentioning the domain and breach-related terms. These are not proof of compromise; review and corroborate each publisher report."
+      };
+    }
+    if (successful.length) {
+      return {
+        status: "no_match", source: sourceNames.join(" / ") + " public reporting",
+        result_count: 0, results: [], diagnostics,
+        note: "The responding public news indexes returned no matching reports. Coverage is incomplete; this does not prove that no breach occurred."
+      };
+    }
     return {
-      status: "unavailable",
-      source: "GDELT / Bing News / Google News public reporting",
-      results: [],
-      note: "All three public news sources were unreachable or returned no usable feed. Retry later; no breach conclusion can be drawn.",
-      diagnostics: failures
+      status: "unavailable", source: "GDELT / Bing News / Google News public reporting",
+      results: [], diagnostics,
+      note: "All public news indexes failed or returned unusable responses. Retry later; no breach conclusion can be drawn."
     };
   })();
 

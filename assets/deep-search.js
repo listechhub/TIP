@@ -78,7 +78,7 @@
           list.append(li);
         });
         section.append(list);
-      } else section.append(el("p", "", "No matching public reporting references were returned by this source."));
+      } else section.append(el("p", "", section.dataset.status === "unavailable" ? "No report references were returned because the news sources were unavailable." : "No matching public reporting references were returned by the responding news sources."));
     } else if (section.id === "ai-assessment") {
       if (data.summary) section.append(el("div", "deep-ai-summary", data.summary));
       if (data.generated_at) section.append(el("small", "deep-source", "Generated " + new Date(data.generated_at).toLocaleString()));
@@ -138,6 +138,7 @@
     sectionsNode.replaceChildren();
     (payload.sections || []).forEach(item => {
       const card=el("article","deep-section");
+      card.id=item.id; card.dataset.status=item.status||"unknown";
       const top=el("div","deep-section-top");
       top.append(el("h3","",item.title));
       const badge=el("span","deep-status",statusLabel(item.status));badge.dataset.status=item.status||"unknown";top.append(badge);
@@ -150,6 +151,106 @@
     document.querySelector("#deep-privacy-note").textContent = payload.privacy || "";
     report.hidden=false;
   }
+
+  function updateStreamSummary(summary) {
+    const metrics = [
+      ["Available sections", summary?.available_sections ?? 0],
+      ["Partial sections", summary?.partial_sections ?? 0],
+      ["No-match sections", summary?.no_match_sections ?? 0],
+      ["Unavailable / not configured", summary?.unavailable_sections ?? 0],
+      ["Not assessed", summary?.not_run_sections ?? 0]
+    ];
+    summaryNode.replaceChildren();
+    metrics.forEach(([label, value]) => {
+      const card = el("div", "deep-stat");
+      card.append(el("strong", "", value), el("span", "", label));
+      summaryNode.append(card);
+    });
+  }
+  function renderStreamSection(item) {
+    if (!latestReport) return;
+    latestReport.sections = latestReport.sections || [];
+    const previous = latestReport.sections.findIndex(section => section.id === item.id);
+    if (previous >= 0) latestReport.sections.splice(previous, 1);
+    latestReport.sections.push(item);
+    const card = el("article", "deep-section");
+    card.id = item.id; card.dataset.status = item.status || "unknown";
+    const top = el("div", "deep-section-top");
+    top.append(el("h3", "", item.title));
+    const badge = el("span", "deep-status", statusLabel(item.status));
+    badge.dataset.status = item.status || "unknown";
+    top.append(badge);
+    card.append(top);
+    if (item.source) card.append(el("p", "deep-source", "Source: " + item.source));
+    if (item.note) card.append(el("p", "", item.note));
+    appendData(card, item.data);
+    const old = sectionsNode.querySelector('[data-section-id="' + item.id + '"]');
+    if (old) old.remove();
+    card.dataset.sectionId = item.id;
+    sectionsNode.append(card);
+    const counts = { available_sections: 0, partial_sections: 0, no_match_sections: 0, unavailable_sections: 0, not_run_sections: 0 };
+    latestReport.sections.forEach(section => {
+      if (section.status === "available") counts.available_sections++;
+      else if (section.status === "partial") counts.partial_sections++;
+      else if (section.status === "no_match") counts.no_match_sections++;
+      else if (["unavailable", "not_available", "not_configured"].includes(section.status)) counts.unavailable_sections++;
+      else if (section.status === "not_run") counts.not_run_sections++;
+    });
+    latestReport.summary = counts;
+    updateStreamSummary(counts);
+    report.hidden = false;
+  }
+  async function consumeDeepSearchStream(response, domain) {
+    const reader = response.body?.getReader();
+    if (!reader) throw new Error("The report stream was not available. Please retry.");
+    const decoder = new TextDecoder();
+    let buffer = "";
+    let completed = false;
+    const handleFrame = frame => {
+      let eventName = "message";
+      const dataLines = [];
+      frame.split(/\r?\n/).forEach(line => {
+        if (line.startsWith("event:")) eventName = line.slice(6).trim();
+        else if (line.startsWith("data:")) dataLines.push(line.slice(5).trim());
+      });
+      if (!dataLines.length) return;
+      let data;
+      try { data = JSON.parse(dataLines.join("\n")); } catch { return; }
+      if (eventName === "meta") {
+        latestReport = { domain: data.domain || domain, checked_at: data.checked_at || new Date().toISOString(), sections: [], summary: {} };
+        document.querySelector("#deep-report-title").textContent = "Domain exposure report — " + latestReport.domain;
+        document.querySelector("#deep-report-meta").textContent = "Investigation started " + new Date(latestReport.checked_at).toLocaleString() + " · Results appear as sources finish";
+        sectionsNode.replaceChildren();
+        updateStreamSummary({});
+        report.hidden = false;
+      } else if (eventName === "progress") {
+        progressLabel.textContent = data.label || "Collecting public-source evidence…";
+      } else if (eventName === "section") {
+        renderStreamSection(data.section);
+      } else if (eventName === "complete") {
+        latestReport = data;
+        updateStreamSummary(data.summary);
+        document.querySelector("#deep-privacy-note").textContent = data.privacy || "";
+        document.querySelector("#deep-report-meta").textContent = "Checked " + new Date(data.checked_at).toLocaleString() + " · Independent Deep Search report";
+        completed = true;
+      } else if (eventName === "fatal") {
+        throw new Error(data.message || "Deep Search could not complete.");
+      }
+    };
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let boundary;
+      while ((boundary = buffer.indexOf("\n\n")) >= 0) {
+        const frame = buffer.slice(0, boundary);
+        buffer = buffer.slice(boundary + 2);
+        handleFrame(frame);
+      }
+    }
+    if (buffer.trim()) handleFrame(buffer);
+    if (!completed) throw new Error("The investigation ended before the final report was received. Completed sections remain visible; please retry for the remaining checks.");
+  }
   form.addEventListener("submit", async event => {
     event.preventDefault();
     const domain=input.value.trim().toLowerCase().replace(/\.$/,"");
@@ -157,10 +258,20 @@
     if(!apiBase){message.textContent="The TIP API endpoint is not configured.";message.classList.add("is-error");return;}
     button.disabled=true;button.textContent="Searching…";message.textContent="";message.classList.remove("is-error");report.hidden=true;progress.hidden=false;progressLabel.textContent="Checking public breach metadata, DNS, registration and certificate records…";
     try{
-      const response=await fetch(apiBase+"/api/deepsearch",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({domain})});
-      const payload=await response.json().catch(()=>({}));
-      if(!response.ok) throw new Error(payload.error||"Deep Search request failed (HTTP "+response.status+").");
-      renderReport(payload);saveHistory(domain,payload.checked_at);message.textContent="Deep Search completed. Review source coverage and unavailable checks before drawing conclusions.";
+      const response=await fetch(apiBase+"/api/deepsearch",{method:"POST",headers:{"Content-Type":"application/json","Accept":"text/event-stream, application/json"},body:JSON.stringify({domain})});
+      if(!response.ok) {
+        const failure=await response.json().catch(()=>({}));
+        throw new Error(failure.error||"Deep Search request failed (HTTP "+response.status+").");
+      }
+      if((response.headers.get("content-type")||"").includes("text/event-stream")) {
+        message.textContent="Collecting public-source evidence. The report will fill in as each source responds; slow sources are given time to finish.";
+        await consumeDeepSearchStream(response,domain);
+        saveHistory(domain,latestReport.checked_at);
+      } else {
+        const payload=await response.json();
+        renderReport(payload);saveHistory(domain,payload.checked_at);
+      }
+      message.textContent="Deep Search completed. Review source coverage and unavailable checks before drawing conclusions.";
     }catch(error){message.textContent=error.message||"Deep Search could not be completed. Please try again.";message.classList.add("is-error");}
     finally{button.disabled=false;button.textContent="Start Deep Search →";progress.hidden=true;}
   });
