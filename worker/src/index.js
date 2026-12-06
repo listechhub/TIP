@@ -18,7 +18,7 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname === "/api/health" && request.method === "GET") {
-      return json({ ok: true, service: "tip-threat-api", version: "2026-12-06-domain-discovery-v3", time: new Date().toISOString() }, 200, headers);
+      return json({ ok: true, service: "tip-threat-api", version: "2026-12-06-domain-discovery-v4", time: new Date().toISOString() }, 200, headers);
     }
     if (url.pathname === "/api/recent" && request.method === "GET") {
       return json({ items: [], note: "Recent indicator storage is not enabled in this starter deployment." }, 200, headers);
@@ -118,13 +118,13 @@ export default {
           .filter(item => item.active && item.domain !== hostname)
           .map(item => ({ domain: item.domain, category: "Website hostname" }));
         discovery.primaryHostname = hostname;
-        discovery.version = "2026-12-06-domain-discovery-v3";
+        discovery.version = "2026-12-06-domain-discovery-v4";
         if (hostname !== wwwHost) {
           discovery.subdomains = [...new Set([...(discovery.subdomains || []), ...(discovery.hostVariantAssessments || []).filter(item => item.domain === wwwHost).map(item => item.domain)])];
         } else {
           discovery.subdomains = (discovery.subdomains || []).filter(name => name !== hostname);
         }
-        return json({ discovery, version: "2026-12-06-domain-discovery-v3" }, 200, headers);
+        return json({ discovery, version: "2026-12-06-domain-discovery-v4" }, 200, headers);
       } catch (error) {
         return json({ error: error?.name === "TimeoutError" ? "Domain discovery timed out. The primary report remains available; retry discovery." : "Domain discovery could not be completed. The primary report remains available; retry discovery." }, 502, headers);
       }
@@ -202,7 +202,7 @@ export default {
         indicator, type, canonicalDomain: canonicalDomain || undefined,
         hostname: type === "domain" ? rawHost : undefined,
         checkedAt: new Date().toISOString(), sources, riskAssessment,
-        discoveryVersion: "2026-12-06-domain-discovery-v3"
+        discoveryVersion: "2026-12-06-domain-discovery-v4"
       }, 200, headers);
     }
     return json({ error: "Not found" }, 404, headers);
@@ -734,7 +734,8 @@ async function discoverRelatedDomains(domain, env) {
       discoverSubdomains(root)
     ]);
     const [exactResponse, subdomainDiscovery] = queries;
-    const discoveredSubdomains = [...new Set(["www." + root, ...(subdomainDiscovery.subdomains || [])])].filter(isValidDomain).slice(0, 120);
+    // Keep each discovery invocation below the Worker subrequest budget: two DNS record queries per candidate, plus root/www validation and the two CT source requests.
+    const discoveredSubdomains = [...new Set(["www." + root, ...(subdomainDiscovery.subdomains || [])])].filter(isValidDomain).slice(0, 10);
     result.subdomainStatus = subdomainDiscovery.status;
     result.subdomainError = subdomainDiscovery.error || null;
 
@@ -748,7 +749,7 @@ async function discoverRelatedDomains(domain, env) {
         if (parts.length === 2 && parts[0] === label && /^[a-z]{2,}$/.test(parts[1]) && isValidDomain(name)) exact.add(name);
       }
     }
-    const discoveredTldCandidates = [...exact].filter(name => name !== root).sort().slice(0, 100);
+    const discoveredTldCandidates = [...exact].filter(name => name !== root).sort().slice(0, 10);
 
     const [activeTldCandidates, activeSubdomains] = await Promise.all([
       validateActiveDomains(discoveredTldCandidates),
