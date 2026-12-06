@@ -23,7 +23,7 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname === "/api/health" && request.method === "GET") {
-      return json({ ok: true, service: "tip-threat-api", version: "2026-12-06-deepsearch-commoncrawl-v7", time: new Date().toISOString() }, 200, headers);
+      return json({ ok: true, service: "tip-threat-api", version: "2026-12-06-deepsearch-commoncrawl-v8", time: new Date().toISOString() }, 200, headers);
     }
     if (url.pathname === "/api/deepsearch" && request.method === "POST") {
       if (origin && origin !== allowed) return json({ error: "Origin not allowed" }, 403, headers);
@@ -1648,28 +1648,27 @@ async function searchGithubDomainReferences(domain, env) {
 
 async function searchCommonCrawlDocuments(domain) {
   try {
-    const headers = { "accept": "application/json", "user-agent": "TIP-DeepSearch/1.1 (public archive metadata lookup; sequential low-volume queries)" };
+    const headers = { "accept": "application/json", "user-agent": "TIP-DeepSearch/1.2 (+https://listechhub.github.io/TIP/; public archive metadata lookup)" };
     const indexesResponse = await fetch("https://index.commoncrawl.org/collinfo.json", {
       headers,
       signal: AbortSignal.timeout(12000)
     });
     if (!indexesResponse.ok) throw new Error("index catalogue HTTP " + indexesResponse.status);
     const indexes = await indexesResponse.json();
-    // The official catalogue exposes the endpoint as the hyphenated "cdx-api" field.
     const usableIndexes = Array.isArray(indexes)
-      ? indexes.filter(item => item && item.id && (item["cdx-api"] || item.cdx_api)).slice(0, 2)
+      ? indexes.filter(item => item && item.id && (item["cdx-api"] || item.cdx_api)).slice(0, 3)
       : [];
     if (!usableIndexes.length) return { status: "unavailable", source: "Common Crawl CDX index", results: [], note: "The Common Crawl catalogue was reachable but did not contain a usable CDX endpoint." };
 
-    const extensions = /\\.(?:pdf|docx?|xlsx?|pptx?|csv|txt|xml|json)(?:[?#]|$)/i;
+    const extensions = /\.(?:pdf|docx?|xlsx?|pptx?|csv|txt|xml|json)(?:[?#]|$)/i;
     const results = [];
     const checkedIndexes = [];
-    const missingIndexes = [];
+    const diagnostics = [];
     for (const index of usableIndexes) {
       const endpoint = index["cdx-api"] || index.cdx_api;
-      // For matchType=domain, CDX expects the bare hostname, not a wildcard URL pattern.
+      // CDX domain matching uses the wildcard host pattern (*.example.com).
       const params = new URLSearchParams({
-        url: domain,
+        url: "*." + domain,
         output: "json",
         filter: "status:200",
         fl: "url,timestamp,mime,status",
@@ -1682,18 +1681,22 @@ async function searchCommonCrawlDocuments(domain) {
         signal: AbortSignal.timeout(16000)
       });
       if (response.status === 404) {
-        missingIndexes.push(String(index.id));
-        continue; // A newly listed collection may not yet be queryable; try one older collection.
+        diagnostics.push("HTTP 404 from " + String(index.id));
+        continue;
       }
       if (response.status === 429 || response.status === 503) {
-        return { status: "unavailable", source: "Common Crawl CDX index", results: [], diagnostics: ["HTTP " + response.status + " from " + String(index.id)], note: "Common Crawl is rate-limiting this query. Retry later; this is not evidence that documents are absent." };
+        diagnostics.push("HTTP " + response.status + " from " + String(index.id));
+        return { status: "unavailable", source: "Common Crawl CDX index", results: [], diagnostics, note: "Common Crawl is rate-limiting this query. Retry later; this is not evidence that documents are absent." };
       }
       if (!response.ok) {
-        return { status: "unavailable", source: "Common Crawl CDX index", results: [], diagnostics: ["HTTP " + response.status + " from " + String(index.id)], note: "Common Crawl's catalogue was reachable, but its CDX query failed. This does not establish that documents are absent." };
+        let detail = "";
+        try { detail = (await response.text()).replace(/\s+/g, " ").slice(0, 180); } catch {}
+        diagnostics.push("HTTP " + response.status + " from " + String(index.id) + (detail ? ": " + detail : ""));
+        continue;
       }
       checkedIndexes.push(String(index.id));
       const text = await response.text();
-      const lines = text.split("\\n").filter(Boolean).slice(0, 150);
+      const lines = text.split("\n").filter(Boolean).slice(0, 150);
       for (const line of lines) {
         try {
           const item = JSON.parse(line);
@@ -1710,13 +1713,12 @@ async function searchCommonCrawlDocuments(domain) {
       if (results.length >= 20) break;
     }
     if (results.length) return { status: "available", source: "Common Crawl public archive index", indexes_checked: checkedIndexes, results, note: "Historical archive URL metadata only. Documents are not downloaded or parsed; archive coverage is incomplete and a listed URL may no longer be public." };
-    if (!checkedIndexes.length && missingIndexes.length) return { status: "unavailable", source: "Common Crawl CDX index", results: [], diagnostics: missingIndexes.map(id => "HTTP 404 from " + id), note: "The newest catalogue entries returned HTTP 404. No document conclusion can be drawn; retry after Common Crawl publishes the index endpoints." };
-    return { status: "no_match", source: "Common Crawl public archive index", indexes_checked: checkedIndexes, results: [], note: "No matching public document URLs were found in the checked Common Crawl indexes. Coverage is incomplete; this does not prove that no public documents exist." };
+    if (checkedIndexes.length) return { status: "no_match", source: "Common Crawl public archive index", indexes_checked: checkedIndexes, diagnostics, results: [], note: "No matching public document URLs were found in the checked Common Crawl indexes. Coverage is incomplete; this does not prove that no public documents exist." };
+    return { status: "unavailable", source: "Common Crawl CDX index", results: [], diagnostics, note: "Common Crawl's catalogue was reachable, but its recent CDX indexes could not be queried. This does not establish that documents are absent." };
   } catch (error) {
     return { status: "unavailable", source: "Common Crawl CDX index", results: [], diagnostics: [error?.name === "TimeoutError" ? "Common Crawl request timed out" : String(error?.message || "Common Crawl request failed").slice(0, 180)], note: error?.name === "TimeoutError" ? "Common Crawl index search timed out. This does not establish that no archived documents exist." : "Common Crawl index catalogue or search could not be completed." };
   }
 }
-
 function safePublicHttpUrl(value) {
   try {
     const url = new URL(String(value || ""));
