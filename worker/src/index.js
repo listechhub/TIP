@@ -21,30 +21,17 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname === "/api/health" && request.method === "GET") {
-      return json({ ok: true, service: "tip-threat-api", version: "2026-12-06-security-expansion-v2", time: new Date().toISOString() }, 200, headers);
+      return json({ ok: true, service: "tip-threat-api", version: "2026-12-06-cloudflare-only-v1", time: new Date().toISOString() }, 200, headers);
     }
     if (url.pathname === "/api/recent" && request.method === "GET") {
       return json({ items: [], note: "Recent indicator storage is not enabled in this starter deployment." }, 200, headers);
     }
     if (url.pathname === "/api/dns/health" && request.method === "GET") {
       if (origin && origin !== allowed) return json({ error: "Origin not allowed" }, 403, headers);
-      if (!env.RISKRADAR_DNS_API || !env.RISKRADAR_API_TOKEN) {
-        return json({ ok: false, error: "RiskRadar DNS service URL or API token is missing from this Worker." }, 503, headers);
-      }
-      try {
-        const upstream = await fetch(env.RISKRADAR_DNS_API.replace(/\/+$/, "") + "/api/dns/health", {
-          method: "GET",
-          headers: { "x-api-key": env.RISKRADAR_API_TOKEN }
-        });
-        const payload = await upstream.json().catch(() => ({ ok: false, error: "DNS service returned an unreadable health response." }));
-        return json(payload, upstream.status, headers);
-      } catch {
-        return json({ ok: false, error: "RiskRadar DNS service could not be reached. It may be waking from the free hosting sleep state; try again shortly." }, 502, headers);
-      }
+      return json({ ok: true, engine: "Cloudflare DNS-over-HTTPS" }, 200, headers);
     }
     if (url.pathname === "/api/dns/inspect" && request.method === "POST") {
       if (origin && origin !== allowed) return json({ error: "Origin not allowed" }, 403, headers);
-      // Do not short-circuit: Cloudflare DNS must still run if Render is unavailable.
       if (!allowDnsRequest(request)) {
         return json({ error: "DNS inspection rate limit reached. Please wait one minute and try again." }, 429, headers);
       }
@@ -57,32 +44,16 @@ export default {
       const hostname = String(body.hostname || domain).trim().toLowerCase();
       if (!isValidDomain(hostname)) return json({ error: "Enter a valid hostname for web and TLS inspection." }, 400, headers);
       const selectors = Array.isArray(body.dkim_selectors) ? body.dkim_selectors.slice(0, 10) : [];
-      const [cloudflareResult, renderResult, subdomainResult, tlsResult, headersResult] = await Promise.all([
-        inspectWithCloudflareDns(domain),
-        inspectWithRenderDns(env, domain, selectors),
-        discoverSubdomains(domain),
-        inspectSslTls(hostname),
-        inspectHttpSecurityHeaders(hostname)
+      const [cloudflareResult, subdomainResult, tlsResult, headersResult] = await Promise.all([
+        inspectWithCloudflareDns(domain), discoverSubdomains(domain), inspectSslTls(hostname), inspectHttpSecurityHeaders(hostname)
       ]);
-      const moduleInspection = await inspectRemainingModules(hostname, headersResult, subdomainResult, cloudflareResult, renderResult, tlsResult, env);
-      const moduleResults = moduleInspection.modules;
-      const renderHttpOk = renderResult.ok === true;
+      const moduleInspection = await inspectRemainingModules(hostname, headersResult, subdomainResult, cloudflareResult, tlsResult, env);
       const cloudflareOk = cloudflareResult.status === "available";
-      return json({
-        domain,
-        hostname,
-        inspected_at: new Date().toISOString(),
-        engines: {
-          cloudflare: { name: "Cloudflare DNS", status: cloudflareOk ? "available" : "unavailable", data: cloudflareResult },
-          render: { name: "RiskRadar DNS (Render)", status: renderHttpOk ? "available" : "unavailable", data: renderResult.data || null, error: renderResult.error || null }
-        },
-        subdomain_discovery: subdomainResult,
-        ssl_tls: tlsResult,
-        http_security_headers: headersResult,
-        modules: moduleResults,
-        compliance: moduleInspection.compliance,
-        validation: moduleInspection.validation,
-        overall_status: cloudflareOk && renderHttpOk ? "both_available" : cloudflareOk || renderHttpOk ? "partial" : "unavailable"
+      return json({ domain, hostname, inspected_at: new Date().toISOString(),
+        engines: { cloudflare: { name: "Cloudflare DNS-over-HTTPS", status: cloudflareOk ? "available" : "unavailable", data: cloudflareResult } },
+        subdomain_discovery: subdomainResult, ssl_tls: tlsResult, http_security_headers: headersResult,
+        modules: moduleInspection.modules, compliance: moduleInspection.compliance, validation: moduleInspection.validation,
+        overall_status: cloudflareOk ? "available" : "unavailable"
       }, 200, headers);
     }
     if (url.pathname === "/api/enrich" && request.method === "POST") {
@@ -221,7 +192,7 @@ export default {
 };
 
 
-async function inspectRemainingModules(domain, headerResult, subdomainResult, cloudflareResult, renderResult, tlsResult, env) {
+async function inspectRemainingModules(domain, headerResult, subdomainResult, cloudflareResult, tlsResult, env) {
   const unavailable = (id, name, reason) => ({ id, name, status: "not_assessed", summary: reason, findings: [] });
   const [pageResult, robotsResult, sitemapResult, txtResult, mxResult, cnameResult] = await Promise.allSettled([
     fetch("https://" + domain + "/", { method: "GET", redirect: "follow", signal: AbortSignal.timeout(10000) }),
@@ -299,12 +270,8 @@ async function inspectRemainingModules(domain, headerResult, subdomainResult, cl
   const hardeningCheckIds = new Set(["content-security-policy-quality", "hsts-preload-readiness", "cors-policy", "http-method-advertisement"]);
   const coreHeaderChecks = headerChecks.filter(item => !hardeningCheckIds.has(item.header));
   const missingHeaderCount = coreHeaderChecks.filter(item => item.status === "missing" || item.status === "review").length;
-  const dnsEnginesAvailable = Number(cloudflareResult?.status === "available") + Number(renderResult?.ok === true);
-  const dnsModuleStatus = dnsEnginesAvailable === 2 ? "available" : dnsEnginesAvailable === 1 ? "partial" : "unavailable";
-  const dnsModuleFindings = [
-    ...(cloudflareResult?.status !== "available" ? ["Cloudflare DNS inspection unavailable"] : []),
-    ...(renderResult?.ok !== true ? ["RiskRadar DNS inspection unavailable"] : [])
-  ];
+  const dnsModuleStatus = cloudflareResult?.status === "available" ? "available" : "unavailable";
+  const dnsModuleFindings = cloudflareResult?.status === "available" ? [] : ["Cloudflare DNS inspection unavailable"];
   const tlsFindings = tlsResult?.live_https?.status === "unavailable"
     ? ["Live HTTPS connection failed or certificate validation was rejected"] : [];
   const versionInventory = extractVersionedTechnologies(technologies);
@@ -313,7 +280,7 @@ async function inspectRemainingModules(domain, headerResult, subdomainResult, cl
     inspectPassiveAttackSurface(domain, subdomainResult, cnames, cloudProviders)
   ]);
   const modules = [
-    { id: 1, name: "Domain & DNS Security", status: dnsModuleStatus, summary: "DNS engines: Cloudflare " + (cloudflareResult?.status || "unavailable") + " · RiskRadar Render " + (renderResult?.ok ? "available" : "unavailable") + ".", findings: dnsModuleFindings },
+    { id: 1, name: "Domain & DNS Security", status: dnsModuleStatus, summary: "DNS inspection engine: Cloudflare DNS-over-HTTPS · " + (cloudflareResult?.status || "unavailable") + ".", findings: dnsModuleFindings },
     { id: 2, name: "Subdomain Discovery", status: subdomainResult?.status || "unavailable", summary: (subdomainResult?.count ?? 0) + " passive Certificate Transparency name(s) returned.", findings: [] },
     { id: 3, name: "SSL/TLS Security", status: tlsResult?.status || "unavailable", summary: "Live HTTPS: " + (tlsResult?.live_https?.status || "not checked") + " · Certificate Transparency: " + (tlsResult?.certificate_transparency?.status || "not checked") + ". Live certificate expiry and negotiated TLS details are not exposed by this Worker check.", findings: tlsFindings },
     { id: 4, name: "HTTP Security Headers", status: headerResult?.status || "unavailable", summary: missingHeaderCount + " missing or review header check(s).", findings: coreHeaderChecks.filter(item => item.status === "missing" || item.status === "review").map(item => item.name) },
@@ -865,24 +832,6 @@ async function discoverSubdomains(domain) {
   }
 }
 
-async function inspectWithRenderDns(env, domain, selectors) {
-  if (!env.RISKRADAR_DNS_API || !env.RISKRADAR_API_TOKEN) {
-    return { ok: false, error: "Render DNS service URL or API token is missing from this Worker." };
-  }
-  try {
-    const response = await fetch(env.RISKRADAR_DNS_API.replace(/\/+$/, "") + "/api/dns/inspect", {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-api-key": env.RISKRADAR_API_TOKEN },
-      body: JSON.stringify({ domain, dkim_selectors: selectors })
-    });
-    const data = await response.json().catch(() => null);
-    if (!response.ok) return { ok: false, error: data?.detail || data?.error || "Render DNS returned HTTP " + response.status, http_status: response.status, data };
-    return { ok: true, data };
-  } catch {
-    return { ok: false, error: "Render DNS service could not be reached. It may be waking from its hosting sleep state." };
-  }
-}
-
 async function inspectWithCloudflareDns(domain) {
   const types = [
     ["A", 1], ["AAAA", 28], ["MX", 15], ["NS", 2],
@@ -936,7 +885,7 @@ async function inspectWithCloudflareDns(domain) {
     { check: "MX record", status: presence(records.find(item => item.type === "MX")), message: "Mail exchange record visibility." },
     { check: "NS record", status: presence(records.find(item => item.type === "NS")), message: "Nameserver record visibility." },
     { check: "SPF policy", status: presence(records.find(item => item.type === "TXT")) === "unavailable" ? "unavailable" : (txt.some(value => /^"?v=spf1/i.test(value)) ? "present" : "not_found"), message: "A basic SPF TXT presence check; does not evaluate SPF mechanisms or lookup limits." },
-    { check: "DMARC policy", status: presence(records.find(item => item.type === "DMARC TXT")) === "unavailable" ? "unavailable" : (dmarc.some(value => /v=dmarc1/i.test(value)) ? "present" : "not_found"), message: "A basic DMARC TXT presence check; full policy validation is performed by RiskRadar on Render." }
+    { check: "DMARC policy", status: presence(records.find(item => item.type === "DMARC TXT")) === "unavailable" ? "unavailable" : (dmarc.some(value => /v=dmarc1/i.test(value)) ? "present" : "not_found"), message: "A basic DMARC TXT presence check; review policy syntax, alignment and reporting configuration separately." }
   ];
   return {
     engine: "Cloudflare 1.1.1.1 DNS-over-HTTPS",
@@ -1187,15 +1136,11 @@ async function validateActiveDomains(domains) {
 async function assessDiscoveredDomain(domain, category, env) {
   const selectors = [];
   const providerDomain = getRegistrableDomain(domain);
-  const [sources, cloudflareResult, renderResult, subdomainResult, tlsResult, headersResult] = await Promise.all([
-    queryThreatProviders("domain", providerDomain, env),
-    inspectWithCloudflareDns(domain),
-    inspectWithRenderDns(env, domain, selectors),
-    discoverSubdomains(domain),
-    inspectSslTls(domain),
-    inspectHttpSecurityHeaders(domain)
+  const [sources, cloudflareResult, subdomainResult, tlsResult, headersResult] = await Promise.all([
+    queryThreatProviders("domain", providerDomain, env), inspectWithCloudflareDns(domain),
+    discoverSubdomains(domain), inspectSslTls(domain), inspectHttpSecurityHeaders(domain)
   ]);
-  const moduleInspection = await inspectRemainingModules(domain, headersResult, subdomainResult, cloudflareResult, renderResult, tlsResult, env);
+  const moduleInspection = await inspectRemainingModules(domain, headersResult, subdomainResult, cloudflareResult, tlsResult, env);
   const modules = moduleInspection.modules;
   const riskAssessment = calculateReputationRisk(sources);
   const weights = {1:1.25,2:.65,3:1.2,4:1,5:1.25,6:1,7:.8,8:.8,9:.65,10:1.25,11:.9,12:.55,13:.65,14:.9,17:.85,18:1,19:.5};
@@ -1218,12 +1163,11 @@ async function assessDiscoveredDomain(domain, category, env) {
     infrastructure: {
       domain, hostname:domain, inspected_at:new Date().toISOString(),
       engines:{
-        cloudflare:{name:"Cloudflare DNS",status:cloudflareResult.status === "available" ? "available" : "unavailable",data:cloudflareResult},
-        render:{name:"RiskRadar DNS (Render)",status:renderResult.ok ? "available" : "unavailable",data:renderResult.data || null,error:renderResult.error || null}
+        cloudflare:{name:"Cloudflare DNS-over-HTTPS",status:cloudflareResult.status === "available" ? "available" : "unavailable",data:cloudflareResult},
       },
       subdomain_discovery:subdomainResult,ssl_tls:tlsResult,http_security_headers:headersResult,
       modules,validation:moduleInspection.validation,
-      overall_status:cloudflareResult.status === "available" && renderResult.ok ? "both_available" : cloudflareResult.status === "available" || renderResult.ok ? "partial" : "unavailable"
+      overall_status:cloudflareResult.status === "available" ? "available" : "unavailable"
     },
     compositeRisk:{
       score:compositeScore,level:compositeLevel,
