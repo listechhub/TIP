@@ -1947,7 +1947,7 @@ async function searchCommonCrawlDocuments(domain) {
             try { hostname = new URL(publicUrl).hostname.toLowerCase(); } catch {}
             if (!publicUrl || !(hostname === domain || hostname.endsWith("." + domain))) continue;
             const mime = String(item.mime || "").split(";")[0].trim();
-            const documentMime = /^(application\/(pdf|msword|vnd\.|xml|json)|text\/(plain|csv|xml))$/i.test(mime);
+            const documentMime = /^(application\/(pdf|msword|vnd\..*|xml|json)|text\/(plain|csv|xml))$/i.test(mime);
             const documentExtension = /\.(pdf|docx?|xlsx?|pptx?|csv|txt|xml|json)(?:[?#]|$)/i.test(publicUrl);
             if (!documentMime && !documentExtension) continue;
             found.push({
@@ -2058,7 +2058,7 @@ async function searchInternetArchiveDocuments(domain, headers) {
     const fields = payload[0];
     const results = [];
     const extensions = /\.(?:pdf|docx?|xlsx?|pptx?|csv|txt|xml|json)(?:[?#]|$)/i;
-    const documentMime = /^(application\/(pdf|msword|vnd\.|xml|json)|text\/(plain|csv|xml))$/i;
+    const documentMime = /^(application\/(pdf|msword|vnd\..*|xml|json)|text\/(plain|csv|xml))$/i;
     for (const row of payload.slice(1, 81)) {
       if (!Array.isArray(row)) continue;
       const item = Object.fromEntries(fields.map((field, index) => [field, row[index]]));
