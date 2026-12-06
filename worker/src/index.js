@@ -18,7 +18,7 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname === "/api/health" && request.method === "GET") {
-      return json({ ok: true, service: "tip-threat-api", version: "2026-12-06-domain-discovery-v7", time: new Date().toISOString() }, 200, headers);
+      return json({ ok: true, service: "tip-threat-api", version: "2026-12-06-hardening-v1", time: new Date().toISOString() }, 200, headers);
     }
     if (url.pathname === "/api/recent" && request.method === "GET") {
       return json({ items: [], note: "Recent indicator storage is not enabled in this starter deployment." }, 200, headers);
@@ -547,6 +547,7 @@ async function inspectHttpSecurityHeaders(domain) {
       final_url: response.url,
       redirected: response.redirected,
       checked_at: new Date().toISOString(),
+      version: "web-hardening-v1",
       summary: { total: checks.length, present: checks.length - missing - notAssessed, missing, review, not_assessed: notAssessed },
       checks,
       hardening,
@@ -565,6 +566,7 @@ async function inspectHttpSecurityHeaders(domain) {
       error: error?.name === "TimeoutError" ? "HTTP header inspection timed out." : "The HTTPS response headers could not be retrieved.",
       checks: [],
       hardening: { status: "unavailable", findings: [] },
+      version: "web-hardening-v1",
       summary: { total: definitions.length, present: 0, missing: 0, review: 0 }
     };
   }
