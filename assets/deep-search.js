@@ -174,6 +174,7 @@
     if (previous >= 0) latestReport.sections.splice(previous, 1);
     latestReport.sections.push(item);
     const card = el("article", "deep-section");
+    card.id = item.id; card.dataset.status = item.status || "unknown";
     const top = el("div", "deep-section-top");
     top.append(el("h3", "", item.title));
     const badge = el("span", "deep-status", statusLabel(item.status));
