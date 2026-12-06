@@ -413,3 +413,11 @@
   background:rgba(245,183,72,.1);
   color:#ffd27a !important;
 }
+
+.remediation-empty {
+  padding: 12px 14px;
+  border: 1px dashed rgba(148,163,184,.35);
+  border-radius: 9px;
+  color: var(--muted,#aab7c8);
+  background: rgba(5,13,25,.28);
+}
