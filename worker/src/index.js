@@ -18,7 +18,7 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname === "/api/health" && request.method === "GET") {
-      return json({ ok: true, service: "tip-threat-api", time: new Date().toISOString() }, 200, headers);
+      return json({ ok: true, service: "tip-threat-api", version: "2026-12-06-domain-discovery-v2", time: new Date().toISOString() }, 200, headers);
     }
     if (url.pathname === "/api/recent" && request.method === "GET") {
       return json({ items: [], note: "Recent indicator storage is not enabled in this starter deployment." }, 200, headers);
@@ -762,7 +762,10 @@ async function discoverRelatedDomains(domain, env) {
     result.inactiveTldCount = activeTldCandidates.filter(item => !item.active).length;
     result.inactiveSubdomainCount = activeSubdomains.filter(item => !item.active).length;
     result.activityValidation = "Public DNS A/AAAA resolution";
-    if (!exactResponse.ok) result.status = "unavailable";
+    if (!exactResponse.ok) {
+      result.status = "unavailable";
+      result.error = "Exact-name TLD discovery source returned HTTP " + exactResponse.status + ".";
+    }
     return result;
   } catch (error) {
     return { ...result, status: "unavailable", error: error?.name === "TimeoutError" ? "Related-domain certificate search timed out." : "Related-domain certificate search failed." };
