@@ -759,9 +759,12 @@ async function discoverRelatedDomains(domain, env) {
     result.subdomainsObserved = Number(subdomainDiscovery.count) || discoveredSubdomains.length;
     result.tldDiscoveryTruncated = exact.size > discoveredTldCandidates.length;
     result.subdomainDiscoveryTruncated = (Number(subdomainDiscovery.count) || 0) > discoveredSubdomains.length;
-    result.inactiveTldCount = activeTldCandidates.filter(item => !item.active).length;
-    result.inactiveSubdomainCount = activeSubdomains.filter(item => !item.active).length;
+    result.inactiveTldCount = activeTldCandidates.filter(item => item.status === "inactive").length;
+    result.inactiveSubdomainCount = activeSubdomains.filter(item => item.status === "inactive").length;
+    result.unknownTldCount = activeTldCandidates.filter(item => item.status === "unknown").length;
+    result.unknownSubdomainCount = activeSubdomains.filter(item => item.status === "unknown").length;
     result.activityValidation = "Public DNS A/AAAA resolution";
+    result.validationStatus = result.unknownTldCount + result.unknownSubdomainCount > 0 ? "partial" : "complete";
     if (!exactResponse.ok) {
       result.status = "unavailable";
       result.error = "Exact-name TLD discovery source returned HTTP " + exactResponse.status + ".";
@@ -781,21 +784,23 @@ async function validateActiveDomains(domains) {
     const checked = await Promise.all(batch.map(async domain => {
       const checks = await Promise.all(["A", "AAAA"].map(async type => {
         try {
-          const response = await fetch(
-            "https://cloudflare-dns.com/dns-query?name=" + encodeURIComponent(domain) + "&type=" + type,
-            { headers: { accept: "application/dns-json" }, signal: AbortSignal.timeout(3500) }
-          );
-          if (!response.ok) return [];
+          const response = await fetch("https://cloudflare-dns.com/dns-query?name=" + encodeURIComponent(domain) + "&type=" + type,
+            { headers: { accept: "application/dns-json" }, signal: AbortSignal.timeout(3500) });
+          if (!response.ok) return { ok: false, addresses: [], error: type + " query returned HTTP " + response.status };
           const data = await response.json();
-          return data.Status === 0 && Array.isArray(data.Answer)
-            ? data.Answer.filter(answer => answer.type === (type === "A" ? 1 : 28) && answer.data).map(answer => String(answer.data))
-            : [];
-        } catch {
-          return [];
+          if (data.Status !== 0 && data.Status !== 3) return { ok: false, addresses: [], error: type + " DNS response status " + data.Status };
+          const addresses = data.Status === 0 && Array.isArray(data.Answer)
+            ? data.Answer.filter(answer => answer.type === (type === "A" ? 1 : 28) && answer.data).map(answer => String(answer.data)) : [];
+          return { ok: true, addresses };
+        } catch (error) {
+          return { ok: false, addresses: [], error: type + " query " + (error && error.name === "TimeoutError" ? "timed out" : "failed") };
         }
       }));
-      const addresses = [...new Set(checks.flat())];
-      return { domain, active: addresses.length > 0, addresses };
+      const addresses = [...new Set(checks.flatMap(check => check.addresses))];
+      const successfulChecks = checks.filter(check => check.ok).length;
+      const errors = checks.filter(check => !check.ok).map(check => check.error);
+      const status = addresses.length ? "active" : successfulChecks ? "inactive" : "unknown";
+      return { domain, active: addresses.length > 0, status, addresses, errors };
     }));
     results.push(...checked);
   }
