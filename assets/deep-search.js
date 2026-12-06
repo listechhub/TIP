@@ -57,6 +57,22 @@
       data.breaches.forEach(breach => list.append(el("li", "", breach.name + " — " + breach.exposed_account_records + " exposed account record(s)")));
       sectionNodeAppend(section, list);
       section.append(el("p", "", "Aggregate metadata only. No email addresses or passwords are included."));
+    } else if (section.id === "public-disclosures" && Array.isArray(data.results)) {
+      section.append(el("p", "deep-source", "Public reporting leads: " + data.results.length + " · Search window: " + (data.query_window || "not specified")));
+      const list = el("ul");
+      data.results.forEach(item => {
+        const li = el("li");
+        if (item.url) {
+          const link = el("a", "", item.title || "Public incident report");
+          link.href = item.url; link.target = "_blank"; link.rel = "noopener noreferrer";
+          li.append(link);
+        } else li.append(el("span", "", item.title || "Public incident report"));
+        const meta = [item.publisher, item.published_at, item.source_country, item.language, "Unverified reporting lead"].filter(Boolean).join(" · ");
+        if (meta) li.append(el("small", "deep-source", meta));
+        list.append(li);
+      });
+      if (data.results.length) section.append(list);
+      else section.append(el("p", "", "No matching public reporting references were returned by this source."));
     } else if (section.id === "infrastructure" && data.records) {
       const list = el("ul");
       Object.entries(data.records).forEach(([type, values]) => {
