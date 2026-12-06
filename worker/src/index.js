@@ -149,14 +149,14 @@ export default {
       const relatedDomainDiscovery = type === "domain"
         ? await discoverRelatedDomains(canonicalDomain, env)
         : undefined;
-      const relatedCandidates = relatedDomainDiscovery
-        ? (relatedDomainDiscovery.exactTldCandidates || []).slice(0, 5).map(domain => ({ domain, category: "Exact-name TLD" }))
-        : [];
-      const relatedDomainResults = await Promise.all(relatedCandidates.map(async candidate => {
-        const candidateSources = await queryThreatProviders("domain", candidate.domain, env);
-        return { ...candidate, sources: candidateSources, riskAssessment: calculateReputationRisk(candidateSources) };
-      }));
-      const sources = await queryThreatProviders(type, lookupIndicator, env);
+      const relatedCandidates = relatedDomainDiscovery ? [
+        ...(relatedDomainDiscovery.exactTldCandidates || []).slice(0, 5).map(domain => ({ domain, category: "Exact-name TLD" })),
+        ...(relatedDomainDiscovery.subdomains || []).slice(0, 8).map(domain => ({ domain, category: "Active subdomain" }))
+      ] : [];
+      const [relatedDomainResults, sources] = await Promise.all([
+        Promise.all(relatedCandidates.map(candidate => assessDiscoveredDomain(candidate.domain, candidate.category, env))),
+        queryThreatProviders(type, lookupIndicator, env)
+      ]);
       const riskAssessment = calculateReputationRisk(sources);
       return json({
         indicator, type, canonicalDomain: canonicalDomain || undefined,
@@ -754,6 +754,55 @@ async function validateActiveDomains(domains) {
     results.push(...checked);
   }
   return results;
+}
+
+async function assessDiscoveredDomain(domain, category, env) {
+  const selectors = [];
+  const [sources, cloudflareResult, renderResult, subdomainResult, tlsResult, headersResult] = await Promise.all([
+    queryThreatProviders("domain", domain, env),
+    inspectWithCloudflareDns(domain),
+    inspectWithRenderDns(env, domain, selectors),
+    discoverSubdomains(domain),
+    inspectSslTls(domain),
+    inspectHttpSecurityHeaders(domain)
+  ]);
+  const moduleInspection = await inspectRemainingModules(domain, headersResult, subdomainResult, cloudflareResult, renderResult, tlsResult);
+  const modules = moduleInspection.modules;
+  const riskAssessment = calculateReputationRisk(sources);
+  const weights = {1:1.25,2:.65,3:1.2,4:1,5:1.25,6:1,7:.8,8:.8,9:.65,10:1.25,11:.9,12:.55,13:.65,14:.9,17:.85,18:1,19:.5};
+  const severity = {Critical:96,Warning:76,Moderate:48,Informational:0,Secure:0};
+  const moduleScores = modules.filter(m => m && m.id !== 15 && m.id !== 16 && severity[m.risk_level] !== undefined)
+    .map(m => ({ name:m.name, score:severity[m.risk_level], weight:weights[m.id] || .75, level:m.risk_level, findings:m.findings || [], summary:m.summary || "" }));
+  const totalWeight = moduleScores.reduce((sum,m) => sum + m.weight, 0);
+  const infrastructureRisk = totalWeight ? moduleScores.reduce((sum,m) => sum + m.score*m.weight, 0)/totalWeight : null;
+  const providerRisk = Number.isFinite(riskAssessment.score) ? riskAssessment.score : null;
+  const components = [];
+  if (providerRisk !== null) components.push({name:"Provider reputation",score:providerRisk,weight:.60});
+  if (infrastructureRisk !== null) components.push({name:"Infrastructure risk",score:infrastructureRisk,weight:.40});
+  const activeWeight = components.reduce((sum,c) => sum+c.weight,0);
+  const combined = activeWeight ? components.reduce((sum,c) => sum+c.score*c.weight,0)/activeWeight : null;
+  const criticalOverride = moduleScores.some(m => m.level === "Critical");
+  const compositeScore = combined === null ? null : Math.round(criticalOverride ? Math.max(combined,85) : combined);
+  const compositeLevel = compositeScore === null ? "Insufficient evidence" : compositeScore >= 85 ? "Critical" : compositeScore >= 65 ? "High" : compositeScore >= 40 ? "Moderate" : compositeScore >= 15 ? "Low" : "Minimal";
+  return {
+    domain, category, sources, riskAssessment,
+    infrastructure: {
+      domain, hostname:domain, inspected_at:new Date().toISOString(),
+      engines:{
+        cloudflare:{name:"Cloudflare DNS",status:cloudflareResult.status === "available" ? "available" : "unavailable",data:cloudflareResult},
+        render:{name:"RiskRadar DNS (Render)",status:renderResult.ok ? "available" : "unavailable",data:renderResult.data || null,error:renderResult.error || null}
+      },
+      subdomain_discovery:subdomainResult,ssl_tls:tlsResult,http_security_headers:headersResult,
+      modules,validation:moduleInspection.validation,
+      overall_status:cloudflareResult.status === "available" && renderResult.ok ? "both_available" : cloudflareResult.status === "available" || renderResult.ok ? "partial" : "unavailable"
+    },
+    compositeRisk:{
+      score:compositeScore,level:compositeLevel,
+      providerRisk,infrastructureRisk:infrastructureRisk === null ? null : Math.round(infrastructureRisk),
+      components:components.map(c=>({name:c.name,score:Math.round(c.score),effectiveWeight:Math.round(c.weight/activeWeight*100)})),
+      criticalOverride
+    }
+  };
 }
 
 async function queryThreatProviders(type, indicator, env) {
