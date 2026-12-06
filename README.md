@@ -59,6 +59,7 @@ For Cloudflare Workers Builds:
 - `URLSCAN_API_KEY`
 - `ABUSECH_API_KEY`
 - `NVD_API_KEY` (optional; improves NVD API rate limits)
+- `HIBP_API_KEY` (optional; requires an eligible Have I Been Pwned subscription and verified domain ownership)
 
 No new API key is required for FIRST.org EPSS or the CISA KEV catalog; both are public feeds. EPSS is queried automatically for returned CVE candidates. `NVD_API_KEY` is optional and improves NVD rate limits. Optional reputation-provider keys may have free-tier limits, changeable terms or non-commercial restrictions; do not assume unlimited or commercial-use access.
 
