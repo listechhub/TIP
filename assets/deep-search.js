@@ -52,6 +52,14 @@
   }
   function appendData(section, data) {
     if (!data) return;
+    if (section.id === "documents" && Array.isArray(data.diagnostics) && data.diagnostics.length) {
+      const diagnostics = el("details", "deep-diagnostics");
+      diagnostics.append(el("summary", "", "Source diagnostics"));
+      const diagnosticList = el("ul");
+      data.diagnostics.forEach(message => diagnosticList.append(el("li", "", message)));
+      diagnostics.append(diagnosticList);
+      section.append(diagnostics);
+    }
     if (section.id === "public-disclosures" && Array.isArray(data.results)) {
       section.append(el("p", "deep-source", "Public reporting leads: " + data.results.length + " · Search window: " + (data.query_window || "not specified")));
       const list = el("ul");
