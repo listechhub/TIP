@@ -2072,7 +2072,9 @@ async function searchPublicBreachDisclosures(domain) {
         const payload = await response.json();
         const entries = Array.isArray(payload) ? payload : Array.isArray(payload?.victims) ? payload.victims : [];
         const matches = entries.filter(item => {
-          const candidate = String(item.domain || item.website || "").toLowerCase().replace(/^https?:\\/\\//, "").replace(/^www\\./, "").split(/[/:]/)[0];
+          const rawCandidate = String(item.domain || item.website || "").trim().toLowerCase();
+          let candidate = rawCandidate;
+          try { candidate = new URL(rawCandidate.includes("://") ? rawCandidate : "https://" + rawCandidate).hostname.toLowerCase(); } catch { candidate = rawCandidate.replace(/^www\./, "").split(/[/:]/)[0]; }
           return candidate === domain || candidate.endsWith("." + domain);
         }).slice(0, 8).map(item => {
           const press = Array.isArray(item.press) ? item.press.map(safePublicHttpUrl).find(Boolean) : null;
