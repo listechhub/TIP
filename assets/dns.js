@@ -188,8 +188,69 @@
     } else {
       moduleSection.append(node("p", "empty-history", "Inspection coverage information was not returned."));
     }
+    const cveModule = modules.find(item => Number(item.id) === 21);
+    const cveEvidence = cveModule?.evidence || {};
+    if (Array.isArray(cveEvidence.candidates) && cveEvidence.candidates.length) {
+      moduleSection.append(node("h4", "", "CVE research candidates · applicability not confirmed"));
+      moduleSection.append(table(
+        ["CVE", "Product / observed version", "CVSS", "CISA KEV", "Description"],
+        cveEvidence.candidates.map(item => [
+          item.cve_id || "—",
+          item.product + " " + item.observed_version,
+          item.cvss_score == null ? "—" : item.cvss_score + (item.cvss_severity ? " · " + item.cvss_severity : ""),
+          item.cisa_kev_listed ? "Listed" : "Not listed",
+          item.description || "No English description returned."
+        ])
+      ));
+    }
+    (cveEvidence.limitations || []).forEach(note => moduleSection.append(node("p", "empty-history", note)));
+
+    const socModule = modules.find(item => Number(item.id) === 24);
+    const socEvidence = socModule?.evidence || {};
+    if (Array.isArray(socEvidence.required_evidence) && socEvidence.required_evidence.length) {
+      moduleSection.append(node("h4", "", "SOC / audit evidence required from the organization"));
+      const list = node("ul", "inspection-area-evidence-list");
+      socEvidence.required_evidence.forEach(item => list.append(node("li", "", item)));
+      moduleSection.append(list);
+      moduleSection.append(node("p", "empty-history", "These controls remain Not assessed until evidence is supplied or an authorized internal system is connected."));
+    }
+
+    const attackModule = modules.find(item => Number(item.id) === 22);
+    const attackEvidence = attackModule?.evidence || {};
+    if (Array.isArray(attackEvidence.observed_hostnames) && attackEvidence.observed_hostnames.length) {
+      moduleSection.append(node("h4", "", "Passive external hostname inventory"));
+      moduleSection.append(table(["Observed hostname", "Discovery method"], attackEvidence.observed_hostnames.map(name => [name, "Certificate Transparency / DNS"])));
+    }
+    if (Array.isArray(attackEvidence.cloud_provider_cname_indicators) && attackEvidence.cloud_provider_cname_indicators.length) {
+      moduleSection.append(node("h4", "", "Cloud / CDN DNS indicators"));
+      moduleSection.append(table(["CNAME indicator"], attackEvidence.cloud_provider_cname_indicators.map(value => [value])));
+    }
     moduleSection.append(jsonDetails("All inspection results", modules));
     report.append(moduleSection);
+
+    const compliance = data.compliance || modules.find(item => Number(item.id) === 23)?.evidence || null;
+    if (compliance && Array.isArray(compliance.frameworks)) {
+      const complianceSection = heading("Audit & Compliance Evidence Mapping", "technical crosswalk");
+      complianceSection.append(node("p", "", "These mappings connect observed technical evidence to framework control areas. They do not establish organizational compliance, audit effectiveness or certification."));
+      compliance.frameworks.forEach(framework => {
+        const details = document.createElement("details");
+        details.className = "dns-raw-details";
+        details.open = false;
+        details.append(node("summary", "", framework.framework + " · " + (framework.evidence_available || 0) + " technical evidence area(s) · " + (framework.not_assessed || 0) + " not assessed"));
+        const controls = Array.isArray(framework.controls) ? framework.controls : [];
+        details.append(table(
+          ["Control / area", "Evidence status", "Related inspection modules"],
+          controls.map(control => [
+            control.area + " · " + control.control,
+            control.evidence_status === "technical_evidence_available" ? "Technical evidence available" : "Not assessed",
+            [...(control.assessed_modules || []), ...(control.not_assessed_modules || []).map(name => name + " (not assessed)")].join(", ") || "No mapped module evidence"
+          ])
+        ));
+        complianceSection.append(details);
+      });
+      (compliance.limitations || []).forEach(note => complianceSection.append(node("p", "empty-history", note)));
+      report.append(complianceSection);
+    }
 
     const headersData = data.http_security_headers || {};
     const headersSection = heading("HTTP Security Headers", headersData.status || "unavailable");

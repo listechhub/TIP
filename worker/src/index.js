@@ -1,5 +1,8 @@
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8" };
 const dnsRateBuckets = new Map();
+const nvdCandidateCache = new Map();
+let cisaKevCache = null;
+let cisaKevFetchedAt = 0;
 
 export default {
   async fetch(request, env) {
@@ -18,7 +21,7 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname === "/api/health" && request.method === "GET") {
-      return json({ ok: true, service: "tip-threat-api", version: "2026-12-06-hardening-v1", time: new Date().toISOString() }, 200, headers);
+      return json({ ok: true, service: "tip-threat-api", version: "2026-12-06-security-expansion-v2", time: new Date().toISOString() }, 200, headers);
     }
     if (url.pathname === "/api/recent" && request.method === "GET") {
       return json({ items: [], note: "Recent indicator storage is not enabled in this starter deployment." }, 200, headers);
@@ -77,6 +80,7 @@ export default {
         ssl_tls: tlsResult,
         http_security_headers: headersResult,
         modules: moduleResults,
+        compliance: moduleInspection.compliance,
         validation: moduleInspection.validation,
         overall_status: cloudflareOk && renderHttpOk ? "both_available" : cloudflareOk || renderHttpOk ? "partial" : "unavailable"
       }, 200, headers);
@@ -303,6 +307,11 @@ async function inspectRemainingModules(domain, headerResult, subdomainResult, cl
   ];
   const tlsFindings = tlsResult?.live_https?.status === "unavailable"
     ? ["Live HTTPS connection failed or certificate validation was rejected"] : [];
+  const versionInventory = extractVersionedTechnologies(technologies);
+  const [vulnerabilityIntel, attackSurface] = await Promise.all([
+    inspectCveCandidates(versionInventory),
+    inspectPassiveAttackSurface(domain, subdomainResult, cnames, cloudProviders)
+  ]);
   const modules = [
     { id: 1, name: "Domain & DNS Security", status: dnsModuleStatus, summary: "DNS engines: Cloudflare " + (cloudflareResult?.status || "unavailable") + " · RiskRadar Render " + (renderResult?.ok ? "available" : "unavailable") + ".", findings: dnsModuleFindings },
     { id: 2, name: "Subdomain Discovery", status: subdomainResult?.status || "unavailable", summary: (subdomainResult?.count ?? 0) + " passive Certificate Transparency name(s) returned.", findings: [] },
@@ -337,6 +346,8 @@ async function inspectRemainingModules(domain, headerResult, subdomainResult, cl
       evidence: { security_txt_url: securityTxtUrl, security_txt_excerpt: securityTxt.slice(0, 3000), robots_txt_available: Boolean(robots), sitemap_available: Boolean(sitemap), disclosed_paths: disclosedPaths, public_source_maps: sourceMapFindings }
     },
     { id: 20, name: "Web Application Hardening", status: headerResult?.hardening ? (headerResult.hardening.findings?.length ? "findings" : headerResult.status || "partial") : "unavailable", summary: "Passive policy-quality review covering CSP directives, HSTS preload readiness, CORS preflight behaviour and advertised HTTP methods. Only OPTIONS was used for method discovery.", findings: headerResult?.hardening?.findings || [] },
+    { id: 21, name: "Vulnerability & CVE Intelligence", status: vulnerabilityIntel.status, summary: vulnerabilityIntel.summary, findings: vulnerabilityIntel.findings, evidence: vulnerabilityIntel.evidence },
+    { id: 22, name: "External Attack Surface", status: attackSurface.status, summary: attackSurface.summary, findings: attackSurface.findings, evidence: attackSurface.evidence },
   ];
   // Normalize every module into a consistent risk classification.
   const classify = module => {
@@ -363,6 +374,27 @@ async function inspectRemainingModules(domain, headerResult, subdomainResult, cl
     return { risk_level: "Informational", validation_status: "Evidence available", risk_reason: "Evidence was returned, but this module does not have enough passing checks to claim the asset is secure." };
   };
   modules.forEach(module => Object.assign(module, classify(module)));
+  modules.push({
+    id: 24,
+    name: "SOC Readiness & Operational Controls",
+    status: "not_assessed",
+    summary: "Internal SOC capabilities cannot be verified from a public website scan. Requires organization-provided evidence or connected SIEM, ticketing, identity, change-management and incident-response systems.",
+    findings: [],
+    evidence: { required_evidence: ["Asset inventory and ownership", "Centralized logging and retention", "Detection use cases and alert triage", "Incident response plan and exercise records", "Identity and access reviews", "Change and vulnerability remediation records", "Backup and recovery testing", "Vendor and risk management evidence"], status: "not_assessed" }
+  });
+  modules[modules.length - 1].risk_level = "Not assessed";
+  modules[modules.length - 1].validation_status = "Not assessed";
+  modules[modules.length - 1].risk_reason = modules[modules.length - 1].summary;
+  const compliance = buildFrameworkMappings(modules);
+  modules.push({
+    id: 23,
+    name: "Audit & Compliance Framework Mapping",
+    status: "informational",
+    summary: "Technical evidence mapped to OWASP ASVS, NIST CSF 2.0, ISO/IEC 27001:2022, SOC 2 Trust Services Criteria, CIS Controls v8 and HITRUST CSF. This is a technical evidence crosswalk, not a compliance attestation.",
+    findings: compliance.frameworks.map(item => item.framework + ": " + item.evidence_available + " mapped technical evidence area(s); " + item.not_assessed + " control area(s) require additional evidence."),
+    evidence: compliance
+  });
+  modules.forEach(module => { if (!module.risk_level) Object.assign(module, classify(module)); });
   const riskCounts = modules.reduce((counts, module) => {
     const key = module.risk_level || "Not assessed";
     counts[key] = (counts[key] || 0) + 1;
@@ -378,7 +410,172 @@ async function inspectRemainingModules(domain, headerResult, subdomainResult, cl
     counts: riskCounts,
     scoring_note: "Overall risk is the highest observed module classification. Error and Not assessed modules are excluded from risk conclusions; check module coverage and errors before interpreting the result. Record presence alone never certifies a policy as secure."
   };
-  return { modules, validation: reportValidation };
+  return { modules, validation: reportValidation, compliance };
+}
+
+
+function extractVersionedTechnologies(technologies) {
+  const inventory = [];
+  const patterns = [
+    { product: "nginx", regex: /\bnginx\/([0-9]+(?:\.[0-9]+){1,3})/i },
+    { product: "Apache HTTP Server", regex: /\bApache\/([0-9]+(?:\.[0-9]+){1,3})/i },
+    { product: "Microsoft IIS", regex: /\bMicrosoft-IIS\/([0-9]+(?:\.[0-9]+){0,2})/i },
+    { product: "PHP", regex: /\bPHP\/([0-9]+(?:\.[0-9]+){1,3})/i },
+    { product: "WordPress", regex: /\bWordPress\s+([0-9]+(?:\.[0-9]+){1,3})/i },
+    { product: "Drupal", regex: /\bDrupal\s+([0-9]+(?:\.[0-9]+){1,3})/i },
+    { product: "jQuery", regex: /\bjQuery(?:\s+JavaScript Library)?(?:\s+v?)([0-9]+(?:\.[0-9]+){1,3})/i }
+  ];
+  for (const evidence of technologies || []) {
+    for (const pattern of patterns) {
+      const match = pattern.regex.exec(String(evidence));
+      if (match) inventory.push({ product: pattern.product, version: match[1], source: String(evidence).slice(0, 240), confidence: "version_observed_in_public_metadata" });
+    }
+  }
+  return inventory.filter((item, index, list) => list.findIndex(other => other.product === item.product && other.version === item.version) === index).slice(0, 5);
+}
+
+async function inspectCveCandidates(inventory) {
+  const evidence = { source: "NIST National Vulnerability Database (NVD) API 2.0 and CISA KEV catalog", observed_inventory: inventory, candidates: [], limitations: [] };
+  if (!inventory.length) {
+    evidence.limitations.push("No product version could be reliably extracted from the public response metadata. No CVE applicability claim is made.");
+    return { status: "not_assessed", summary: "No exact software product/version was exposed by the inspected response. CVE matching requires verified software inventory or authenticated evidence.", findings: [], evidence };
+  }
+  const selected = inventory.slice(0, 2);
+  const results = await Promise.allSettled(selected.map(async item => {
+    const cacheKey = (item.product + " " + item.version).toLowerCase();
+    const cached = nvdCandidateCache.get(cacheKey);
+    if (cached && Date.now() - cached.fetchedAt < 30 * 60 * 1000) return { item, vulnerabilities: cached.vulnerabilities };
+    const query = encodeURIComponent(item.product + " " + item.version);
+    const response = await fetch("https://services.nvd.nist.gov/rest/json/cves/2.0?keywordSearch=" + query + "&resultsPerPage=8", {
+      headers: { accept: "application/json" }, signal: AbortSignal.timeout(9000)
+    });
+    if (!response.ok) throw new Error("NVD returned HTTP " + response.status);
+    const payload = await response.json();
+    const vulnerabilities = Array.isArray(payload.vulnerabilities) ? payload.vulnerabilities : [];
+    if (nvdCandidateCache.size > 100) nvdCandidateCache.delete(nvdCandidateCache.keys().next().value);
+    nvdCandidateCache.set(cacheKey, { fetchedAt: Date.now(), vulnerabilities });
+    return { item, vulnerabilities };
+  }));
+  const candidates = [];
+  const errors = [];
+  for (const result of results) {
+    if (result.status !== "fulfilled") { errors.push("NVD query unavailable for one or more observed products."); continue; }
+    const { item, vulnerabilities } = result.value;
+    for (const row of vulnerabilities.slice(0, 8)) {
+      const cve = row.cve || {};
+      const description = (cve.descriptions || []).find(value => value.lang === "en")?.value || "";
+      const metrics = cve.metrics || {};
+      const cvss = metrics.cvssMetricV31?.[0]?.cvssData || metrics.cvssMetricV30?.[0]?.cvssData || metrics.cvssMetricV2?.[0]?.cvssData || null;
+      candidates.push({
+        cve_id: cve.id || null,
+        product: item.product,
+        observed_version: item.version,
+        published: cve.published || null,
+        last_modified: cve.lastModified || null,
+        cvss_score: cvss?.baseScore ?? null,
+        cvss_severity: cvss?.baseSeverity || null,
+        description: description.slice(0, 420),
+        applicability: "candidate_requires_CPE_and_affected_version_validation",
+        nvd_url: cve.id ? "https://nvd.nist.gov/vuln/detail/" + encodeURIComponent(cve.id) : null
+      });
+    }
+  }
+  evidence.candidates = candidates.slice(0, 12);
+  try {
+    let kevPayload = cisaKevCache && Date.now() - cisaKevFetchedAt < 6 * 60 * 60 * 1000 ? cisaKevCache : null;
+    if (!kevPayload) {
+      const kevResponse = await fetch("https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json", {
+        headers: { accept: "application/json" }, signal: AbortSignal.timeout(8000)
+      });
+      if (!kevResponse.ok) throw new Error("CISA KEV returned HTTP " + kevResponse.status);
+      kevPayload = await kevResponse.json();
+      cisaKevCache = kevPayload;
+      cisaKevFetchedAt = Date.now();
+    }
+    const knownIds = new Set((kevPayload.vulnerabilities || []).map(item => String(item.cveID || "").toUpperCase()));
+    evidence.kev = { status: "available", catalog_version: kevPayload.catalogVersion || null, date_released: kevPayload.dateReleased || null, matched_candidates: [] };
+    evidence.candidates.forEach(item => {
+      item.cisa_kev_listed = Boolean(item.cve_id && knownIds.has(item.cve_id.toUpperCase()));
+      if (item.cisa_kev_listed) evidence.kev.matched_candidates.push(item.cve_id);
+    });
+  } catch {
+    evidence.kev = { status: "unavailable", matched_candidates: [] };
+    evidence.limitations.push("CISA KEV catalog could not be retrieved during this inspection.");
+  }
+  evidence.limitations.push("NVD keyword matches are research candidates only. TIP does not currently resolve exact CPEs or evaluate every affected-version range, backport or vendor advisory.");
+  evidence.limitations.push("Public metadata may be incomplete or intentionally hidden. Confirm the deployed software inventory with the asset owner before prioritizing a CVE.");
+  if (errors.length) evidence.limitations.push(...errors);
+  const findings = candidates.slice(0, 8).map(item => item.cve_id + (item.cisa_kev_listed ? " is listed in CISA KEV; " : " candidate; ") + "product/version match for " + item.product + " " + item.observed_version + " still requires vendor/CPE applicability validation.");
+  return {
+    status: errors.length ? "partial" : "informational",
+    summary: inventory.length + " versioned product signal(s) observed; " + candidates.length + " NVD keyword candidate(s) returned. Applicability is not confirmed.",
+    findings,
+    evidence
+  };
+}
+
+async function inspectPassiveAttackSurface(domain, subdomainResult, cnames, cloudProviders) {
+  const names = [...new Set([...(subdomainResult?.subdomains || []), ...(subdomainResult?.hostVariants || [])])].filter(isValidDomain).slice(0, 120);
+  const evidence = {
+    method: "Passive Certificate Transparency and DNS evidence",
+    root_domain: domain,
+    observed_hostnames: names,
+    cloud_provider_cname_indicators: cloudProviders || [],
+    cname_records: (cnames || []).slice(0, 30),
+    active_port_scanning: "not_performed",
+    endpoint_probing: "not_performed"
+  };
+  const findings = [];
+  if (names.length) findings.push(names.length + " related hostname(s) were observed through passive discovery; ownership and service exposure require verification.");
+  if ((cloudProviders || []).length) findings.push("Cloud/CDN provider DNS indicators were observed; this does not prove a public storage or cloud-permission exposure.");
+  if (!names.length && !(cloudProviders || []).length) findings.push("No related hostnames or recognizable cloud-provider CNAME indicators were returned by the available passive sources.");
+  return {
+    status: subdomainResult?.status === "unavailable" ? "partial" : "informational",
+    summary: names.length + " passive hostname(s) and " + (cloudProviders || []).length + " cloud-provider DNS indicator(s) observed. No ports or application endpoints were scanned.",
+    findings,
+    evidence
+  };
+}
+
+function buildFrameworkMappings(modules) {
+  const moduleById = new Map((modules || []).map(module => [Number(module.id), module]));
+  const areas = [
+    { area: "DNS, domain and network configuration", moduleIds: [1, 2, 14], controls: { "OWASP ASVS": ["V14 Configuration"], "NIST CSF 2.0": ["ID.AM", "PR.PS"], "ISO/IEC 27001:2022": ["A.8.9 Configuration management", "A.8.20 Network security"], "SOC 2": ["CC6.6", "CC7.1"], "CIS Controls v8": ["4 Secure Configuration", "12 Network Infrastructure Management"], "HITRUST CSF": ["Configuration Management", "Network Protection"] } },
+    { area: "TLS, transport and web hardening", moduleIds: [3, 4, 5, 20], controls: { "OWASP ASVS": ["V9 Communications", "V14 Configuration"], "NIST CSF 2.0": ["PR.DS", "PR.PS"], "ISO/IEC 27001:2022": ["A.8.20 Network security", "A.8.24 Use of cryptography"], "SOC 2": ["CC6.1", "CC6.7"], "CIS Controls v8": ["4 Secure Configuration", "3 Data Protection"], "HITRUST CSF": ["Transmission Protection", "Endpoint and Web Application Protection"] } },
+    { area: "Software inventory and vulnerability management", moduleIds: [9, 10, 21], controls: { "OWASP ASVS": ["V1 Architecture", "V14 Configuration"], "NIST CSF 2.0": ["ID.AM", "ID.RA", "PR.PS"], "ISO/IEC 27001:2022": ["A.8.8 Management of technical vulnerabilities"], "SOC 2": ["CC7.1", "CC7.2"], "CIS Controls v8": ["2 Inventory and Control of Software Assets", "7 Continuous Vulnerability Management"], "HITRUST CSF": ["Vulnerability Management", "Configuration Management"] } },
+    { area: "Threat intelligence and external exposure", moduleIds: [6, 13, 15, 16, 22], controls: { "OWASP ASVS": ["V1 Architecture", "V14 Configuration"], "NIST CSF 2.0": ["ID.RA", "DE.CM"], "ISO/IEC 27001:2022": ["A.8.16 Monitoring activities", "A.8.20 Network security"], "SOC 2": ["CC3.2", "CC7.1"], "CIS Controls v8": ["7 Continuous Vulnerability Management", "13 Network Monitoring and Defense"], "HITRUST CSF": ["Threat Monitoring", "Risk Management"] } },
+    { area: "Identity, privacy, application and data protection", moduleIds: [5, 6, 17, 18, 19], controls: { "OWASP ASVS": ["V2 Authentication", "V3 Session Management", "V4 Access Control", "V8 Data Protection"], "NIST CSF 2.0": ["PR.AA", "PR.DS"], "ISO/IEC 27001:2022": ["A.5.15 Access control", "A.8.11 Data masking", "A.8.12 Data leakage prevention"], "SOC 2": ["CC6.1", "CC6.2", "C1.1"], "CIS Controls v8": ["5 Account Management", "6 Access Control Management", "3 Data Protection"], "HITRUST CSF": ["Access Control", "Privacy and Data Protection"] } },
+    { area: "SOC monitoring and incident response operations", moduleIds: [24], controls: { "OWASP ASVS": ["V16 Security Logging and Error Handling"], "NIST CSF 2.0": ["GV.OV", "DE.CM", "DE.AE", "RS.MA", "RS.AN", "RS.CO", "RC.RP"], "ISO/IEC 27001:2022": ["A.5.24 Incident management planning", "A.8.15 Logging", "A.8.16 Monitoring activities"], "SOC 2": ["CC7.2", "CC7.3", "CC7.4", "CC8.1"], "CIS Controls v8": ["8 Audit Log Management", "13 Network Monitoring and Defense", "17 Incident Response Management"], "HITRUST CSF": ["Incident Management", "Security Operations", "Logging and Monitoring"] } }
+  ];
+  const frameworks = ["OWASP ASVS", "NIST CSF 2.0", "ISO/IEC 27001:2022", "SOC 2", "CIS Controls v8", "HITRUST CSF"].map(framework => {
+    const controls = areas.flatMap(area => (area.controls[framework] || []).map(control => {
+      const relevant = area.moduleIds.map(id => moduleById.get(id)).filter(Boolean);
+      const assessed = relevant.filter(module => !["Not assessed", "Error"].includes(module.risk_level));
+      return {
+        area: area.area,
+        control,
+        evidence_status: assessed.length ? "technical_evidence_available" : "not_assessed",
+        assessed_modules: assessed.map(module => module.name),
+        not_assessed_modules: relevant.filter(module => ["Not assessed", "Error"].includes(module.risk_level)).map(module => module.name),
+        note: "Technical website evidence only; organizational control design and operating effectiveness require separate audit evidence."
+      };
+    }));
+    return {
+      framework,
+      evidence_available: controls.filter(control => control.evidence_status === "technical_evidence_available").length,
+      not_assessed: controls.filter(control => control.evidence_status === "not_assessed").length,
+      controls
+    };
+  });
+  return {
+    generated_at: new Date().toISOString(),
+    frameworks,
+    limitations: [
+      "This is an indicative technical evidence crosswalk, not an official control interpretation, audit opinion, certification or compliance score.",
+      "SOC 2, ISO/IEC 27001 and HITRUST assessments require scoped organizational, policy, personnel, operational and auditor-reviewed evidence.",
+      "Control applicability, implementation status, exceptions and operating effectiveness must be confirmed by qualified assessors."
+    ]
+  };
 }
 
 async function inspectHttpSecurityHeaders(domain) {
