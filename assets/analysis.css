@@ -493,3 +493,10 @@
 .analysis-page .domain-discovery-notice { grid-column:1/-1; margin:0; padding:13px 15px; border:1px solid rgba(251,191,36,.28); border-radius:9px; color:#f5d69a; background:rgba(120,75,10,.12); font-size:12px; line-height:1.6; }
 @media(max-width:760px) { .analysis-page .domain-discovery-results { grid-template-columns:1fr; } }
 @media(max-width:640px) { .analysis-page .domain-discovery-panel { padding:14px; } .analysis-page .domain-discovery-results > .source { grid-template-columns:1fr; } .analysis-page .domain-discovery-results > .source .value { max-width:100%; text-align:left; } }
+
+/* Related-domain independent assessment reports */
+.related-assessment-card{margin-top:12px;padding:16px;border:1px solid var(--line,rgba(148,163,184,.22));border-radius:12px;background:var(--panel,rgba(15,23,42,.42))}
+.related-assessment-details{margin:8px 0 18px 0;padding:12px 14px;border:1px solid var(--line,rgba(148,163,184,.2));border-radius:10px;background:rgba(15,23,42,.28)}
+.related-assessment-details>summary{cursor:pointer;font-weight:600;color:var(--text,#e5edf8)}
+.related-assessment-details h4{margin:16px 0 7px;font-size:.9rem;color:var(--text,#e5edf8)}
+.related-assessment-details p{margin:6px 0;color:var(--muted,#aab7c8);font-size:.86rem;line-height:1.55;overflow-wrap:anywhere}
