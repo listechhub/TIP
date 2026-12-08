@@ -12,6 +12,34 @@
   const HISTORY_KEY = "tip-deepsearch-history-v1";
   const MAX_HISTORY = 12;
   let latestReport = null;
+  let searchStartedAt = 0;
+  let elapsedTimer = null;
+  let receivedSections = new Set();
+  const TOTAL_REPORT_SECTIONS = 9;
+  const elapsedNode = document.querySelector("#deep-progress-elapsed");
+  const progressCountNode = document.querySelector("#deep-progress-count");
+  function formatElapsed(ms) {
+    const total = Math.floor(ms / 1000);
+    const minutes = String(Math.floor(total / 60)).padStart(2, "0");
+    const seconds = String(total % 60).padStart(2, "0");
+    return minutes + ":" + seconds;
+  }
+  function updateElapsed() {
+    if (elapsedNode && searchStartedAt) elapsedNode.textContent = "Elapsed " + formatElapsed(Date.now() - searchStartedAt);
+    if (progressCountNode) progressCountNode.textContent = receivedSections.size + " of " + TOTAL_REPORT_SECTIONS + " report sections received";
+  }
+  function startProgressClock() {
+    searchStartedAt = Date.now();
+    receivedSections = new Set();
+    updateElapsed();
+    if (elapsedTimer) clearInterval(elapsedTimer);
+    elapsedTimer = setInterval(updateElapsed, 1000);
+  }
+  function stopProgressClock() {
+    updateElapsed();
+    if (elapsedTimer) clearInterval(elapsedTimer);
+    elapsedTimer = null;
+  }
 
   function el(tag, className, text) {
     const node = document.createElement(tag);
@@ -268,6 +296,8 @@
   }
   function renderStreamSection(item) {
     if (!latestReport) return;
+    receivedSections.add(item.id);
+    updateElapsed();
     latestReport.sections = latestReport.sections || [];
     const previous = latestReport.sections.findIndex(section => section.id === item.id);
     if (previous >= 0) latestReport.sections.splice(previous, 1);
@@ -328,6 +358,9 @@
         renderStreamSection(data.section);
       } else if (eventName === "complete") {
         latestReport = data;
+        (data.sections || []).forEach(section => receivedSections.add(section.id));
+        updateElapsed();
+        progressLabel.textContent = "All source checks have finished; final report assembled.";
         updateStreamSummary(data.summary);
         document.querySelector("#deep-privacy-note").textContent = data.privacy || "";
         document.querySelector("#deep-report-meta").textContent = "Checked " + new Date(data.checked_at).toLocaleString() + " · Independent Deep Search report";
@@ -355,7 +388,7 @@
     const domain=input.value.trim().toLowerCase().replace(/\.$/,"");
     if(!validRootDomain(domain)){message.textContent="Enter a valid root domain, such as example.com. URLs, IPs and wildcard patterns are not accepted.";message.classList.add("is-error");report.hidden=true;return;}
     if(!apiBase){message.textContent="The TIP API endpoint is not configured.";message.classList.add("is-error");return;}
-    button.disabled=true;button.textContent="Searching…";message.textContent="";message.classList.remove("is-error");report.hidden=true;progress.hidden=false;progressLabel.textContent="Checking public breach metadata, DNS, registration and certificate records…";
+    button.disabled=true;button.textContent="Searching…";message.textContent="";message.classList.remove("is-error");report.hidden=true;progress.hidden=false;progressLabel.textContent="Connecting to public intelligence sources…";startProgressClock();
     try{
       const response=await fetch(apiBase+"/api/deepsearch",{method:"POST",headers:{"Content-Type":"application/json","Accept":"text/event-stream, application/json"},body:JSON.stringify({domain})});
       if(!response.ok) {
@@ -368,11 +401,13 @@
         saveHistory(domain,latestReport.checked_at);
       } else {
         const payload=await response.json();
+        receivedSections = new Set((payload.sections || []).map(section => section.id));
+        updateElapsed();
         renderReport(payload);saveHistory(domain,payload.checked_at);
       }
       message.textContent="Deep Search completed. Review source coverage and unavailable checks before drawing conclusions.";
     }catch(error){message.textContent=error.message||"Deep Search could not be completed. Please try again.";message.classList.add("is-error");}
-    finally{button.disabled=false;button.textContent="Start Deep Search →";progress.hidden=true;}
+    finally{stopProgressClock();button.disabled=false;button.textContent="Start Deep Search →";progress.hidden=true;}
   });
   document.querySelector("#deep-export-json").addEventListener("click",()=>{
     if(!latestReport)return;
