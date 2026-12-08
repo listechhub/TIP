@@ -1968,7 +1968,7 @@ async function searchCommonCrawlDocuments(domain) {
         }
         const body = await response.text();
         const found = [];
-        for (const line of body.split("\n").filter(Boolean).slice(0, 60)) {
+        for (const line of body.split("\n").filter(Boolean).slice(0, 200)) {
           try {
             const item = JSON.parse(line);
             if (item.error) continue;
@@ -2032,13 +2032,13 @@ async function searchCommonCrawlDocuments(domain) {
     }
     return {
       status: "no_match", source: "Common Crawl + Internet Archive public archive indexes",
-      results: [], indexes_checked: checkedIndexes, diagnostics: combinedDiagnostics.length ? combinedDiagnostics : ["Archive providers could not complete a usable document lookup. Check provider availability and retry."],
+      results: [], indexes_checked: checkedIndexes, diagnostics: combinedDiagnostics.length ? combinedDiagnostics : ["The archive indexes responded successfully, but no matching document captures were found for this domain."],
       note: "No matching public document URLs were found in the archive indexes that responded successfully. Coverage is incomplete; this does not prove that no public documents exist."
     };
   } catch (error) {
     diagnostics.push(error?.name === "TimeoutError" ? "Common Crawl catalogue request timed out after 9 seconds." : "Common Crawl catalogue request failed: " + String(error?.message || "unknown network or response error").slice(0, 140));
     const archiveFallback = await searchInternetArchiveDocuments(domain, headers);
-    const combinedDiagnostics = diagnostics.concat(archiveFallback.diagnostics || []);
+    const combinedDiagnostics = diagnostics.concat(archiveFallback.diagnostics || []).filter(item => typeof item === "string" && item.trim());
     if (archiveFallback.results?.length) {
       return {
         status: "partial", source: "Internet Archive public archive metadata (Common Crawl fallback)",
