@@ -152,8 +152,11 @@ export async function runGlobalIntelCollection(env) {
     ["cisa-kev", "CISA Known Exploited Vulnerabilities", "vulnerability-catalog", () => collectCisa(db)]
   ];
   if (env.OTX_API_KEY) tasks.push(["alienvault-otx", "AlienVault Open Threat Exchange", "community-pulse-feed", () => collectOtx(db, env.OTX_API_KEY)]);
-  if (env.URLHAUS_AUTH_KEY) tasks.push(["urlhaus", "abuse.ch URLhaus", "malware-url-feed", () => collectUrlhaus(db, env.URLHAUS_AUTH_KEY)]);
-  if (env.THREATFOX_AUTH_KEY) tasks.push(["threatfox", "abuse.ch ThreatFox", "malware-ioc-feed", () => collectThreatFox(db, env.THREATFOX_AUTH_KEY)]);
+  const abuseKey = env.ABUSECH_API_KEY || env.ABUSE_CH_API_KEY || env.ABUSECH_AUTH_KEY;
+  if (abuseKey) {
+    tasks.push(["urlhaus", "abuse.ch URLhaus", "malware-url-feed", () => collectUrlhaus(db, abuseKey)]);
+    tasks.push(["threatfox", "abuse.ch ThreatFox", "malware-ioc-feed", () => collectThreatFox(db, abuseKey)]);
+  }
   const results = [];
   for (const [key, name, kind, run] of tasks) {
     try { results.push({ source: key, status: "available", ...await run() }); }
@@ -201,17 +204,26 @@ export async function handleGlobalIntelRequest(request, env, headers) {
 export async function storeOnDemandLookup(env, type, value, sources) {
   if (!env.TIP_DB || !["ip","domain","url"].includes(type) || !validIndicator(type, value) || !Array.isArray(sources)) return;
   const now = isoNow();
-  const statements = sources.filter(source => source && (source.malicious === true || source.detected === true || Number(source.abuseConfidenceScore) > 0))
-    .slice(0, 20).map(source => {
-      const key = safeText(source.key || source.id || source.name || "provider", 80).toLowerCase().replace(/[^a-z0-9-]/g, "-");
-      const name = safeText(source.name || source.provider || key, 120);
+  const statements = sources.filter(source => {
+    const metrics = source && source.metrics || {};
+    return source && (source.malicious === true || source.detected === true ||
+      Number(metrics.malicious) > 0 || Number(metrics.suspicious) > 0 ||
+      Number(metrics.abuseConfidenceScore) > 0 || Number(metrics.pulseCount) > 0);
+  }).slice(0, 20).map(source => {
+      const metrics = source.metrics || {};
+      const key = safeText(source.name || "provider", 80).toLowerCase().replace(/[^a-z0-9-]/g, "-");
+      const name = safeText(source.name || key, 120);
+      const confidence = Number.isFinite(Number(metrics.abuseConfidenceScore)) ? Number(metrics.abuseConfidenceScore)
+        : Number.isFinite(Number(source.confidence)) ? Number(source.confidence) : null;
+      const category = Number(metrics.pulseCount) > 0 && !Number(metrics.malicious) && !Number(metrics.abuseConfidenceScore)
+        ? "associated-pulse-context" : "provider-positive-observation";
       return env.TIP_DB.prepare(`
         INSERT INTO global_intel_indicators
           (id, indicator_type, indicator_value, source_key, source_name, category, threat_type, confidence, first_seen, last_seen, source_reference, updated_at)
-        VALUES (?, ?, ?, ?, ?, 'provider-lookup', ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(source_key, indicator_type, indicator_value) DO UPDATE SET last_seen=excluded.last_seen, updated_at=excluded.updated_at
-      `).bind(idFor(key, type, value), type, value, key, name, safeText(source.category || "provider-detection", 120),
-        Number.isFinite(Number(source.confidence)) ? Number(source.confidence) : null, now, now,
+      `).bind(idFor(key, type, value), type, value, key, name, category,
+        safeText(source.summary || "Provider observation", 160), confidence, now, now,
         source.reference || null, now);
     });
   for (let i = 0; i < statements.length; i += 100) await env.TIP_DB.batch(statements.slice(i, i + 100));
