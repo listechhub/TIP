@@ -57,3 +57,9 @@ binding = "AI"
 
 [triggers]
 crons = ["*/30 * * * *"]
+
+[[d1_databases]]
+binding = "TIP_DB"
+database_name = "tip-global-intel"
+database_id = "ed1ab095-0362-49a4-9707-48630911bad7"
+migrations_dir = "migrations"
