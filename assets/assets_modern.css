@@ -23,3 +23,37 @@
 .dashboard-quick-row input:focus,#indicator:focus{outline:none;border-color:var(--signal)!important;box-shadow:0 0 0 3px rgba(var(--signal-rgb),.22),0 0 28px rgba(var(--accent2-rgb),.25)}
 
 @media (prefers-reduced-motion:reduce){.brand-mark .sweep,.brand-mark .ping,.brand-mark .blip{animation:none}.workspace-card,.priority-card,.scope-card,.home-card{transition:none}}
+
+
+/* Deep Search live status and icon motion */
+.deep-search-page .status i {
+  display: inline-block;
+  animation: tipPing 1.8s ease-in-out infinite;
+}
+.deep-search-page .deep-search-row button span {
+  display: inline-block;
+  animation: tiNudge 1.8s ease-in-out infinite;
+}
+.deep-search-page .deep-progress-track span {
+  background-size: 220% 100%;
+  animation: tiShimmer 2.8s linear infinite;
+}
+.deep-search-page .deep-progress-head strong::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin: 0 9px 1px 0;
+  border-radius: 50%;
+  background: var(--signal);
+  box-shadow: 0 0 12px var(--signal);
+  animation: tipPing 1.8s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
