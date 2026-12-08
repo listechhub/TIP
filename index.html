@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="assets/styles.css?v=unified-20261204-1">
   <link rel="stylesheet" href="assets/dashboard.css?v=soc-radar-20261208-1">
   <link rel="stylesheet" href="assets/theme.css?v=live-20261205-1">
-  <link rel="stylesheet" href="assets/assets_modern.css?v=unified-type-20261208-1">
+  <link rel="stylesheet" href="assets/assets_modern.css?v=nav-rail-20261208-1">
   <link rel="icon" type="image/svg+xml" href="assets/assets_logo.svg">
 </head>
 <body class="home-dashboard home-simple">
@@ -47,6 +47,19 @@
         </form>
         <section id="dashboard-quick-results" class="dashboard-quick-results" aria-live="polite" hidden></section>
       </div>
+      <aside class="dashboard-workspace-rail" aria-label="Investigation workspaces">
+        <p class="eyebrow">WORKSPACES</p>
+        <a class="workspace-rail-card workspace-rail-analysis" href="analysis.html#indicator">
+          <span class="workspace-rail-icon" aria-hidden="true">⌕</span>
+          <span class="workspace-rail-copy"><strong>Analysis Console</strong><small>Technical checks, reputation and evidence</small></span>
+          <b aria-hidden="true">→</b>
+        </a>
+        <a class="workspace-rail-card workspace-rail-deep" href="deep-search.html">
+          <span class="workspace-rail-icon" aria-hidden="true">◎</span>
+          <span class="workspace-rail-copy"><strong>Deep Search</strong><small>Public exposure references and metadata</small></span>
+          <b aria-hidden="true">→</b>
+        </a>
+      </aside>
     </section>
 
     <section class="simple-about" aria-labelledby="about-title">
@@ -60,11 +73,6 @@
         <div><strong>Domains</strong><span>Threat context and infrastructure</span></div>
         <div><strong>URLs</strong><span>Public scan and reputation signals</span></div>
       </div>
-    </section>
-
-    <section class="simple-workspaces" aria-label="Investigation workspaces">
-      <a class="workspace-analysis" href="analysis.html#indicator"><span class="workspace-symbol" aria-hidden="true">⌕</span><strong>Analysis Console</strong><small>Technical checks, reputation and evidence</small><b aria-hidden="true">→</b></a>
-      <a class="workspace-deep-search" href="deep-search.html"><span class="workspace-symbol" aria-hidden="true">◎</span><strong>Deep Search</strong><small>Public exposure references and metadata</small><b aria-hidden="true">→</b></a>
     </section>
 
     <p class="simple-disclaimer">TIP provides investigative context, not a guarantee that an indicator is safe or malicious. Validate findings before taking action.</p>
