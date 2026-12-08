@@ -1,0 +1,67 @@
+name: Sync TIP website to root domain
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-root-site
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Publish frontend files to listechhub.github.io
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out TIP
+        uses: actions/checkout@v4
+
+      - name: Verify root repository token
+        env:
+          ROOT_SITE_TOKEN: ${{ secrets.ROOT_SITE_TOKEN }}
+        run: |
+          if [ -z "$ROOT_SITE_TOKEN" ]; then
+            echo "::error::Add the ROOT_SITE_TOKEN Actions secret to listechhub/TIP. See the workflow setup instructions in the repository."
+            exit 1
+          fi
+
+      - name: Check out root website
+        uses: actions/checkout@v4
+        with:
+          repository: listechhub/listechhub.github.io
+          ref: main
+          token: ${{ secrets.ROOT_SITE_TOKEN }}
+          path: root-site
+
+      - name: Sync the complete website frontend
+        run: |
+          test -f index.html
+          test -f config.js
+          test -d assets
+
+          # The root domain mirrors TIP's public frontend, while keeping
+          # repository-specific files such as README and workflows untouched.
+          find root-site -maxdepth 1 -type f -name '*.html' -delete
+          find . -maxdepth 1 -type f -name '*.html' -exec cp -f {} root-site/ \;
+          cp -f config.js root-site/config.js
+          mkdir -p root-site/assets
+          rsync -a --delete assets/ root-site/assets/
+
+      - name: Commit and push only when files changed
+        env:
+          TIP_COMMIT: ${{ github.sha }}
+        run: |
+          git -C root-site config user.name "github-actions[bot]"
+          git -C root-site config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C root-site add -A -- '*.html' config.js assets/
+          if git -C root-site diff --cached --quiet; then
+            echo "Root website is already up to date."
+            exit 0
+          fi
+          git -C root-site commit -m "Auto-sync TIP frontend from ${TIP_COMMIT:0:7}"
+          git -C root-site push origin HEAD:main
