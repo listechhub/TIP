@@ -3,111 +3,74 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Threat Intelligence Platform dashboard for quick access to IP, domain, URL and infrastructure investigations.">
+  <meta name="description" content="A free, public-source Threat Intelligence Platform for checking IP addresses, domains and URLs.">
   <meta name="theme-color" content="#080f1b">
-  <title>TIP | Security Dashboard</title>
+  <title>TIP | Threat Intelligence Platform</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Space+Grotesk:wght@500;700&family=Syne:wght@700;800&family=Unbounded:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="assets/styles.css?v=unified-20261204-1">
-  <link rel="stylesheet" href="assets/dashboard.css?v=source-risk-model-20261205-1">
+  <link rel="stylesheet" href="assets/dashboard.css?v=simple-dashboard-20261208-1">
   <link rel="stylesheet" href="assets/theme.css?v=live-20261205-1">
-  <link rel="icon" type="image/svg+xml" href="assets/assets_logo.svg">
   <link rel="stylesheet" href="assets/assets_modern.css?v=modern-20261208-2">
+  <link rel="icon" type="image/svg+xml" href="assets/assets_logo.svg">
 </head>
-<body class="home-dashboard">
+<body class="home-dashboard home-simple">
   <a class="skip-link" href="#main-content">Skip to main content</a>
   <header class="topbar">
-    <a class="brand" href="./"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 64 64"><defs><linearGradient id="tg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#58d5f5"/><stop offset="1" stop-color="#8b6cff"/></linearGradient><radialGradient id="tw" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#58d5f5" stop-opacity="0"/><stop offset="1" stop-color="#58d5f5" stop-opacity=".55"/></radialGradient></defs><rect width="64" height="64" rx="16" fill="#07101d"/><circle cx="32" cy="32" r="26" fill="none" stroke="url(#tg)" stroke-width="1.6"/><circle cx="32" cy="32" r="17" fill="none" stroke="#58d5f5" stroke-width="1" opacity=".35"/><circle cx="32" cy="32" r="8" fill="none" stroke="#58d5f5" stroke-width="1" opacity=".25"/><path class="sweep" d="M32 32 L32 6 A26 26 0 0 1 56 22 Z" fill="url(#tw)"/><path d="M20 21h24M32 21v23" fill="none" stroke="url(#tg)" stroke-width="5" stroke-linecap="round"/><circle class="ping" cx="47" cy="17" r="2.6" fill="#ff5d6c"/><circle class="blip" cx="15" cy="44" r="2" fill="#5cf0b4"/></svg></span><span class="brand-text">THREAT<span class="brand-light"> INTELLIGENCE</span></span></a>
+    <a class="brand" href="./">
+      <span class="brand-mark" aria-hidden="true"><img src="assets/assets_logo.svg" alt=""></span>
+      <span class="brand-text">THREAT<span class="brand-light"> INTELLIGENCE</span></span>
+    </a>
     <nav class="topbar-nav" aria-label="Primary navigation">
-      <a class="topbar-link active" href="./" aria-current="page">Dashboard</a>
+      <a class="topbar-link active" href="./" aria-current="page">Home</a>
       <a class="topbar-link" href="analysis.html">Analysis Console</a>
       <a class="topbar-link" href="deep-search.html">Deep Search</a>
     </nav>
-    <span class="status"><i></i> Community threat intelligence</span>
+    <span class="status"><i></i> Public-source intelligence</span>
   </header>
 
   <main class="shell home-shell" id="main-content">
-    <section class="home-hero">
+    <section class="home-hero simple-hero">
       <div class="home-hero-copy">
-        <p class="eyebrow">Security operations overview</p>
-        <h1>Threat intelligence.<br><span>Clear priorities. Deeper answers.</span></h1>
-        <p>Start with a focused security overview, identify what needs attention, then open the deep analysis workspace for module-by-module evidence and technical details.</p>
+        <p class="eyebrow">THREAT INTELLIGENCE PLATFORM</p>
+        <h1>Check an indicator.<br><span>Understand the risk.</span></h1>
+        <p class="simple-intro">Look up an IP address, domain or URL using available threat intelligence sources. Start with a quick reputation check, or open a workspace for a deeper investigation.</p>
+
         <form class="dashboard-quick-form" id="dashboard-quick-form">
-          <label for="dashboard-indicator">Quick indicator lookup</label>
+          <label for="dashboard-indicator">Enter an IP address, domain or URL</label>
           <div class="dashboard-quick-row">
-            <input id="dashboard-indicator" name="indicator" type="text" autocomplete="off" placeholder="IP, domain, URL, *.example.com or example.*" required>
-            <button id="dashboard-check-button" type="submit">Check reputation <span>→</span></button>
+            <input id="dashboard-indicator" name="indicator" type="text" autocomplete="off" placeholder="e.g. 8.8.8.8 or example.com" required>
+            <button id="dashboard-check-button" type="submit">Check indicator <span>→</span></button>
           </div>
-          <p>Get a quick reputation score here. Full technical inspection is optional and opens only when you choose it.</p>
+          <p>Quick check queries configured reputation providers only. It does not run a full technical scan.</p>
         </form>
         <section id="dashboard-quick-results" class="dashboard-quick-results" aria-live="polite" hidden></section>
-        <div class="home-actions">
-          <a class="secondary-link" href="analysis.html#scope-directory">Explore inspection coverage</a>
-        </div>
-      </div>
-      <div class="home-hero-aside">
-        <span class="aside-kicker">INVESTIGATION FLOW</span>
-        <div class="flow-step"><b>01</b><div><strong>Submit an indicator</strong><small>IP address · Domain · URL</small></div></div>
-        <div class="flow-line"></div>
-        <div class="flow-step"><b>02</b><div><strong>Review priority signals</strong><small>Risk level · Validation · Findings</small></div></div>
-        <div class="flow-line"></div>
-        <div class="flow-step"><b>03</b><div><strong>Open deep analysis</strong><small>Evidence · Sources · Remediation</small></div></div>
       </div>
     </section>
 
-    <section class="home-section" aria-labelledby="priority-title">
-      <div class="section-heading">
-        <div><p class="eyebrow">Triage first</p><h2 id="priority-title">Dashboard priorities</h2></div>
-        <p>Use this order to review an investigation without getting lost in raw technical output.</p>
+    <section class="simple-about" aria-labelledby="about-title">
+      <div>
+        <p class="eyebrow">ABOUT THE PLATFORM</p>
+        <h2 id="about-title">Open-source security intelligence</h2>
+        <p>TIP brings together publicly available threat intelligence and technical context to help users assess suspicious indicators. Results depend on source availability and configured provider access.</p>
       </div>
-      <div class="priority-grid">
-        <article class="priority-card priority-critical"><span class="priority-index">01 / IMMEDIATE</span><div class="priority-symbol">!</div><h3>Critical &amp; Warning</h3><p>Start with confirmed or potentially severe threat signals, unsafe exposure, malicious reputation and urgent configuration concerns.</p><small>Investigate first</small></article>
-        <article class="priority-card priority-moderate"><span class="priority-index">02 / REVIEW</span><div class="priority-symbol">◈</div><h3>Moderate findings</h3><p>Review missing controls, weak policies, configuration gaps and items that need remediation or owner confirmation.</p><small>Plan remediation</small></article>
-        <article class="priority-card priority-info"><span class="priority-index">03 / CONTEXT</span><div class="priority-symbol">⌁</div><h3>Informational evidence</h3><p>Use infrastructure, registration, technology and certificate evidence to understand the indicator and its context.</p><small>Build context</small></article>
-        <article class="priority-card priority-neutral"><span class="priority-index">04 / COVERAGE</span><div class="priority-symbol">✓</div><h3>Secure, Error &amp; Not assessed</h3><p>Check what passed, what failed to run and what remains unassessed. Missing evidence must never be treated as clean.</p><small>Confirm completeness</small></article>
-      </div>
-    </section>
-
-    <section class="home-section" aria-labelledby="workspace-title">
-      <div class="section-heading">
-        <div><p class="eyebrow">Investigation workspace</p><h2 id="workspace-title">Choose where to go</h2></div>
-        <p>Choose a dedicated workspace. Analysis Console and Deep Search use independent inputs, inspections, results and reports.</p>
-      </div>
-      <div class="workspace-grid">
-        <a class="workspace-card workspace-featured" href="analysis.html#lookup-form">
-          <span class="workspace-icon">IOC</span><div><span class="workspace-label">PRIMARY WORKSPACE</span><h3>Indicator investigation</h3><p>Look up IPv4, IPv6, domains and URLs. Review provider intelligence, provisional risk, DNS and registration enrichment.</p></div><span class="workspace-arrow">→</span>
-        </a>
-        <a class="workspace-card" href="deep-search.html">
-          <span class="workspace-icon">OSINT</span><div><span class="workspace-label">EXPOSURE INTELLIGENCE</span><h3>Deep Search</h3><p>Investigate public breach metadata, credential exposure indicators, public references and domain infrastructure in a separate report.</p></div><span class="workspace-arrow">→</span>
-        </a>
-        <a class="workspace-card" href="analysis.html#scope-directory">
-          <span class="workspace-icon">18</span><div><span class="workspace-label">TECHNICAL COVERAGE</span><h3>18 inspection modules</h3><p>Explore module coverage, detailed evidence, validation states and known inspection limitations.</p></div><span class="workspace-arrow">→</span>
-        </a>
+      <div class="simple-about-facts">
+        <div><strong>IP addresses</strong><span>Reputation and abuse signals</span></div>
+        <div><strong>Domains</strong><span>Threat context and infrastructure</span></div>
+        <div><strong>URLs</strong><span>Public scan and reputation signals</span></div>
       </div>
     </section>
 
-    <section class="home-section coverage-section" aria-labelledby="coverage-title">
-      <div class="section-heading">
-        <div><p class="eyebrow">Platform capability map</p><h2 id="coverage-title">What TIP investigates</h2></div>
-        <a class="text-link" href="analysis.html#scope-directory">View full inspection coverage →</a>
-      </div>
-      <div class="capability-grid">
-        <div><span>01</span><strong>Threat reputation</strong><small>VirusTotal · AbuseIPDB · OTX · URLhaus · ThreatFox · urlscan</small></div>
-        <div><span>02</span><strong>DNS &amp; registration</strong><small>Cloudflare DNS-over-HTTPS · RDAP</small></div>
-        <div><span>03</span><strong>Web &amp; TLS posture</strong><small>HTTP headers · HTTPS reachability · Certificate Transparency</small></div>
-        <div><span>04</span><strong>Exposure &amp; configuration</strong><small>Passive discovery · technology hints · email and cookie checks</small></div>
-      </div>
-      <p class="coverage-note">Inspection depth varies by indicator type and available evidence. Some active checks, including port scanning and verified vulnerability assessment, require a separately authorized scanner and are not represented as completed by passive checks.</p>
+    <section class="simple-workspaces" aria-label="Investigation workspaces">
+      <a href="analysis.html#lookup-form"><span>01</span><strong>Analysis Console</strong><small>Technical checks, reputation and evidence</small><b>→</b></a>
+      <a href="deep-search.html"><span>02</span><strong>Deep Search</strong><small>Public exposure references and metadata</small><b>→</b></a>
     </section>
 
-    <section class="home-bottom">
-      <div><p class="eyebrow">Ready to investigate?</p><h2>Move from overview to evidence.</h2><p>Run a lookup and use the deep analysis page to inspect each result in detail.</p></div>
-      <a class="primary-link" href="analysis.html#lookup-form">Open deep analysis <span>→</span></a>
-    </section>
-    <footer><span>Threat Intelligence Platform</span><span>Investigative context only · Validate findings before operational decisions.</span></footer>
+    <p class="simple-disclaimer">TIP provides investigative context, not a guarantee that an indicator is safe or malicious. Validate findings before taking action.</p>
+    <footer><span>Threat Intelligence Platform</span><span>Public-source · Community access</span></footer>
   </main>
+
   <script src="config.js"></script>
   <script defer src="assets/dashboard-lookup.js?v=pattern-subdomains-20261205-1"></script>
   <script defer src="assets/theme.js?v=live-20261205-1"></script>
