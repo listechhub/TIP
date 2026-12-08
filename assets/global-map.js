@@ -15,7 +15,7 @@
     var detailNode = el('global-feed-detail');
     var sourcesNode = el('global-feed-sources');
     if (!apiBase || !totalNode || !detailNode || !sourcesNode) return;
-    fetch(apiBase.replace(/\\/$/, '') + '/api/global/summary', { headers: { 'accept': 'application/json' } })
+    fetch(apiBase.replace(/\/$/, '') + '/api/global/summary', { headers: { 'accept': 'application/json' } })
       .then(function (response) {
         if (!response.ok) throw new Error('HTTP ' + response.status);
         return response.json();
