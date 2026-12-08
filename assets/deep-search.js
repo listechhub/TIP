@@ -50,6 +50,60 @@
   function statusLabel(status) {
     return ({available:"Available",partial:"Partial",no_match:"No match",not_configured:"Not configured",not_available:"Not available",not_run:"Not run",unavailable:"Unavailable",error:"Error"})[status] || status || "Unknown";
   }
+  // Render the AI's limited Markdown safely with DOM nodes (never inject HTML).
+  function appendInlineMarkdown(parent, source) {
+    const pattern = /(\*\*([^*]+)\*\*|__([^_]+)__|\*([^*]+)\*|_([^_]+)_|`([^`]+)`)/g;
+    let cursor = 0, match;
+    while ((match = pattern.exec(source))) {
+      if (match.index > cursor) parent.append(document.createTextNode(source.slice(cursor, match.index)));
+      const token = match[0];
+      const node = token.startsWith("**") || token.startsWith("__") ? el("strong", "", match[2] || match[3])
+        : token.startsWith("`") ? el("code", "", match[6])
+        : el("em", "", match[4] || match[5]);
+      parent.append(node);
+      cursor = pattern.lastIndex;
+    }
+    if (cursor < source.length) parent.append(document.createTextNode(source.slice(cursor)));
+  }
+  function renderAssessmentMarkdown(markdown) {
+    const host = el("div", "deep-ai-summary");
+    const lines = String(markdown || "").replace(/\r/g, "").split("\n");
+    let paragraph = [], list = null, listType = "";
+    const flushParagraph = () => {
+      if (!paragraph.length) return;
+      const p = el("p");
+      appendInlineMarkdown(p, paragraph.join(" "));
+      host.append(p); paragraph = [];
+    };
+    const closeList = () => { if (list) host.append(list); list = null; listType = ""; };
+    lines.forEach(raw => {
+      const line = raw.trim();
+      if (!line) { flushParagraph(); closeList(); return; }
+      const heading = /^(#{1,4})\s+(.+)$/.exec(line);
+      if (heading) {
+        flushParagraph(); closeList();
+        const level = Math.min(4, heading[1].length + 1);
+        const h = el("h" + level);
+        appendInlineMarkdown(h, heading[2].replace(/\*\*/g, ""));
+        host.append(h); return;
+      }
+      const bullet = /^(?:[-*•])\s+(.+)$/.exec(line);
+      const numbered = /^(?:\d+[.)])\s+(.+)$/.exec(line);
+      if (bullet || numbered) {
+        flushParagraph();
+        const type = numbered ? "ol" : "ul";
+        if (!list || listType !== type) { closeList(); list = el(type); listType = type; }
+        const li = el("li");
+        appendInlineMarkdown(li, (bullet || numbered)[1]);
+        list.append(li); return;
+      }
+      closeList();
+      paragraph.push(line.replace(/^\*\s+/, ""));
+    });
+    flushParagraph(); closeList();
+    if (!host.childNodes.length) host.append(el("p", "", "No AI assessment text was returned."));
+    return host;
+  }
   function appendData(section, data) {
     if (!data) return;
     if (Array.isArray(data.diagnostics) && data.diagnostics.length) {
@@ -80,7 +134,7 @@
         section.append(list);
       } else section.append(el("p", "", section.dataset.status === "unavailable" ? "No report references were returned because the news sources were unavailable." : "No matching public reporting references were returned by the responding news sources."));
     } else if (section.id === "ai-assessment") {
-      if (data.summary) section.append(el("div", "deep-ai-summary", data.summary));
+      if (data.summary) section.append(renderAssessmentMarkdown(data.summary));
       if (data.generated_at) section.append(el("small", "deep-source", "Generated " + new Date(data.generated_at).toLocaleString()));
     } else if (section.id === "infrastructure" && data.records) {
       const list = el("ul");

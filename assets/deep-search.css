@@ -58,3 +58,16 @@
 .deep-search-page footer{display:flex;justify-content:space-between;gap:12px;padding:22px 0;color:var(--dim);font-size:11px;border-top:1px solid var(--glass-line)}
 @media(max-width:720px){.deep-search-row{flex-direction:column}.deep-search-row button{padding:13px}.deep-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.deep-sections,.deep-history-list{grid-template-columns:1fr}.deep-report-head,.deep-section-heading{align-items:flex-start;flex-direction:column}.deep-report-actions{width:100%}.deep-progress-head{flex-direction:column}.deep-search-page .topbar{flex-wrap:wrap;gap:10px}.deep-search-page .topbar-nav{order:3;width:100%;display:flex;flex-wrap:wrap}}
 @media print{.deep-search-page .topbar,.deep-search-form,.deep-history,.deep-safety,.deep-report-actions,.deep-search-page footer{display:none!important}.deep-shell{max-width:none}.deep-section,.deep-stat{break-inside:avoid;background:#fff;color:#111;border:1px solid #bbb}.deep-section p,.deep-section ul,.deep-kv dd,.deep-kv dt{color:#222}.deep-coverage-note{color:#222}.deep-report{display:block!important}}
+
+/* AI assessment typography and readable report hierarchy */
+.deep-ai-summary{margin-top:12px;min-width:0;line-height:1.7;color:var(--text);overflow-wrap:anywhere}
+.deep-ai-summary h3,.deep-ai-summary h4,.deep-ai-summary h5{font:650 15px var(--grotesk);color:var(--signal);margin:18px 0 7px}
+.deep-ai-summary h3:first-child,.deep-ai-summary h4:first-child{margin-top:0}
+.deep-ai-summary p{font-size:13px;line-height:1.75;color:var(--muted);margin:7px 0}
+.deep-ai-summary ul,.deep-ai-summary ol{margin:8px 0 12px;padding-left:22px;color:var(--muted);font-size:13px}
+.deep-ai-summary li{padding:3px 0 3px 3px;line-height:1.65}
+.deep-ai-summary strong{color:var(--text);font-weight:650}
+.deep-ai-summary code{font:12px var(--mono);color:var(--signal);background:rgba(255,255,255,.06);padding:2px 5px;border-radius:4px;overflow-wrap:anywhere}
+.deep-ai-summary>*:last-child{margin-bottom:0}
+.deep-diagnostics{margin-top:10px;color:var(--muted);font-size:12px}
+.deep-diagnostics summary{cursor:pointer;color:var(--signal)}
