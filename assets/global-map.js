@@ -100,6 +100,7 @@
     });
   }
 
+  refreshGlobalFeed();
   status('Loading Natural Earth country boundaries…');
   fetch('https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-110m.json', { mode: 'cors' })
     .then(function (response) {
