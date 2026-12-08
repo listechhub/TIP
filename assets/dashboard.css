@@ -259,3 +259,16 @@ body.home-dashboard>footer{
 #global-map .tip-map-tooltip{border:1px solid rgba(103,232,249,.35);border-radius:6px;background:#071726;color:#d8f5fb;box-shadow:0 8px 20px rgba(0,0,0,.3);font:11px var(--sans)}
 #global-map .tip-map-tooltip:before{border-top-color:#071726}
 #global-map.map-unavailable{background:radial-gradient(ellipse at center,rgba(23,83,111,.22),transparent 68%),#081727}
+
+/* Fast first-paint artwork: the static geographic illustration appears immediately,
+   while Leaflet country boundaries and D1 intelligence load independently. */
+.global-map-frame{
+  background-color:#071321;
+  background-image:linear-gradient(180deg,rgba(5,15,27,.08),rgba(5,15,27,.18)),url("global-threat-map.svg");
+  background-position:center;
+  background-repeat:no-repeat;
+  background-size:cover;
+}
+#global-map,#global-map.leaflet-container{background:transparent!important}
+#global-map .leaflet-overlay-pane svg{filter:drop-shadow(0 0 2px rgba(32,205,255,.2))}
+.global-map-status{backdrop-filter:blur(5px)}
