@@ -41,19 +41,36 @@ jobs:
         run: |
           set -euo pipefail
           DB_NAME="tip-global-intel"
-          DB_ID="$(npx wrangler d1 list --json | node -e '
-            let s=""; process.stdin.on("data",d=>s+=d).on("end",()=>{
-              const raw=JSON.parse(s);
-              const rows=Array.isArray(raw)?raw:(raw.result||raw.databases||[]);
-              const found=rows.find(x=>x.name==="tip-global-intel");
-              process.stdout.write(found ? (found.uuid||found.database_id||found.id||"") : "");
-            });')"
+          # Prefer a binding already committed to wrangler.toml; this makes retries safe.
+          DB_ID="$(node -e '
+            const fs=require("fs"); const s=fs.readFileSync("wrangler.toml","utf8");
+            const section=s.match(/\[\[d1_databases\]\][\s\S]*?binding\s*=\s*"TIP_DB"[\s\S]*?database_id\s*=\s*"([^"]+)"/);
+            process.stdout.write(section ? section[1] : "");
+          ')"
 
           if [ -z "$DB_ID" ]; then
-            npx wrangler d1 create "$DB_NAME" --location apac --binding TIP_DB --update-config
-          else
-            if ! grep -q 'binding = "TIP_DB"' wrangler.toml; then
-              cat >> wrangler.toml <<EOF
+            DB_ID="$(npx wrangler d1 list --json | node -e '
+              let s=""; process.stdin.on("data",d=>s+=d).on("end",()=>{
+                const raw=JSON.parse(s);
+                const rows=Array.isArray(raw)?raw:(raw.result||raw.databases||[]);
+                const found=rows.find(x=>x.name==="tip-global-intel");
+                process.stdout.write(found ? (found.uuid||found.database_id||found.id||"") : "");
+              });')"
+          fi
+
+          if [ -z "$DB_ID" ]; then
+            CREATE_OUTPUT="$(npx wrangler d1 create "$DB_NAME" --location apac)"
+            printf '%s\n' "$CREATE_OUTPUT"
+            DB_ID="$(printf '%s\n' "$CREATE_OUTPUT" | sed -nE 's/.*database_id = "([^"]+)".*/\1/p' | tail -n 1)"
+          fi
+
+          if [ -z "$DB_ID" ]; then
+            echo "::error::Cloudflare did not return a D1 database ID; stopping before migration or deployment."
+            exit 1
+          fi
+
+          if ! grep -q 'binding = "TIP_DB"' wrangler.toml; then
+            cat >> wrangler.toml <<EOF
 
           [[d1_databases]]
           binding = "TIP_DB"
@@ -61,7 +78,9 @@ jobs:
           database_id = "$DB_ID"
           migrations_dir = "migrations"
           EOF
-            fi
+          elif ! grep -q "database_id = \"$DB_ID\"" wrangler.toml; then
+            echo "::error::TIP_DB is already bound to a different database ID. Review worker/wrangler.toml before continuing."
+            exit 1
           fi
 
           grep -q 'binding = "TIP_DB"' wrangler.toml
