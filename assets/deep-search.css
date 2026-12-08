@@ -83,3 +83,9 @@
 .deep-threat-providers li>strong{margin-right:.6rem}
 .deep-threat-providers li>p{margin:.35rem 0}
 .deep-threat-providers .deep-status{display:inline-flex;vertical-align:middle}
+
+/* Live Deep Search timing and partial-result status */
+.deep-progress-details{display:flex;justify-content:space-between;gap:12px;margin-top:10px;color:var(--signal);font:11px var(--mono)}
+.deep-progress-estimate{margin:8px 0 0;color:var(--dim);font-size:12px;line-height:1.6}
+.deep-progress-estimate strong{color:var(--text)}
+@media(max-width:520px){.deep-progress-details{flex-direction:column;gap:5px}}
