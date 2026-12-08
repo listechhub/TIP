@@ -255,3 +255,7 @@ body.home-dashboard>footer{
 @media(max-width:820px){.global-intel-grid{grid-template-columns:1fr}.global-feed-panel{min-height:0}.feed-empty-state{padding:16px 0}.feed-action{margin-top:12px}}
 @media(max-width:620px){.home-simple .global-intel-panel{padding:14px;margin-top:4px}.global-intel-heading{align-items:flex-start;flex-direction:column}.global-map-frame,#global-map{min-height:290px;height:290px}.map-state{font-size:9px}.map-overlay-label{top:10px;left:10px}.global-map-status{left:9px;bottom:9px}}
 @media(prefers-reduced-motion:reduce){#global-map .leaflet-interactive{transition:none}}
+
+#global-map .tip-map-tooltip{border:1px solid rgba(103,232,249,.35);border-radius:6px;background:#071726;color:#d8f5fb;box-shadow:0 8px 20px rgba(0,0,0,.3);font:11px var(--sans)}
+#global-map .tip-map-tooltip:before{border-top-color:#071726}
+#global-map.map-unavailable{background:radial-gradient(ellipse at center,rgba(23,83,111,.22),transparent 68%),#081727}
