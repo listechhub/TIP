@@ -106,12 +106,22 @@
   }
   function appendData(section, data) {
     if (!data) return;
-    if (Array.isArray(data.diagnostics) && data.diagnostics.length) {
+    const diagnosticMessages = Array.isArray(data.diagnostics)
+      ? data.diagnostics.map(message => typeof message === "string" ? message.trim() : "").filter(Boolean)
+      : [];
+    if (diagnosticMessages.length || data.retry_at) {
       const diagnostics = el("details", "deep-diagnostics");
       diagnostics.append(el("summary", "", "Source diagnostics"));
       const diagnosticList = el("ul");
-      data.diagnostics.forEach(message => diagnosticList.append(el("li", "", message)));
+      diagnosticMessages.forEach(message => diagnosticList.append(el("li", "", message)));
       if (data.retry_at) diagnosticList.append(el("li", "", "Retry after: " + data.retry_at));
+      diagnostics.append(diagnosticList);
+      section.append(diagnostics);
+    } else if (section.id === "documents" && section.dataset.status === "unavailable") {
+      const diagnostics = el("details", "deep-diagnostics");
+      diagnostics.append(el("summary", "", "Source diagnostics"));
+      const diagnosticList = el("ul");
+      diagnosticList.append(el("li", "", "The archive providers did not return a usable response. This is a source-availability issue, not a no-results finding."));
       diagnostics.append(diagnosticList);
       section.append(diagnostics);
     }
