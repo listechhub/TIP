@@ -1,0 +1,218 @@
+const CISA_KEV_URL = "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json";
+const OTX_PULSES_URL = "https://otx.alienvault.com/api/v1/pulses/subscribed?limit=100&page=1";
+const URLHAUS_RECENT_URL = "https://urlhaus-api.abuse.ch/v1/urls/recent/";
+const THREATFOX_URL = "https://threatfox-api.abuse.ch/api/v1/";
+
+const isoNow = () => new Date().toISOString();
+const safeText = (value, max = 500) => String(value ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
+const idFor = (source, type, value) => source + ":" + type + ":" + value;
+
+function validIndicator(type, value) {
+  const v = String(value || "").trim();
+  if (!v || v.length > 2048) return false;
+  if (type === "ip") {
+    if (v.includes(":")) return /^[0-9a-f:]+$/i.test(v) && v.includes(":");
+    const p = v.split(".");
+    return p.length === 4 && p.every(x => /^\d{1,3}$/.test(x) && Number(x) <= 255);
+  }
+  if (type === "domain") return v.length <= 253 && /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/i.test(v);
+  if (type === "url") { try { const u = new URL(v); return ["http:", "https:"].includes(u.protocol); } catch { return false; } }
+  if (type === "hash") return /^(?:[a-f0-9]{32}|[a-f0-9]{40}|[a-f0-9]{64})$/i.test(v);
+  if (type === "cve") return /^CVE-\d{4}-\d{4,}$/i.test(v);
+  return false;
+}
+
+function normalizeOtxType(raw) {
+  const t = String(raw || "").toLowerCase();
+  if (t.includes("ipv4") || t.includes("ipv6") || t === "ip") return "ip";
+  if (t.includes("domain") || t.includes("hostname")) return "domain";
+  if (t === "url" || t.includes("uri")) return "url";
+  if (t.includes("hash") || t.includes("md5") || t.includes("sha")) return "hash";
+  return null;
+}
+
+async function fetchJson(url, init = {}) {
+  const response = await fetch(url, { ...init, signal: AbortSignal.timeout(18000), headers: { "accept": "application/json", ...(init.headers || {}) } });
+  if (!response.ok) throw new Error("HTTP_" + response.status);
+  return response.json();
+}
+
+async function writeRows(db, sourceKey, sourceName, sourceKind, rows) {
+  const now = isoNow();
+  const statements = rows.slice(0, 5000).map(row => db.prepare(`
+    INSERT INTO global_intel_indicators
+      (id, indicator_type, indicator_value, source_key, source_name, category, threat_type, confidence,
+       country_code, country_name, first_seen, last_seen, source_reference, source_record_id, expires_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(source_key, indicator_type, indicator_value) DO UPDATE SET
+      source_name=excluded.source_name, category=excluded.category, threat_type=excluded.threat_type,
+      confidence=COALESCE(excluded.confidence, global_intel_indicators.confidence),
+      country_code=COALESCE(excluded.country_code, global_intel_indicators.country_code),
+      country_name=COALESCE(excluded.country_name, global_intel_indicators.country_name),
+      first_seen=COALESCE(global_intel_indicators.first_seen, excluded.first_seen),
+      last_seen=MAX(global_intel_indicators.last_seen, excluded.last_seen),
+      source_reference=COALESCE(excluded.source_reference, global_intel_indicators.source_reference),
+      source_record_id=COALESCE(excluded.source_record_id, global_intel_indicators.source_record_id),
+      expires_at=excluded.expires_at, updated_at=excluded.updated_at
+  `).bind(
+    idFor(sourceKey, row.type, row.value), row.type, row.value, sourceKey, sourceName,
+    row.category || "threat-intelligence", row.threatType || null, row.confidence ?? null,
+    row.countryCode || null, row.countryName || null, row.firstSeen || null, row.lastSeen || now,
+    row.reference || null, row.recordId || null, row.expiresAt || null, now
+  ));
+  let upserted = 0;
+  for (let i = 0; i < statements.length; i += 100) {
+    const result = await db.batch(statements.slice(i, i + 100));
+    upserted += result.reduce((n, item) => n + (item.meta?.changes || 0), 0);
+  }
+  await db.prepare(`
+    INSERT INTO global_intel_sources
+      (source_key, source_name, source_kind, enabled, status, last_attempt_at, last_success_at, records_seen, records_upserted, error_code, status_note, updated_at)
+    VALUES (?, ?, ?, 1, 'available', ?, ?, ?, ?, NULL, ?, ?)
+    ON CONFLICT(source_key) DO UPDATE SET status='available', last_attempt_at=excluded.last_attempt_at,
+      last_success_at=excluded.last_success_at, records_seen=excluded.records_seen,
+      records_upserted=excluded.records_upserted, error_code=NULL, status_note=excluded.status_note, updated_at=excluded.updated_at
+  `).bind(sourceKey, sourceName, sourceKind, now, now, rows.length, upserted, "Collection completed; metadata only.", now).run();
+  return { seen: rows.length, upserted };
+}
+
+async function markSource(db, key, name, kind, error) {
+  const now = isoNow();
+  await db.prepare(`
+    INSERT INTO global_intel_sources (source_key, source_name, source_kind, enabled, status, last_attempt_at, error_code, status_note, updated_at)
+    VALUES (?, ?, ?, 1, 'unavailable', ?, ?, ?, ?)
+    ON CONFLICT(source_key) DO UPDATE SET status='unavailable', last_attempt_at=excluded.last_attempt_at,
+      error_code=excluded.error_code, status_note=excluded.status_note, updated_at=excluded.updated_at
+  `).bind(key, name, kind, now, safeText(error, 80), "Feed could not be collected; retry on the next scheduled run.", now).run();
+}
+
+async function collectCisa(db) {
+  const feed = await fetchJson(CISA_KEV_URL);
+  const rows = (feed.vulnerabilities || []).map(item => ({
+    type: "cve", value: safeText(item.cveID, 40).toUpperCase(), category: "known-exploited-vulnerability",
+    threatType: "CISA KEV", firstSeen: item.dateAdded ? item.dateAdded + "T00:00:00.000Z" : null,
+    lastSeen: feed.dateReleased || isoNow(), reference: CISA_KEV_URL, recordId: item.cveID,
+    expiresAt: null
+  })).filter(row => validIndicator(row.type, row.value));
+  return writeRows(db, "cisa-kev", "CISA Known Exploited Vulnerabilities", "vulnerability-catalog", rows);
+}
+
+async function collectOtx(db, apiKey) {
+  const data = await fetchJson(OTX_PULSES_URL, { headers: { "X-OTX-API-KEY": apiKey } });
+  const rows = [];
+  for (const pulse of (data.results || [])) {
+    for (const item of (pulse.indicators || [])) {
+      const type = normalizeOtxType(item.type);
+      const value = safeText(item.indicator, 2048);
+      if (!type || !validIndicator(type, value)) continue;
+      rows.push({
+        type, value, category: "otx-pulse", threatType: safeText(item.title || pulse.name || "Community threat indicator", 160),
+        firstSeen: pulse.created || item.created || null, lastSeen: pulse.modified || item.created || isoNow(),
+        reference: "https://otx.alienvault.com/pulse/" + encodeURIComponent(pulse.id),
+        recordId: String(pulse.id || "")
+      });
+    }
+  }
+  return writeRows(db, "alienvault-otx", "AlienVault Open Threat Exchange", "community-pulse-feed", rows);
+}
+
+async function collectUrlhaus(db, apiKey) {
+  const data = await fetchJson(URLHAUS_RECENT_URL, { method: "POST", headers: { "Auth-Key": apiKey, "content-type": "application/x-www-form-urlencoded" }, body: "" });
+  const rows = (data.urls || []).map(item => ({
+    type: "url", value: safeText(item.url, 2048), category: "malware-distribution-url",
+    threatType: safeText(item.threat || "malware", 120), firstSeen: item.dateadded || null,
+    lastSeen: item.dateadded || isoNow(), reference: "https://urlhaus.abuse.ch/host/" + encodeURIComponent(item.host || ""),
+    recordId: String(item.id || "")
+  })).filter(row => validIndicator(row.type, row.value));
+  return writeRows(db, "urlhaus", "abuse.ch URLhaus", "malware-url-feed", rows);
+}
+
+async function collectThreatFox(db, apiKey) {
+  const data = await fetchJson(THREATFOX_URL, { method: "POST", headers: { "Auth-Key": apiKey, "content-type": "application/json" }, body: JSON.stringify({ query: "get_iocs", days: 3 }) });
+  if (data.query_status !== "ok") throw new Error("QUERY_" + safeText(data.query_status, 60));
+  const rows = (data.data || []).map(item => {
+    const raw = String(item.ioc_type || "").toLowerCase();
+    const type = raw.includes("ip") ? "ip" : raw.includes("domain") ? "domain" : raw.includes("url") ? "url" : raw.includes("hash") ? "hash" : null;
+    return type ? {
+      type, value: safeText(item.ioc, 2048), category: "malware-c2-or-ioc",
+      threatType: safeText(item.malware_printable || item.malware || "malware IOC", 120),
+      confidence: Number.isFinite(Number(item.confidence_level)) ? Number(item.confidence_level) : null,
+      firstSeen: item.first_seen || null, lastSeen: item.last_seen || item.first_seen || isoNow(),
+      reference: "https://threatfox.abuse.ch/ioc/" + encodeURIComponent(item.id || ""),
+      recordId: String(item.id || ""), expiresAt: item.expired ? isoNow() : null
+    } : null;
+  }).filter(row => row && validIndicator(row.type, row.value));
+  return writeRows(db, "threatfox", "abuse.ch ThreatFox", "malware-ioc-feed", rows);
+}
+
+export async function runGlobalIntelCollection(env) {
+  if (!env.TIP_DB) throw new Error("D1 binding TIP_DB is not configured.");
+  const db = env.TIP_DB;
+  const tasks = [
+    ["cisa-kev", "CISA Known Exploited Vulnerabilities", "vulnerability-catalog", () => collectCisa(db)]
+  ];
+  if (env.OTX_API_KEY) tasks.push(["alienvault-otx", "AlienVault Open Threat Exchange", "community-pulse-feed", () => collectOtx(db, env.OTX_API_KEY)]);
+  if (env.URLHAUS_AUTH_KEY) tasks.push(["urlhaus", "abuse.ch URLhaus", "malware-url-feed", () => collectUrlhaus(db, env.URLHAUS_AUTH_KEY)]);
+  if (env.THREATFOX_AUTH_KEY) tasks.push(["threatfox", "abuse.ch ThreatFox", "malware-ioc-feed", () => collectThreatFox(db, env.THREATFOX_AUTH_KEY)]);
+  const results = [];
+  for (const [key, name, kind, run] of tasks) {
+    try { results.push({ source: key, status: "available", ...await run() }); }
+    catch (error) { await markSource(db, key, name, kind, error?.message || "COLLECTION_FAILED").catch(() => {}); results.push({ source: key, status: "unavailable", error: safeText(error?.message || "COLLECTION_FAILED", 100) }); }
+  }
+  return { collected_at: isoNow(), results };
+}
+
+export async function handleGlobalIntelRequest(request, env, headers) {
+  if (!env.TIP_DB) return Response.json({ status: "not_configured", message: "Global intelligence database is not provisioned yet." }, { status: 503, headers });
+  const url = new URL(request.url);
+  const db = env.TIP_DB;
+  try {
+    if (url.pathname === "/api/global/summary") {
+      const [totals, sources, recent] = await Promise.all([
+        db.prepare("SELECT indicator_type, COUNT(*) AS count FROM global_intel_indicators WHERE expires_at IS NULL OR expires_at > ? GROUP BY indicator_type").bind(isoNow()).all(),
+        db.prepare("SELECT source_key, source_name, source_kind, status, last_attempt_at, last_success_at, records_seen, records_upserted, error_code, status_note FROM global_intel_sources ORDER BY source_name").all(),
+        db.prepare("SELECT COUNT(*) AS count, MAX(last_seen) AS latest FROM global_intel_indicators WHERE last_seen >= ?").bind(new Date(Date.now() - 86400000).toISOString()).first()
+      ]);
+      return Response.json({ status: "available", generated_at: isoNow(), totals: totals.results || [], last_24h: recent || { count: 0, latest: null }, sources: sources.results || [], note: "Counts are collected indicator records, not confirmed attacks. CVEs are vulnerability intelligence, not geolocated events." }, { headers });
+    }
+    if (url.pathname === "/api/global/events") {
+      const type = url.searchParams.get("type");
+      const limit = Math.min(100, Math.max(1, Number(url.searchParams.get("limit") || 50)));
+      const query = type && ["ip","domain","url","hash","cve"].includes(type)
+        ? db.prepare("SELECT indicator_type, indicator_value, source_key, source_name, category, threat_type, confidence, country_code, country_name, first_seen, last_seen, source_reference FROM global_intel_indicators WHERE indicator_type = ? AND (expires_at IS NULL OR expires_at > ?) ORDER BY last_seen DESC LIMIT ?").bind(type, isoNow(), limit)
+        : db.prepare("SELECT indicator_type, indicator_value, source_key, source_name, category, threat_type, confidence, country_code, country_name, first_seen, last_seen, source_reference FROM global_intel_indicators WHERE expires_at IS NULL OR expires_at > ? ORDER BY last_seen DESC LIMIT ?").bind(isoNow(), limit);
+      const rows = await query.all();
+      return Response.json({ status: "available", generated_at: isoNow(), events: rows.results || [] }, { headers });
+    }
+    if (url.pathname === "/api/global/countries") {
+      const rows = await db.prepare("SELECT country_code, country_name, COUNT(*) AS count FROM global_intel_indicators WHERE country_code IS NOT NULL AND country_code <> '' AND (expires_at IS NULL OR expires_at > ?) GROUP BY country_code, country_name ORDER BY count DESC").bind(isoNow()).all();
+      return Response.json({ status: "available", generated_at: isoNow(), countries: rows.results || [], note: "Only source-supplied country attribution is included. No inferred attacker locations." }, { headers });
+    }
+    if (url.pathname === "/api/global/health") {
+      const row = await db.prepare("SELECT COUNT(*) AS records, MAX(updated_at) AS last_updated FROM global_intel_indicators").first();
+      return Response.json({ status: "available", database: "connected", records: row?.records || 0, last_updated: row?.last_updated || null }, { headers });
+    }
+    return null;
+  } catch {
+    return Response.json({ status: "error", message: "Global intelligence database query failed." }, { status: 500, headers });
+  }
+}
+
+export async function storeOnDemandLookup(env, type, value, sources) {
+  if (!env.TIP_DB || !["ip","domain","url"].includes(type) || !validIndicator(type, value) || !Array.isArray(sources)) return;
+  const now = isoNow();
+  const statements = sources.filter(source => source && (source.malicious === true || source.detected === true || Number(source.abuseConfidenceScore) > 0))
+    .slice(0, 20).map(source => {
+      const key = safeText(source.key || source.id || source.name || "provider", 80).toLowerCase().replace(/[^a-z0-9-]/g, "-");
+      const name = safeText(source.name || source.provider || key, 120);
+      return env.TIP_DB.prepare(`
+        INSERT INTO global_intel_indicators
+          (id, indicator_type, indicator_value, source_key, source_name, category, threat_type, confidence, first_seen, last_seen, source_reference, updated_at)
+        VALUES (?, ?, ?, ?, ?, 'provider-lookup', ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(source_key, indicator_type, indicator_value) DO UPDATE SET last_seen=excluded.last_seen, updated_at=excluded.updated_at
+      `).bind(idFor(key, type, value), type, value, key, name, safeText(source.category || "provider-detection", 120),
+        Number.isFinite(Number(source.confidence)) ? Number(source.confidence) : null, now, now,
+        source.reference || null, now);
+    });
+  for (let i = 0; i < statements.length; i += 100) await env.TIP_DB.batch(statements.slice(i, i + 100));
+}
