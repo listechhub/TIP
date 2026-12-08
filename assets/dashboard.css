@@ -227,7 +227,7 @@ body.home-dashboard>footer{
 .global-intel-grid{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(245px,.72fr);gap:14px;align-items:stretch}
 .global-map-frame{position:relative;min-width:0;min-height:360px;overflow:hidden;border:1px solid rgba(88,164,193,.22);border-radius:12px;background:radial-gradient(ellipse at 50% 48%,#102a42 0%,#091a2d 58%,#071321 100%)}
 #global-map{height:360px;width:100%;background:transparent}
-#global-map .leaflet-container{background:transparent;font-family:var(--sans)}
+#global-map.leaflet-container{background:transparent;font-family:var(--sans)}
 #global-map .leaflet-control-zoom{border:1px solid rgba(103,232,249,.22);box-shadow:none}
 #global-map .leaflet-control-zoom a{background:#0b1b2c;color:#9de8f6;border-color:rgba(103,232,249,.15)}
 #global-map .leaflet-control-attribution{background:rgba(5,13,24,.72);color:#7792a7;font-size:9px}
