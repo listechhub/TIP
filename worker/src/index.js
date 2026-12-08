@@ -53,6 +53,8 @@ export default {
       ]);
       const documentReferences = await searchCommonCrawlDocuments(domain);
       const identityStatus = webReferences.status === "available" ? "partial" : webReferences.status;
+      const threatSources = await queryThreatProviders("domain", domain, env);
+      const threatCorrelation = buildThreatCorrelation(domain, threatSources);
       const sections = [
         { id: "public-disclosures", title: "Public breach disclosures & incident reports", status: publicBreachReports.status, source: publicBreachReports.source, data: publicBreachReports, note: publicBreachReports.note || null },
         { id: "infrastructure", title: "Domain infrastructure", status: dns.status, source: "Cloudflare DNS-over-HTTPS", data: dns },
@@ -61,7 +63,7 @@ export default {
         { id: "public-identities", title: "Public web & identity references", status: identityStatus, source: webReferences.source, data: webReferences, note: webReferences.note || "Public scan metadata only; email addresses and personal identity details are not extracted." },
         { id: "public-secrets", title: "Public code & exposed-secret references", status: codeReferences.status, source: codeReferences.source, data: codeReferences, note: codeReferences.note || "Public code references are leads only. Secret values are never returned; validate findings in the source repository." },
         { id: "documents", title: "Public documents & information", status: documentReferences.status, source: documentReferences.source, data: documentReferences, note: documentReferences.note || "Archive index references are historical and do not prove current public availability." },
-        { id: "threat-correlation", title: "Threat intelligence correlation", status: "not_run", source: null, data: null, note: "Threat reputation checks remain in the separate Analysis Console; Deep Search does not merge its input or report." }
+        { id: "threat-correlation", title: "Threat intelligence correlation", status: threatCorrelation.status, source: threatCorrelation.source, data: threatCorrelation, note: threatCorrelation.note }
       ];
       const aiAssessment = await analyzeDeepSearchWithAI(domain, sections, env);
       sections.push({ id: "ai-assessment", title: "AI-assisted evidence assessment", status: aiAssessment.status, source: aiAssessment.source, data: aiAssessment, note: aiAssessment.note || null });
@@ -1406,6 +1408,23 @@ async function assessDiscoveredDomain(domain, category, env) {
   };
 }
 
+function buildThreatCorrelation(domain, sources) {
+  const riskAssessment = calculateReputationRisk(sources);
+  const configured = sources.filter(item => item && item.status !== "not_configured");
+  const successful = configured.filter(item => !item.error);
+  const allUnconfigured = sources.length > 0 && sources.every(item => item.status === "not_configured");
+  const status = allUnconfigured ? "not_configured"
+    : !successful.length ? "unavailable"
+    : sources.some(item => item.status === "not_configured" || item.error) ? "partial"
+    : riskAssessment.status === "no_positive_malicious_match" ? "no_match"
+    : "available";
+  return {
+    status, source: "VirusTotal · AlienVault OTX · urlscan.io · abuse.ch URLhaus · abuse.ch ThreatFox (where configured)",
+    checked_at: new Date().toISOString(), indicator: domain, riskAssessment, sources,
+    note: "Existing Analysis Console provider checks reused for this root domain. Results are reputation signals, not proof of compromise; unavailable or unconfigured providers are not clean results."
+  };
+}
+
 async function queryThreatProviders(type, indicator, env) {
   const abuseKey = env.ABUSECH_API_KEY || env.ABUSE_CH_API_KEY || env.ABUSECH_AUTH_KEY;
   return Promise.all([
@@ -1750,14 +1769,16 @@ function streamDeepSearchReport(domain, env, baseHeaders, checkedAt) {
           ["certificates", "Certificate & subdomain footprint", () => discoverSubdomains(domain)],
           ["public-identities", "Public web & identity references", () => searchUrlscanDomain(domain, env)],
           ["public-secrets", "Public code & exposed-secret references", () => searchGithubDomainReferences(domain, env)],
-          ["documents", "Public documents & information", () => searchCommonCrawlDocuments(domain)]
+          ["documents", "Public documents & information", () => searchCommonCrawlDocuments(domain)],
+          ["threat-correlation", "Threat intelligence correlation", async () => buildThreatCorrelation(domain, await queryThreatProviders("domain", domain, env))]
         ];
         const sections = [];
         const groups = [
           [definitions[1]],
           [definitions[0], definitions[2]],
           [definitions[3], definitions[4], definitions[5]],
-          [definitions[6]]
+          [definitions[6]],
+          [definitions[7]]
         ];
         for (const [groupIndex, group] of groups.entries()) {
           send("progress", { label: "Collection stage " + (groupIndex + 1) + " of " + groups.length + "…" });
@@ -1783,9 +1804,6 @@ function streamDeepSearchReport(domain, env, baseHeaders, checkedAt) {
           }));
           sections.push(...groupSections);
         }
-        const threatSection = { id: "threat-correlation", title: "Threat intelligence correlation", status: "not_run", source: null, data: null, note: "Threat reputation checks remain in the separate Analysis Console; Deep Search does not merge its input or report." };
-        sections.push(threatSection);
-        send("section", { section: threatSection });
         send("progress", { label: "Assessing collected public evidence with Workers AI…" });
         const aiAssessment = await analyzeDeepSearchWithAI(domain, sections, env);
         const aiSection = { id: "ai-assessment", title: "AI-assisted evidence assessment", status: aiAssessment.status, source: aiAssessment.source, data: aiAssessment, note: aiAssessment.note || null };
@@ -1824,8 +1842,19 @@ async function analyzeDeepSearchWithAI(domain, sections, env) {
     return { status: "not_configured", source: "Cloudflare Workers AI", note: "Workers AI binding is not available on this deployment. Deploy the AI binding and retry." };
   }
   // Bounded public metadata only. Never send document bodies, credentials, secret values, or personal identity details.
-  const evidence = sections.filter(section => section.id !== "threat-correlation").map(section => {
+  const evidence = sections.map(section => {
     const data = section.data || {};
+    if (section.id === "threat-correlation") {
+      return {
+        section: section.title, status: section.status, source: section.source,
+        note: sanitizeForPrompt(section.note || data.note || "", 350),
+        risk: data.riskAssessment ? { score: data.riskAssessment.score, level: data.riskAssessment.level, confidence: data.riskAssessment.confidence, explanation: sanitizeForPrompt(data.riskAssessment.explanation || "", 300) } : null,
+        providers: Array.isArray(data.sources) ? data.sources.slice(0, 8).map(item => ({
+          name: String(item.name || "").slice(0, 80), status: String(item.status || (item.error ? "error" : "available")),
+          summary: sanitizeForPrompt(item.summary || item.error || "", 180)
+        })) : []
+      };
+    }
     return {
       section: section.title, status: section.status, source: section.source,
       note: sanitizeForPrompt(section.note || data.note || "", 350),
