@@ -9,6 +9,33 @@
   if (!mapNode || !statusNode) return;
 
   function status(message) { statusNode.textContent = message; }
+  function refreshGlobalFeed() {
+    var apiBase = window.TIP_CONFIG && window.TIP_CONFIG.API_BASE;
+    var totalNode = el('global-feed-total');
+    var detailNode = el('global-feed-detail');
+    var sourcesNode = el('global-feed-sources');
+    if (!apiBase || !totalNode || !detailNode || !sourcesNode) return;
+    fetch(apiBase.replace(/\\/$/, '') + '/api/global/summary', { headers: { 'accept': 'application/json' } })
+      .then(function (response) {
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        return response.json();
+      })
+      .then(function (data) {
+        if (data.status !== 'available') throw new Error('Database not ready');
+        var total = (data.totals || []).reduce(function (sum, item) { return sum + Number(item.count || 0); }, 0);
+        totalNode.textContent = total.toLocaleString() + ' stored intelligence records';
+        var latest = data.last_24h && data.last_24h.latest ? new Date(data.last_24h.latest).toLocaleString() : 'No recent collection timestamp';
+        detailNode.textContent = Number(data.last_24h && data.last_24h.count || 0).toLocaleString() + ' records updated in the last 24 hours · Latest: ' + latest;
+        var sources = data.sources || [];
+        var active = sources.filter(function (item) { return item.status === 'available'; }).length;
+        sourcesNode.textContent = active + ' of ' + sources.length + ' configured sources responding' + (sources.length ? ' · ' + sources.map(function (item) { return item.source_name + ': ' + item.status; }).join(' · ') : '');
+      })
+      .catch(function () {
+        totalNode.textContent = 'Global intelligence database not connected';
+        detailNode.textContent = 'Provision the D1 database and deploy the Worker to begin scheduled collection. No simulated activity is displayed.';
+        sourcesNode.textContent = 'Source diagnostics will appear after the first collection run.';
+      });
+  }
   function unavailable(message) {
     status(message || 'Geographic reference data is currently unavailable.');
     mapNode.classList.add('map-unavailable');
@@ -87,6 +114,7 @@
       }).addTo(map);
       map.fitBounds(worldLayer.getBounds(), { padding: [16, 16] });
       status('Country boundaries loaded · select a country to explore');
+      refreshGlobalFeed();
       window.setTimeout(function () { map.invalidateSize(); }, 80);
     })
     .catch(function () {
