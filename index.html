@@ -76,8 +76,9 @@
         </div>
         <aside class="global-feed-panel" aria-label="Global intelligence feed status">
           <div class="feed-panel-head"><span class="feed-live-indicator"></span><span>INTELLIGENCE FEED</span><b>STATUS</b></div>
-          <div class="feed-empty-state"><span class="feed-empty-icon" aria-hidden="true">◎</span><strong>No global event stream connected</strong><p>TIP currently displays indicator-specific evidence from configured providers. It does not yet aggregate a verified worldwide attack feed.</p></div>
-          <div class="feed-integrity"><strong>Data integrity</strong><p>No simulated attacks, fabricated counts or unverified locations are shown on this map.</p></div>
+          <div class="feed-empty-state" id="global-feed-summary"><span class="feed-empty-icon" aria-hidden="true">◎</span><strong id="global-feed-total">Checking intelligence database…</strong><p id="global-feed-detail">Live collection status will appear here when the D1 database is provisioned.</p></div>
+          <div class="feed-integrity"><strong>Source health</strong><p id="global-feed-sources">Waiting for source diagnostics.</p></div>
+          <div class="feed-integrity"><strong>Data integrity</strong><p>Counts represent collected indicators, not confirmed attacks. Country activity is shown only when a source supplies reliable country attribution.</p></div>
           <a class="feed-action" href="analysis.html#indicator">Investigate an indicator <span>→</span></a>
         </aside>
       </div>
@@ -104,7 +105,7 @@
   <script src="config.js"></script>
   <script defer src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
-  <script defer src="assets/global-map.js?v=hybrid-soc-map-20261208-1"></script>
+  <script defer src="assets/global-map.js?v=global-intel-feed-20261208-1"></script>
   <script defer src="assets/dashboard-lookup.js?v=pattern-subdomains-20261205-1"></script>
   <script defer src="assets/theme.js?v=live-20261205-1"></script>
 </body>

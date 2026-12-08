@@ -54,3 +54,6 @@ period = 60
 
 [ai]
 binding = "AI"
+
+[triggers]
+crons = ["*/30 * * * *"]
