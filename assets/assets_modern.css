@@ -57,3 +57,24 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+
+/* ---------- Unified typography and header alignment ---------- */
+/* Keep every page on the same readable IBM Plex family. Monospace remains
+   reserved for technical values, code, and compact data labels. */
+:root{--display:var(--sans);--tech:var(--sans);--grotesk:var(--sans);--wide:var(--sans)}
+html,body,button,input,select,textarea{font-family:var(--sans)!important}
+h1,h2,h3,h4,h5,h6,p,li,label,small,strong,b,a,button,
+.topbar,.topbar-nav,.topbar-link,.brand,.brand-text,.status,
+.simple-about,.simple-workspaces,.simple-disclaimer{font-family:var(--sans)!important}
+.brand{display:flex!important;align-items:center!important;gap:11px!important;min-height:40px;line-height:1!important;white-space:nowrap}
+.brand-mark{display:flex!important;align-items:center!important;justify-content:center!important;flex:0 0 40px!important;width:40px!important;height:40px!important;min-width:40px;min-height:40px;padding:0!important;margin:0!important;overflow:hidden;border:0!important;vertical-align:middle}
+.brand-mark img,.brand-mark svg{display:block!important;width:100%!important;height:100%!important;max-width:100%;max-height:100%;object-fit:contain;margin:0!important}
+.brand-text{display:inline-flex;align-items:baseline;line-height:1.15;letter-spacing:.10em!important;font-size:13px}
+.brand-light{line-height:inherit}
+.topbar{display:flex;align-items:center!important;min-height:68px}
+.topbar-nav{display:flex;align-items:center!important;justify-content:center;gap:10px}
+.topbar-link{display:inline-flex;align-items:center;justify-content:center;min-height:34px;line-height:1.2}
+.topbar>.status{display:inline-flex;align-items:center;align-self:center;line-height:1.2}
+@media(max-width:760px){.topbar{gap:12px;flex-wrap:wrap}.brand{min-height:36px}.brand-mark{flex-basis:36px!important;width:36px!important;height:36px!important;min-width:36px;min-height:36px}.topbar-nav{align-items:center;flex-wrap:wrap}}
+@media(max-width:480px){.brand-text{font-size:11px;letter-spacing:.07em!important}.topbar-nav{width:100%;justify-content:flex-start}}
