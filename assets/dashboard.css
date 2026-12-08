@@ -146,3 +146,70 @@
 .home-simple .simple-workspaces>a.workspace-deep-search:before{background:radial-gradient(ellipse at 0 0,rgba(139,124,255,.16),transparent 58%)}
 .home-simple .simple-workspaces>a.workspace-deep-search .workspace-symbol{border-color:rgba(139,124,255,.38);background:rgba(139,124,255,.1);color:#b5aaff}
 @media(max-width:620px){.home-simple .simple-workspaces{grid-template-columns:1fr;gap:12px}.home-simple .simple-workspaces>a{min-height:112px;padding:18px}}
+
+
+/* Subtle animated SOC radar / network ambience for the home dashboard.
+   CSS-only: no external image, tracking request, or heavy animation asset. */
+body.home-dashboard{
+  position:relative;
+  isolation:isolate;
+  background-color:#07111e;
+}
+body.home-dashboard::before,
+body.home-dashboard::after{
+  content:"";
+  position:fixed;
+  inset:0;
+  z-index:0;
+  pointer-events:none;
+}
+body.home-dashboard::before{
+  opacity:.62;
+  background:
+    radial-gradient(ellipse at 50% 12%,rgba(18,104,139,.22),transparent 48%),
+    radial-gradient(circle at 12% 42%,rgba(22,110,139,.13),transparent 28%),
+    radial-gradient(circle at 88% 58%,rgba(91,75,174,.12),transparent 30%),
+    linear-gradient(rgba(79,155,184,.045) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(79,155,184,.045) 1px,transparent 1px);
+  background-size:auto,auto,auto,48px 48px,48px 48px;
+  mask-image:linear-gradient(to bottom,black 0%,rgba(0,0,0,.8) 58%,transparent 100%);
+}
+body.home-dashboard::after{
+  opacity:.42;
+  background:
+    conic-gradient(from 0deg at 50% 38%,transparent 0deg,rgba(39,190,220,.10) 18deg,transparent 58deg),
+    radial-gradient(circle at 50% 38%,transparent 0 155px,rgba(71,184,211,.12) 156px 157px,transparent 158px 255px,rgba(71,184,211,.09) 256px 257px,transparent 258px 360px,rgba(71,184,211,.06) 361px 362px,transparent 363px);
+  background-repeat:no-repeat;
+  background-position:center 0;
+  animation:tip-radar-drift 34s linear infinite;
+  mask-image:linear-gradient(to bottom,black 0%,rgba(0,0,0,.55) 55%,transparent 88%);
+}
+body.home-dashboard>.topbar,
+body.home-dashboard>.shell,
+body.home-dashboard>main,
+body.home-dashboard>footer{
+  position:relative;
+  z-index:1;
+}
+.home-simple .simple-hero,
+.home-simple .home-hero-copy{position:relative}
+.home-simple .home-hero-copy:after{
+  content:"";
+  position:absolute;
+  z-index:-1;
+  width:min(72vw,760px);
+  height:340px;
+  left:4%;
+  top:-28px;
+  border-radius:50%;
+  background:radial-gradient(ellipse,rgba(11,103,137,.14),transparent 68%);
+  filter:blur(12px);
+  pointer-events:none;
+}
+@keyframes tip-radar-drift{
+  from{transform:rotate(0deg) scale(1.02)}
+  to{transform:rotate(360deg) scale(1.02)}
+}
+@media(prefers-reduced-motion:reduce){
+  body.home-dashboard::after{animation:none}
+}
