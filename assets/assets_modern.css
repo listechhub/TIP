@@ -1,0 +1,25 @@
+/* TIP modern layer — loaded last. Animated logo, refined wordmark, soft-glow cards. */
+.brand{gap:12px;font-family:var(--tech,system-ui);font-weight:700;letter-spacing:.14em}
+.brand-mark{background:none!important;border:0!important;box-shadow:none!important;width:40px!important;height:40px!important;padding:0;display:block;flex:none;filter:drop-shadow(0 0 10px rgba(var(--signal-rgb),.45))}
+.brand-mark svg{width:100%;height:100%;display:block;overflow:visible}
+.brand-mark .sweep{transform-origin:32px 32px;animation:tipSweep 4s linear infinite}
+.brand-mark .ping{animation:tipPing 1.8s ease-in-out infinite;transform-origin:center;transform-box:fill-box}
+.brand-mark .blip{animation:tipBlip 2.4s ease-in-out infinite}
+.brand:hover .brand-mark .sweep{animation-duration:1.2s}
+.brand-text{background:linear-gradient(100deg,#fff 30%,var(--signal) 70%,var(--accent2));-webkit-background-clip:text;background-clip:text;color:transparent}
+.brand-text .brand-light{-webkit-text-fill-color:rgba(255,255,255,.55);font-weight:500}
+@keyframes tipSweep{to{transform:rotate(360deg)}}
+@keyframes tipPing{0%,100%{transform:scale(.8);opacity:1}50%{transform:scale(1.5);opacity:.35}}
+@keyframes tipBlip{0%,100%{opacity:.3}50%{opacity:1}}
+
+/* gradient hero headline */
+.home-hero h1 span{background:linear-gradient(100deg,var(--signal),var(--accent2) 60%,#ff7ac6);-webkit-background-clip:text;background-clip:text;color:transparent}
+
+/* cards: soft glow + lift on hover */
+.workspace-card,.priority-card,.scope-card,.home-card,a[class*="workspace"]{transition:transform .25s ease,box-shadow .25s ease,border-color .25s ease}
+.workspace-card:hover,.priority-card:hover,.scope-card:hover,.home-card:hover,a[class*="workspace"]:hover{transform:translateY(-4px);border-color:rgba(var(--signal-rgb),.55)!important;box-shadow:0 14px 40px -12px rgba(var(--signal-rgb),.35)}
+
+/* animated focus ring on lookup field */
+.dashboard-quick-row input:focus,#indicator:focus{outline:none;border-color:var(--signal)!important;box-shadow:0 0 0 3px rgba(var(--signal-rgb),.22),0 0 28px rgba(var(--accent2-rgb),.25)}
+
+@media (prefers-reduced-motion:reduce){.brand-mark .sweep,.brand-mark .ping,.brand-mark .blip{animation:none}.workspace-card,.priority-card,.scope-card,.home-card{transition:none}}
