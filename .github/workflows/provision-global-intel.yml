@@ -32,7 +32,7 @@ jobs:
           fi
 
       - name: Install Worker dependencies
-        run: npm ci
+        run: npm install --no-package-lock
 
       - name: Find or create the D1 database and bind it
         env:
