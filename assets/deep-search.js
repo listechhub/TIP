@@ -153,6 +153,41 @@
       data.subdomains.slice(0,30).forEach(name => list.append(el("li","",name)));
       if (data.count > 30) list.append(el("li","","Showing first 30 of " + data.count + " names."));
       section.append(list);
+    } else if (section.id === "threat-correlation") {
+      const assessment = data.riskAssessment || {};
+      const overview = el("div", "deep-threat-overview");
+      const score = assessment.score === null || assessment.score === undefined ? "Insufficient data" : assessment.score + "/100 · " + (assessment.level || "Unrated");
+      overview.append(el("strong", "", "Reputation assessment: " + score));
+      if (assessment.explanation) overview.append(el("p", "", assessment.explanation));
+      if (assessment.confidence) overview.append(el("small", "deep-source", "Confidence: " + assessment.confidence));
+      if (data.checked_at) overview.append(el("small", "deep-source", "Checked " + new Date(data.checked_at).toLocaleString()));
+      section.append(overview);
+      const providers = Array.isArray(data.sources) ? data.sources : [];
+      if (providers.length) {
+        const list = el("ul", "deep-threat-providers");
+        providers.forEach(provider => {
+          const li = el("li");
+          const status = provider.status || (provider.error ? "error" : "available");
+          li.append(el("strong", "", provider.name || "Threat provider"));
+          const badge = el("span", "deep-status", statusLabel(status));
+          badge.dataset.status = status;
+          li.append(badge);
+          const detail = provider.summary || provider.error;
+          if (detail) li.append(el("p", "", detail));
+          const metrics = provider.metrics || {};
+          const metricText = [
+            Number.isFinite(metrics.malicious) ? metrics.malicious + " malicious" : "",
+            Number.isFinite(metrics.suspicious) ? metrics.suspicious + " suspicious" : "",
+            Number.isFinite(metrics.total) ? metrics.total + " engines" : "",
+            Number.isFinite(metrics.pulseCount) ? metrics.pulseCount + " OTX pulses" : "",
+            Number.isFinite(metrics.matches) ? metrics.matches + " IOC matches" : "",
+            Number.isFinite(metrics.abuseConfidenceScore) ? metrics.abuseConfidenceScore + "% abuse confidence" : ""
+          ].filter(Boolean).join(" · ");
+          if (metricText) li.append(el("small", "deep-source", metricText));
+          list.append(li);
+        });
+        section.append(list);
+      } else section.append(el("p", "", "No provider results were returned."));
     } else if (["public-identities","public-secrets","documents"].includes(section.id)) {
       const results = Array.isArray(data.results) ? data.results : [];
       if (section.id === "public-identities" && data.total !== undefined) section.append(el("p","","Public scan references: " + data.total));

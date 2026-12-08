@@ -71,3 +71,15 @@
 .deep-ai-summary>*:last-child{margin-bottom:0}
 .deep-diagnostics{margin-top:10px;color:var(--muted);font-size:12px}
 .deep-diagnostics summary{cursor:pointer;color:var(--signal)}
+
+
+/* Threat reputation correlation */
+.deep-threat-overview{display:grid;gap:.45rem;padding:.85rem 1rem;margin:.6rem 0 1rem;border:1px solid var(--line,rgba(120,150,180,.2));border-radius:12px;background:rgba(80,130,170,.07)}
+.deep-threat-overview>strong{font-size:1rem}
+.deep-threat-overview p{margin:0}
+.deep-threat-overview small{color:var(--muted,#9aabba)}
+.deep-threat-providers{display:grid;gap:.65rem;padding-left:1.15rem}
+.deep-threat-providers li{padding:.2rem 0 .55rem}
+.deep-threat-providers li>strong{margin-right:.6rem}
+.deep-threat-providers li>p{margin:.35rem 0}
+.deep-threat-providers .deep-status{display:inline-flex;vertical-align:middle}
