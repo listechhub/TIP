@@ -58,7 +58,7 @@
 .deep-search-page footer{display:flex;justify-content:space-between;gap:12px;padding:22px 0;color:var(--dim);font-size:11px;border-top:1px solid var(--glass-line)}
 @media(max-width:720px){.deep-search-row{flex-direction:column}.deep-search-row button{padding:13px}.deep-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.deep-sections,.deep-history-list{grid-template-columns:1fr}.deep-report-head,.deep-section-heading{align-items:flex-start;flex-direction:column}.deep-report-actions{width:100%}.deep-progress-head{flex-direction:column}.deep-search-page .topbar{flex-wrap:wrap;gap:10px}.deep-search-page .topbar-nav{order:3;width:100%;display:flex;flex-wrap:wrap}}
 @media print{.deep-search-page .topbar,.deep-search-form,.deep-history,.deep-safety,.deep-report-actions,.deep-search-page footer{display:none!important}.deep-shell{max-width:none}.deep-section,.deep-stat{break-inside:avoid;background:#fff;color:#111;border:1px solid #bbb}.deep-section p,.deep-section ul,.deep-kv dd,.deep-kv dt{color:#222}.deep-coverage-note{color:#222}.deep-report{display:block!important}}
-\n
+
 /* AI assessment typography and readable report hierarchy */
 .deep-ai-summary{margin-top:12px;min-width:0;line-height:1.7;color:var(--text);overflow-wrap:anywhere}
 .deep-ai-summary h3,.deep-ai-summary h4,.deep-ai-summary h5{font:650 15px var(--grotesk);color:var(--signal);margin:18px 0 7px}
