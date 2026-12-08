@@ -83,6 +83,13 @@ The Worker performs public DNS record queries, basic SPF/DMARC presence checks, 
 | POST | `/api/related-assess` | Assess discovered related hostnames |
 | POST | `/api/deepsearch` | Separate domain exposure and public intelligence investigation |
 
+## Security hardening
+
+- Only public IP addresses are accepted as IP indicators; private, loopback, link-local and reserved ranges are rejected.
+- Outbound requests to user-supplied hosts use `safeFetch`: HTTPS only, IP literals and internal hostnames blocked, redirects re-validated per hop (max 3).
+- Every API route requires the configured `ALLOWED_ORIGIN`. This is a browser-origin check, not authentication; add Cloudflare Turnstile or WAF rules before broad public use.
+- Third-party text sent to Workers AI is sanitised and wrapped in `<evidence>` tags with an instruction to treat it as untrusted data. AI output is informational and never used for scoring.
+
 ## Data and privacy notes
 
 - Saved indicators and recent investigations are stored in the current browser's local storage; they are not shared across devices or users.
