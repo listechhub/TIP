@@ -67,7 +67,7 @@
   }
   function renderAssessmentMarkdown(markdown) {
     const host = el("div", "deep-ai-summary");
-    const lines = String(markdown || "").replace(/\\r/g, "").split("\\n");
+    const lines = String(markdown || "").replace(/\r/g, "").split("\n");
     let paragraph = [], list = null, listType = "";
     const flushParagraph = () => {
       if (!paragraph.length) return;
@@ -79,16 +79,16 @@
     lines.forEach(raw => {
       const line = raw.trim();
       if (!line) { flushParagraph(); closeList(); return; }
-      const heading = /^(#{1,4})\\s+(.+)$/.exec(line);
+      const heading = /^(#{1,4})\s+(.+)$/.exec(line);
       if (heading) {
         flushParagraph(); closeList();
         const level = Math.min(4, heading[1].length + 1);
         const h = el("h" + level);
-        appendInlineMarkdown(h, heading[2].replace(/\\*\\*/g, ""));
+        appendInlineMarkdown(h, heading[2].replace(/\*\*/g, ""));
         host.append(h); return;
       }
-      const bullet = /^(?:[-*•])\\s+(.+)$/.exec(line);
-      const numbered = /^(?:\\d+[.)])\\s+(.+)$/.exec(line);
+      const bullet = /^(?:[-*•])\s+(.+)$/.exec(line);
+      const numbered = /^(?:\d+[.)])\s+(.+)$/.exec(line);
       if (bullet || numbered) {
         flushParagraph();
         const type = numbered ? "ol" : "ul";
@@ -98,7 +98,7 @@
         list.append(li); return;
       }
       closeList();
-      paragraph.push(line.replace(/^\\*\\s+/, ""));
+      paragraph.push(line.replace(/^\*\s+/, ""));
     });
     flushParagraph(); closeList();
     if (!host.childNodes.length) host.append(el("p", "", "No AI assessment text was returned."));
