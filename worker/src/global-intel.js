@@ -117,7 +117,7 @@ async function collectOtx(db, apiKey) {
 }
 
 async function collectUrlhaus(db, apiKey) {
-  const data = await fetchJson(URLHAUS_RECENT_URL, { method: "POST", headers: { "Auth-Key": apiKey, "content-type": "application/x-www-form-urlencoded" }, body: "" });
+  const data = await fetchJson(URLHAUS_RECENT_URL, { method: "GET", headers: { "Auth-Key": apiKey } });
   const rows = (data.urls || []).map(item => ({
     type: "url", value: safeText(item.url, 2048), category: "malware-distribution-url",
     threatType: safeText(item.threat || "malware", 120), firstSeen: item.dateadded || null,
