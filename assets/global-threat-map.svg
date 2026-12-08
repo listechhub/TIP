@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 620" role="img" aria-label="Stylized cyan world map illustration">
+<defs>
+ <linearGradient id="land" x2="0" y2="1"><stop stop-color="#0c4770"/><stop offset="1" stop-color="#071d35"/></linearGradient>
+ <linearGradient id="line" x2="1"><stop stop-color="#1b83b6"/><stop offset=".5" stop-color="#37dcff"/><stop offset="1" stop-color="#1679ad"/></linearGradient>
+ <filter id="glow" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+ <pattern id="grid" width="48" height="48" patternUnits="userSpaceOnUse"><path d="M48 0H0V48" fill="none" stroke="#17405b" stroke-width="1" opacity=".42"/></pattern>
+</defs>
+<rect width="1200" height="620" fill="url(#grid)" opacity=".65"/>
+<g fill="url(#land)" stroke="url(#line)" stroke-width="2.2" stroke-linejoin="round" filter="url(#glow)">
+ <path d="M76 147 105 111 151 94 184 68 226 74 252 56 285 68 307 94 350 99 365 128 342 151 314 154 300 182 272 193 260 225 235 238 222 274 192 283 178 260 153 253 141 225 115 211 104 181 79 173Z"/>
+ <path d="m255 283 35 10 29 34 31 17 13 42-16 37-15 53-24 48-10 60-21 42-18-26-3-56-20-39 8-47-17-39 5-45-19-37Z"/>
+ <path d="m431 115 36-34 54-15 42 16 35-10 46 24 35-3 30 30-19 25-45 4-18 24-42 1-17 27-34-10-22-24-43 3-28-24-34-3Z"/>
+ <path d="m529 226 33-19 44 8 31 28-7 39-25 25-13 47-25 40-18 54-24 24-20-34 8-42-16-39 10-47-12-39Z"/>
+ <path d="m635 124 37-32 51-13 38 17 35-5 31 24 43-8 35 23 54-4 38 21 51-8 48 30-17 25-54 4-27 23-44-8-24 21-41-6-30 24-42-8-26 25-35-13-26-33-37-3-24-27-41 1-21-28-39-2Z"/>
+ <path d="m691 255 36-20 46 12 32 31 21 50-17 44-34 17-21 43-30 21-19-30-6-46-26-35 4-41-21-29Z"/>
+ <path d="m825 387 35 7 35 25 29 8 22 28-18 25-34-6-25-25-30-8-20-25Z"/>
+ <path d="m1005 461 48-24 53 12 34 32-12 41-45 16-46-7-35-29Z"/>
+ <path d="m1110 527 20-10 17 12-9 18-20-2Z"/>
+ <path d="m386 174 18-16 17 9-5 19-20 5Z"/>
+</g>
+<g fill="none" stroke="#2bcfff" stroke-width="2" opacity=".52">
+ <path d="M150 190 Q390 -10 620 190 T1070 200"/>
+ <path d="M240 310 Q520 70 820 300 T1080 350"/>
+ <path d="M300 480 Q600 250 930 470"/>
+</g>
+<g fill="#72edff" filter="url(#glow)">
+ <circle cx="170" cy="185" r="4"/><circle cx="330" cy="230" r="4"/><circle cx="520" cy="210" r="4"/><circle cx="630" cy="185" r="4"/><circle cx="800" cy="250" r="4"/><circle cx="970" cy="205" r="4"/><circle cx="1060" cy="340" r="4"/><circle cx="420" cy="420" r="4"/><circle cx="740" cy="420" r="4"/>
+</g>
+</svg>
