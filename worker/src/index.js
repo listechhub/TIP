@@ -1951,7 +1951,7 @@ async function searchCommonCrawlDocuments(domain) {
         fl: "url,timestamp,mime,status",
         collapse: "urlkey",
         matchType: "domain",
-        limit: "60"
+        limit: "200"
       });
       params.append("filter", "mime:application/(pdf|msword|vnd\\..*|xml|json)|text/(plain|csv|xml)");
       try {
@@ -1995,10 +1995,10 @@ async function searchCommonCrawlDocuments(domain) {
     for (const outcome of outcomes) {
       if (outcome.failed) {
         failedIndexes.push(outcome.id);
-        diagnostics.push(outcome.id + ": " + outcome.diagnostic);
+        diagnostics.push(outcome.id + ": " + (String(outcome.diagnostic || "").trim() || "CDX index request failed without a diagnostic."));
       } else {
         checkedIndexes.push(outcome.id);
-        if (outcome.diagnostic) diagnostics.push("No matching captures returned by " + outcome.id + " (" + outcome.diagnostic + ")");
+        if (outcome.diagnostic) diagnostics.push("No matching captures returned by " + outcome.id + " (" + String(outcome.diagnostic).trim() + ")");
         for (const item of outcome.results || []) {
           if (!results.some(existing => existing.url === item.url)) results.push(item);
         }
@@ -2008,12 +2008,12 @@ async function searchCommonCrawlDocuments(domain) {
       return {
         status: failedIndexes.length ? "partial" : "available",
         source: "Common Crawl public archive index",
-        indexes_checked: checkedIndexes, diagnostics, results: results.slice(0, 20),
+        indexes_checked: checkedIndexes, diagnostics: diagnostics.filter(item => typeof item === "string" && item.trim()), results: results.slice(0, 20),
         note: "Historical archive URL metadata only. Documents are not downloaded or parsed; archive coverage is incomplete and a listed URL may no longer be public."
       };
     }
     const archiveFallback = await searchInternetArchiveDocuments(domain, headers);
-    const combinedDiagnostics = diagnostics.concat(archiveFallback.diagnostics || []);
+    const combinedDiagnostics = diagnostics.concat(archiveFallback.diagnostics || []).filter(item => typeof item === "string" && item.trim());
     if (archiveFallback.results?.length) {
       return {
         status: failedIndexes.length ? "partial" : "available",
@@ -2026,17 +2026,17 @@ async function searchCommonCrawlDocuments(domain) {
     if (failedIndexes.length || archiveFallback.status === "unavailable") {
       return {
         status: "unavailable", source: "Common Crawl CDX + Internet Archive fallback",
-        results: [], indexes_checked: checkedIndexes, diagnostics: combinedDiagnostics,
+        results: [], indexes_checked: checkedIndexes, diagnostics: combinedDiagnostics.length ? combinedDiagnostics : ["Archive providers could not complete a usable document lookup. Check provider availability and retry."],
         note: "One or more public archive indexes could not be queried and the fallback returned no usable document references. This does not establish that documents are absent."
       };
     }
     return {
       status: "no_match", source: "Common Crawl + Internet Archive public archive indexes",
-      results: [], indexes_checked: checkedIndexes, diagnostics: combinedDiagnostics,
+      results: [], indexes_checked: checkedIndexes, diagnostics: combinedDiagnostics.length ? combinedDiagnostics : ["Archive providers could not complete a usable document lookup. Check provider availability and retry."],
       note: "No matching public document URLs were found in the archive indexes that responded successfully. Coverage is incomplete; this does not prove that no public documents exist."
     };
   } catch (error) {
-    diagnostics.push(error?.name === "TimeoutError" ? "Common Crawl catalogue request timed out." : String(error?.message || "Common Crawl catalogue request failed").slice(0, 180));
+    diagnostics.push(error?.name === "TimeoutError" ? "Common Crawl catalogue request timed out after 9 seconds." : "Common Crawl catalogue request failed: " + String(error?.message || "unknown network or response error").slice(0, 140));
     const archiveFallback = await searchInternetArchiveDocuments(domain, headers);
     const combinedDiagnostics = diagnostics.concat(archiveFallback.diagnostics || []);
     if (archiveFallback.results?.length) {
@@ -2048,7 +2048,7 @@ async function searchCommonCrawlDocuments(domain) {
     }
     return {
       status: "unavailable", source: "Common Crawl CDX + Internet Archive fallback",
-      results: [], diagnostics: combinedDiagnostics,
+      results: [], diagnostics: combinedDiagnostics.length ? combinedDiagnostics : ["Common Crawl could not be queried and the Internet Archive returned no usable document references."],
       note: "Common Crawl and its public archive fallback could not provide usable results. This does not establish that documents are absent."
     };
   }
