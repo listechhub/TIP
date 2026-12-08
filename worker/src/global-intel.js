@@ -6,6 +6,7 @@ const THREATFOX_URL = "https://threatfox-api.abuse.ch/api/v1/";
 const isoNow = () => new Date().toISOString();
 const safeText = (value, max = 500) => String(value ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
 const idFor = (source, type, value) => source + ":" + type + ":" + value;
+const expiryAfter = (value, days) => { const stamp = Date.parse(value || ""); return Number.isFinite(stamp) ? new Date(stamp + days * 86400000).toISOString() : new Date(Date.now() + days * 86400000).toISOString(); };
 
 function validIndicator(type, value) {
   const v = String(value || "").trim();
@@ -108,7 +109,7 @@ async function collectOtx(db, apiKey) {
       rows.push({
         type, value, category: "otx-pulse", threatType: safeText(item.title || pulse.name || "Community threat indicator", 160),
         firstSeen: pulse.created || item.created || null, lastSeen: pulse.modified || item.created || isoNow(),
-        reference: "https://otx.alienvault.com/pulse/" + encodeURIComponent(pulse.id),
+        expiresAt: expiryAfter(pulse.modified || item.created || isoNow(), 90), reference: "https://otx.alienvault.com/pulse/" + encodeURIComponent(pulse.id),
         recordId: String(pulse.id || "")
       });
     }
@@ -121,7 +122,7 @@ async function collectUrlhaus(db, apiKey) {
   const rows = (data.urls || []).map(item => ({
     type: "url", value: safeText(item.url, 2048), category: "malware-distribution-url",
     threatType: safeText(item.threat || "malware", 120), firstSeen: item.dateadded || null,
-    lastSeen: item.dateadded || isoNow(), reference: "https://urlhaus.abuse.ch/host/" + encodeURIComponent(item.host || ""),
+    lastSeen: item.dateadded || isoNow(), expiresAt: expiryAfter(item.dateadded || isoNow(), 30), reference: "https://urlhaus.abuse.ch/host/" + encodeURIComponent(item.host || ""),
     recordId: String(item.id || "")
   })).filter(row => validIndicator(row.type, row.value));
   return writeRows(db, "urlhaus", "abuse.ch URLhaus", "malware-url-feed", rows);
@@ -139,7 +140,7 @@ async function collectThreatFox(db, apiKey) {
       confidence: Number.isFinite(Number(item.confidence_level)) ? Number(item.confidence_level) : null,
       firstSeen: item.first_seen || null, lastSeen: item.last_seen || item.first_seen || isoNow(),
       reference: "https://threatfox.abuse.ch/ioc/" + encodeURIComponent(item.id || ""),
-      recordId: String(item.id || ""), expiresAt: item.expired ? isoNow() : null
+      recordId: String(item.id || ""), expiresAt: item.expired ? isoNow() : expiryAfter(item.last_seen || item.first_seen || isoNow(), 180)
     } : null;
   }).filter(row => row && validIndicator(row.type, row.value));
   return writeRows(db, "threatfox", "abuse.ch ThreatFox", "malware-ioc-feed", rows);
@@ -158,6 +159,7 @@ export async function runGlobalIntelCollection(env) {
     tasks.push(["threatfox", "abuse.ch ThreatFox", "malware-ioc-feed", () => collectThreatFox(db, abuseKey)]);
   }
   const results = [];
+  await db.prepare("DELETE FROM global_intel_indicators WHERE expires_at IS NOT NULL AND expires_at <= ?").bind(isoNow()).run();
   for (const [key, name, kind, run] of tasks) {
     try { results.push({ source: key, status: "available", ...await run() }); }
     catch (error) { await markSource(db, key, name, kind, error?.message || "COLLECTION_FAILED").catch(() => {}); results.push({ source: key, status: "unavailable", error: safeText(error?.message || "COLLECTION_FAILED", 100) }); }
