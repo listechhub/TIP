@@ -10,7 +10,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="assets/styles.css?v=unified-20261204-1">
-  <link rel="stylesheet" href="assets/dashboard.css?v=soc-radar-20261208-1">
+  <link rel="stylesheet" href="assets/dashboard.css?v=hybrid-soc-map-20261208-1">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
   <link rel="stylesheet" href="assets/theme.css?v=live-20261205-1">
   <link rel="stylesheet" href="assets/assets_modern.css?v=nav-rail-20261208-1">
   <link rel="icon" type="image/svg+xml" href="assets/assets_logo.svg">
@@ -62,6 +63,27 @@
       </aside>
     </section>
 
+    <section class="global-intel-panel" aria-labelledby="global-intel-title">
+      <div class="global-intel-heading">
+        <div><p class="eyebrow">GLOBAL VISIBILITY</p><h2 id="global-intel-title">Global threat landscape</h2><p>Explore geographic context for threat intelligence investigations.</p></div>
+        <span class="map-state"><i></i> Geographic reference map</span>
+      </div>
+      <div class="global-intel-grid">
+        <div class="global-map-frame">
+          <div id="global-map" role="region" aria-label="Interactive world map showing country boundaries"></div>
+          <div class="map-overlay-label"><span class="map-pulse"></span> WORLD VIEW <small>Natural Earth boundaries</small></div>
+          <div id="global-map-status" class="global-map-status" role="status" aria-live="polite">Loading geographic reference data…</div>
+        </div>
+        <aside class="global-feed-panel" aria-label="Global intelligence feed status">
+          <div class="feed-panel-head"><span class="feed-live-indicator"></span><span>INTELLIGENCE FEED</span><b>STATUS</b></div>
+          <div class="feed-empty-state"><span class="feed-empty-icon" aria-hidden="true">◎</span><strong>No global event stream connected</strong><p>TIP currently displays indicator-specific evidence from configured providers. It does not yet aggregate a verified worldwide attack feed.</p></div>
+          <div class="feed-integrity"><strong>Data integrity</strong><p>No simulated attacks, fabricated counts or unverified locations are shown on this map.</p></div>
+          <a class="feed-action" href="analysis.html#indicator">Investigate an indicator <span>→</span></a>
+        </aside>
+      </div>
+      <p class="global-map-caption">Geographic reference only. Country boundaries are provided by Natural Earth via World Atlas. The map is not a live attack map and does not imply activity in any region.</p>
+    </section>
+
     <section class="simple-about" aria-labelledby="about-title">
       <div>
         <p class="eyebrow">ABOUT THE PLATFORM</p>
@@ -80,6 +102,9 @@
   </main>
 
   <script src="config.js"></script>
+  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+  <script defer src="assets/global-map.js?v=hybrid-soc-map-20261208-1"></script>
   <script defer src="assets/dashboard-lookup.js?v=pattern-subdomains-20261205-1"></script>
   <script defer src="assets/theme.js?v=live-20261205-1"></script>
 </body>
