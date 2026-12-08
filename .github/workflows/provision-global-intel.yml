@@ -1,0 +1,92 @@
+name: Provision TIP Global Intelligence database
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tip-global-intel-provision
+  cancel-in-progress: false
+
+jobs:
+  provision:
+    name: Create D1, apply schema and deploy Worker
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: worker
+    steps:
+      - name: Check out TIP
+        uses: actions/checkout@v4
+
+      - name: Verify Cloudflare credentials
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::Add CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID as Actions secrets in listechhub/TIP, then run this workflow again."
+            exit 1
+          fi
+
+      - name: Install Worker dependencies
+        run: npm install --no-package-lock
+
+      - name: Find or create the D1 database and bind it
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          DB_NAME="tip-global-intel"
+          DB_ID="$(npx wrangler d1 list --json | node -e '
+            let s=""; process.stdin.on("data",d=>s+=d).on("end",()=>{
+              const raw=JSON.parse(s);
+              const rows=Array.isArray(raw)?raw:(raw.result||raw.databases||[]);
+              const found=rows.find(x=>x.name==="tip-global-intel");
+              process.stdout.write(found ? (found.uuid||found.database_id||found.id||"") : "");
+            });')"
+
+          if [ -z "$DB_ID" ]; then
+            npx wrangler d1 create "$DB_NAME" --location apac --binding TIP_DB --update-config
+          else
+            if ! grep -q 'binding = "TIP_DB"' wrangler.toml; then
+              cat >> wrangler.toml <<EOF
+
+          [[d1_databases]]
+          binding = "TIP_DB"
+          database_name = "$DB_NAME"
+          database_id = "$DB_ID"
+          migrations_dir = "migrations"
+          EOF
+            fi
+          fi
+
+          grep -q 'binding = "TIP_DB"' wrangler.toml
+
+      - name: Commit the generated D1 binding
+        working-directory: .
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add worker/wrangler.toml
+          if git diff --cached --quiet; then
+            echo "D1 binding already committed."
+          else
+            git commit -m "Configure TIP Global Intelligence D1 binding"
+            git push
+          fi
+
+      - name: Apply D1 migrations
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler d1 migrations apply tip-global-intel --remote
+
+      - name: Deploy TIP Worker with D1 binding
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npm run deploy
