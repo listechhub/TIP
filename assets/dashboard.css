@@ -213,3 +213,49 @@ body.home-dashboard>footer{
 @media(prefers-reduced-motion:reduce){
   body.home-dashboard::after{animation:none}
 }
+
+
+/* Hybrid SOC dashboard: map-led intelligence overview. The map is geographic context,
+   not a representation of live attacks or fabricated threat events. */
+.home-simple .global-intel-panel{margin:8px 0 28px;padding:22px;border:1px solid rgba(103,232,249,.20);border-radius:17px;background:linear-gradient(145deg,rgba(10,27,44,.96),rgba(8,16,31,.97));box-shadow:0 20px 54px rgba(0,0,0,.24);position:relative;overflow:hidden}
+.home-simple .global-intel-panel:before{content:"";position:absolute;inset:0 0 auto;height:1px;background:linear-gradient(90deg,transparent,rgba(103,232,249,.55),rgba(167,139,250,.4),transparent)}
+.global-intel-heading{display:flex;justify-content:space-between;align-items:flex-end;gap:18px;margin-bottom:17px}
+.global-intel-heading h2{margin:3px 0 5px;font-size:clamp(20px,2.5vw,27px);letter-spacing:-.03em}
+.global-intel-heading>div>p:last-child{margin:0;color:var(--muted);font-size:12px}
+.map-state{display:inline-flex;align-items:center;gap:8px;padding:8px 11px;border:1px solid rgba(103,232,249,.22);border-radius:999px;color:#a9dce8;font-size:10px;white-space:nowrap;background:rgba(34,211,238,.05)}
+.map-state i,.feed-live-indicator{width:7px;height:7px;border-radius:50%;background:#55d6ef;box-shadow:0 0 10px rgba(85,214,239,.7)}
+.global-intel-grid{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(245px,.72fr);gap:14px;align-items:stretch}
+.global-map-frame{position:relative;min-width:0;min-height:360px;overflow:hidden;border:1px solid rgba(88,164,193,.22);border-radius:12px;background:radial-gradient(ellipse at 50% 48%,#102a42 0%,#091a2d 58%,#071321 100%)}
+#global-map{height:360px;width:100%;background:transparent}
+#global-map.leaflet-container{background:transparent;font-family:var(--sans)}
+#global-map .leaflet-control-zoom{border:1px solid rgba(103,232,249,.22);box-shadow:none}
+#global-map .leaflet-control-zoom a{background:#0b1b2c;color:#9de8f6;border-color:rgba(103,232,249,.15)}
+#global-map .leaflet-control-attribution{background:rgba(5,13,24,.72);color:#7792a7;font-size:9px}
+#global-map .leaflet-control-attribution a{color:#79d8ee}
+#global-map .leaflet-interactive{transition:fill .18s ease,stroke .18s ease}
+.global-map-status{position:absolute;left:13px;bottom:12px;z-index:500;padding:6px 9px;border:1px solid rgba(103,232,249,.18);border-radius:6px;background:rgba(5,15,27,.82);color:#9ab4c7;font-size:9px;pointer-events:none}
+.map-overlay-label{position:absolute;top:13px;left:14px;z-index:500;display:flex;align-items:center;gap:7px;color:#b4dce9;font:600 9px var(--mono);letter-spacing:.1em;pointer-events:none}
+.map-overlay-label small{color:#7893a9;font:9px var(--sans);letter-spacing:0}
+.map-pulse{width:6px;height:6px;border-radius:50%;background:#56d6ee;box-shadow:0 0 11px #56d6ee}
+.global-feed-panel{display:flex;flex-direction:column;min-width:0;padding:16px;border:1px solid rgba(167,139,250,.20);border-radius:12px;background:linear-gradient(155deg,rgba(27,29,58,.58),rgba(9,19,34,.9))}
+.feed-panel-head{display:flex;align-items:center;gap:8px;padding-bottom:13px;border-bottom:1px solid rgba(145,164,190,.13);color:#a9c3d5;font:600 9px var(--mono);letter-spacing:.1em}
+.feed-panel-head b{margin-left:auto;color:#9e91e9;font-size:9px}
+.feed-live-indicator{background:#f0b45d;box-shadow:0 0 9px rgba(240,180,93,.55)}
+.feed-empty-state{padding:22px 0 18px}
+.feed-empty-icon{display:grid;place-items:center;width:39px;height:39px;margin-bottom:13px;border:1px solid rgba(167,139,250,.28);border-radius:11px;background:rgba(139,92,246,.09);color:#c4b5fd;font-size:22px}
+.feed-empty-state strong{display:block;color:#e4eff8;font-size:13px;line-height:1.45}
+.feed-empty-state p,.feed-integrity p{margin:7px 0 0;color:#94a9bd;font-size:10px;line-height:1.65}
+.feed-integrity{padding:12px;border:1px solid rgba(103,232,249,.13);border-radius:9px;background:rgba(7,25,39,.55)}
+.feed-integrity strong{color:#a8dce9;font-size:10px}
+.feed-integrity p{margin-top:4px}
+.feed-action{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:auto;padding:12px 0 0;color:#8ce4f4;text-decoration:none;font-size:11px;font-weight:700}
+.feed-action span{font-size:18px;transition:transform .18s ease}
+.feed-action:hover span{transform:translateX(4px)}
+.global-map-caption{margin:11px 2px 0;color:#8299ad;font-size:10px;line-height:1.55}
+@media(max-width:820px){.global-intel-grid{grid-template-columns:1fr}.global-feed-panel{min-height:0}.feed-empty-state{padding:16px 0}.feed-action{margin-top:12px}}
+@media(max-width:620px){.home-simple .global-intel-panel{padding:14px;margin-top:4px}.global-intel-heading{align-items:flex-start;flex-direction:column}.global-map-frame,#global-map{min-height:290px;height:290px}.map-state{font-size:9px}.map-overlay-label{top:10px;left:10px}.global-map-status{left:9px;bottom:9px}}
+@media(prefers-reduced-motion:reduce){#global-map .leaflet-interactive{transition:none}}
+
+#global-map .tip-map-tooltip{border:1px solid rgba(103,232,249,.35);border-radius:6px;background:#071726;color:#d8f5fb;box-shadow:0 8px 20px rgba(0,0,0,.3);font:11px var(--sans)}
+#global-map .tip-map-tooltip:before{border-top-color:#071726}
+#global-map.map-unavailable{background:radial-gradient(ellipse at center,rgba(23,83,111,.22),transparent 68%),#081727}
