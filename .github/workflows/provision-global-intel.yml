@@ -36,6 +36,11 @@ jobs:
             exit 1
           fi
 
+      - name: Verify Worker JavaScript syntax
+        run: |
+          node --check src/index.js
+          node --check src/global-intel.js
+
       - name: Install Worker dependencies
         run: npm install --no-package-lock
 
