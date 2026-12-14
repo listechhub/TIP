@@ -316,3 +316,12 @@ body.home-dashboard>footer{
 .global-feed-updated{margin:8px 0 0;color:#8299ad;font-size:9px}
 .global-map-caption strong{color:#b5dce8}
 @media(max-width:620px){.global-map-tools{align-items:stretch}.global-map-tools label{display:grid;gap:5px;flex:1}.global-map-tools select{width:100%}}
+
+
+/* DNS/IP infrastructure location markers */
+#global-map .leaflet-marker-icon,#global-map .leaflet-interactive{cursor:pointer}
+#global-map .leaflet-popup-content-wrapper{border:1px solid rgba(103,232,249,.28);border-radius:9px;background:#071726;color:#d9f3fa;box-shadow:0 12px 32px rgba(0,0,0,.38)}
+#global-map .leaflet-popup-content{font:11px/1.55 var(--sans)}
+#global-map .leaflet-popup-content strong{color:#8ce4f4;font-size:12px}
+#global-map .leaflet-popup-content p{margin:5px 0;color:#d9eaf3}
+#global-map .leaflet-popup-content small{color:#91a9bd}

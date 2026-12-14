@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - .github/workflows/provision-global-intel.yml
+      - worker/**
 
 permissions:
   contents: write
@@ -34,6 +35,11 @@ jobs:
             echo "::error::Add CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID as Actions secrets in listechhub/TIP, then run this workflow again."
             exit 1
           fi
+
+      - name: Verify Worker JavaScript syntax
+        run: |
+          node --check src/index.js
+          node --check src/global-intel.js
 
       - name: Install Worker dependencies
         run: npm install --no-package-lock

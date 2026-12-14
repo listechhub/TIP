@@ -1,4 +1,4 @@
-import { handleGlobalIntelRequest, runGlobalIntelCollection, storeOnDemandLookup } from "./global-intel.js";
+import { handleGlobalIntelRequest, runGlobalIntelCollection, runGlobalIntelEnrichment, storeOnDemandLookup } from "./global-intel.js";
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8" };
 const dnsRateBuckets = new Map();
 const apiRateBuckets = new Map();
@@ -9,7 +9,10 @@ let cisaKevFetchedAt = 0;
 
 export default {
   async scheduled(controller, env, ctx) {
-    ctx.waitUntil(runGlobalIntelCollection(env).catch(error => console.error("TIP global intelligence scheduled collection failed:", error?.message || "unknown error")));
+    ctx.waitUntil((async () => {
+      await runGlobalIntelCollection(env).catch(error => console.error("TIP global intelligence scheduled collection failed:", error?.message || "unknown error"));
+      await runGlobalIntelEnrichment(env).catch(error => console.error("TIP DNS/IP enrichment scheduled run failed:", error?.message || "unknown error"));
+    })());
   },
   async fetch(request, env) {
     const origin = request.headers.get("Origin") || "";

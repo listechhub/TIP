@@ -11,6 +11,7 @@
   var countriesByCode = {};
   var countriesByName = {};
   var worldLayer = null;
+  var locationLayer = null;
   var map = null;
   var refreshTimer = null;
   var selectedCountry = null;
@@ -86,6 +87,46 @@
       node.appendChild(row);
     });
   }
+  function renderLocations(data) {
+    if (!locationLayer) return;
+    locationLayer.clearLayers();
+    var locations = data && data.locations || [];
+    locations.forEach(function (item) {
+      var lat = Number(item.latitude), lon = Number(item.longitude);
+      if (!Number.isFinite(lat) || !Number.isFinite(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) return;
+      var count = Number(item.indicator_count || 1);
+      var marker = L.circleMarker([lat, lon], {
+        radius: Math.max(5, Math.min(13, 4 + Math.log2(count + 1) * 1.5)),
+        color: '#8df3ff', weight: 1.2, opacity: 0.95,
+        fillColor: '#18c8e5', fillOpacity: 0.72
+      });
+      var title = [item.city, item.region, item.country_name].filter(Boolean).join(', ') || item.country_code || 'Unknown infrastructure location';
+      var popup = document.createElement('div');
+      var heading = document.createElement('strong');
+      heading.textContent = title;
+      var details = document.createElement('p');
+      details.textContent = number(item.ip_count) + ' public IPs · ' + number(count) +
+        ' linked threat indicators · ' + (item.country_code || 'Country unavailable');
+      var note = document.createElement('small');
+      note.textContent = 'Approximate IP network infrastructure location, not attacker origin.';
+      popup.appendChild(heading); popup.appendChild(details); popup.appendChild(note);
+      marker.bindPopup(popup);
+      var tooltip = document.createElement('span');
+      tooltip.textContent = title + ' · ' + number(count) + ' indicators';
+      marker.bindTooltip(tooltip, { direction: 'top', className: 'tip-map-tooltip' });
+      marker.addTo(locationLayer);
+    });
+    var countryNode = el('global-country-summary');
+    if (countryNode) {
+      var totalIps = locations.reduce(function (sum, item) { return sum + Number(item.ip_count || 0); }, 0);
+      var totalIndicators = locations.reduce(function (sum, item) { return sum + Number(item.indicator_count || 0); }, 0);
+      countryNode.textContent = locations.length
+        ? number(locations.length) + ' mapped infrastructure clusters · ' + number(totalIps) +
+          ' public IPs · ' + number(totalIndicators) + ' linked indicators. Locations describe hosting/network infrastructure, not attacker origins.'
+        : 'DNS/IP enrichment is running. No public IP infrastructure locations have been geolocated yet.';
+    }
+    if (locations.length) status('Live D1 layer · ' + locations.length + ' infrastructure clusters');
+  }
   function renderSummary(data) {
     lastSummary = data;
     var totalNode = el('global-feed-total');
@@ -95,7 +136,7 @@
     var updatedNode = el('global-feed-updated');
     var total = (data.totals || []).reduce(function (sum, item) { return sum + Number(item.count || 0); }, 0);
     if (totalNode) totalNode.textContent = number(total) + ' stored intelligence records';
-    if (detailNode) detailNode.textContent = number(data.last_24h && data.last_24h.count) + ' records updated in the last 24 hours · Latest: ' + date(data.last_24h && data.last_24h.latest);
+    if (detailNode) detailNode.textContent = number(data.last_24h && data.last_24h.count) + ' records updated in the last 24 hours · ' + number(data.enrichment && data.enrichment.geolocated_ips) + ' public IPs geolocated · Latest: ' + date(data.last_24h && data.last_24h.latest);
     if (sourcesNode) {
       var sources = data.sources || [];
       var active = sources.filter(function (item) { return item.status === 'available'; }).length;
@@ -127,7 +168,8 @@
         if (count) status('Country boundaries loaded · ' + count + ' countries with source-supplied attribution');
       }),
       api('/api/global/events?limit=8' + (el('global-event-filter') && el('global-event-filter').value ? '&type=' + encodeURIComponent(el('global-event-filter').value) : ''))
-        .then(renderEvents)
+        .then(renderEvents),
+      api('/api/global/locations').then(renderLocations)
     ]).catch(function () {
       var detail = el('global-feed-detail');
       if (detail && !lastSummary) detail.textContent = 'The D1 intelligence API could not be reached. Map boundaries may still load independently.';
@@ -160,6 +202,7 @@
     zoomSnap: 0.25, worldCopyJump: true, scrollWheelZoom: false, attributionControl: true
   });
   map.attributionControl.setPrefix(false).addAttribution('Map data: Natural Earth · World Atlas');
+  locationLayer = L.layerGroup().addTo(map);
   var grid = L.layerGroup().addTo(map);
   for (var lon = -150; lon <= 180; lon += 30) L.polyline([[-78, lon], [82, lon]], { color: '#24465c', weight: 0.45, opacity: 0.48, interactive: false }).addTo(grid);
   for (var lat = -60; lat <= 60; lat += 30) L.polyline([[lat, -180], [lat, 180]], { color: '#24465c', weight: 0.45, opacity: 0.48, interactive: false }).addTo(grid);
