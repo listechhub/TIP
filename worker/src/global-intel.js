@@ -248,6 +248,8 @@ async function enrichOneIndicator(db, indicator) {
   let addresses = [];
   if (type === "ip") {
     if (isPublicIp(indicator.indicator_value)) addresses = [{ ip: indicator.indicator_value, recordType: "DIRECT" }];
+  } else if (hostname && isPublicIp(hostname)) {
+    addresses = [{ ip: hostname, recordType: "URL_HOST" }];
   } else if (hostname && validIndicator("domain", hostname)) {
     try { addresses = await resolvePublicAddresses(hostname); } catch { addresses = []; }
   }
@@ -279,7 +281,7 @@ export async function runGlobalIntelEnrichment(env) {
   const db = env.TIP_DB, now = isoNow();
   const candidates = await db.prepare("SELECT i.id, i.indicator_type, i.indicator_value, i.source_key FROM global_intel_indicators i WHERE i.indicator_type IN ('ip','domain','url') AND (i.expires_at IS NULL OR i.expires_at > ?) AND NOT EXISTS (SELECT 1 FROM global_intel_ip_enrichment e WHERE e.indicator_id = i.id AND e.expires_at > ?) ORDER BY i.last_seen DESC LIMIT 80")
     .bind(now, now).all();
-  const batch = (candidates.results || []).slice(0, 8);
+  const batch = (candidates.results || []).slice(0, 12);
   let resolved = 0, geolocated = 0, processed = 0;
   for (let i = 0; i < batch.length; i += 4) {
     const results = await Promise.all(batch.slice(i, i + 4).map(row =>
