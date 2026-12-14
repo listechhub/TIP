@@ -55,6 +55,18 @@ async function writeRows(db, sourceKey, sourceName, sourceKind, rows) {
       source_reference=COALESCE(excluded.source_reference, global_intel_indicators.source_reference),
       source_record_id=COALESCE(excluded.source_record_id, global_intel_indicators.source_record_id),
       expires_at=excluded.expires_at, updated_at=excluded.updated_at
+    WHERE
+      COALESCE(excluded.source_name, '') <> COALESCE(global_intel_indicators.source_name, '') OR
+      COALESCE(excluded.category, '') <> COALESCE(global_intel_indicators.category, '') OR
+      COALESCE(excluded.threat_type, '') <> COALESCE(global_intel_indicators.threat_type, '') OR
+      COALESCE(excluded.confidence, -1) <> COALESCE(global_intel_indicators.confidence, -1) OR
+      COALESCE(excluded.country_code, '') <> COALESCE(global_intel_indicators.country_code, '') OR
+      COALESCE(excluded.country_name, '') <> COALESCE(global_intel_indicators.country_name, '') OR
+      (global_intel_indicators.first_seen IS NULL AND excluded.first_seen IS NOT NULL) OR
+      excluded.last_seen > global_intel_indicators.last_seen OR
+      COALESCE(excluded.source_reference, '') <> COALESCE(global_intel_indicators.source_reference, '') OR
+      COALESCE(excluded.source_record_id, '') <> COALESCE(global_intel_indicators.source_record_id, '') OR
+      COALESCE(excluded.expires_at, '') <> COALESCE(global_intel_indicators.expires_at, '')
   `).bind(
     idFor(sourceKey, row.type, row.value), row.type, row.value, sourceKey, sourceName,
     row.category || "threat-intelligence", row.threatType || null, row.confidence ?? null,
