@@ -9,6 +9,7 @@
   if (!mapNode || !statusNode) return;
   var apiBase = window.TIP_CONFIG && window.TIP_CONFIG.API_BASE;
   var countriesByCode = {};
+  var countriesByName = {};
   var worldLayer = null;
   var map = null;
   var refreshTimer = null;
@@ -30,14 +31,16 @@
   }
   function styleFor(feature) {
     var code = countryCode(feature.properties);
-    var item = countriesByCode[code];
+    var props = feature.properties || {};
+    var name = String(props.name || props.NAME || props.ADMIN || '').toLowerCase();
+    var item = countriesByCode[code] || countriesByName[name];
     if (!item) return { color: '#39718b', weight: 0.75, opacity: 0.8, fillColor: '#12334a', fillOpacity: 0.76 };
     var max = Math.max(1, Number(item.count || 1));
     var intensity = Math.min(0.78, 0.28 + Math.log10(max + 1) * 0.16);
     return { color: '#6bd9ee', weight: 1, opacity: 0.95, fillColor: '#16a6b8', fillOpacity: intensity };
   }
   function showCountry(name, code) {
-    var item = countriesByCode[code];
+    var item = countriesByCode[code] || countriesByName[String(name || '').toLowerCase()];
     selectedCountry = name;
     var panel = el('global-country-summary');
     if (!panel) return;
@@ -110,8 +113,10 @@
       api('/api/global/summary').then(renderSummary),
       api('/api/global/countries').then(function (data) {
         countriesByCode = {};
+        countriesByName = {};
         (data.countries || []).forEach(function (item) {
           if (item.country_code) countriesByCode[String(item.country_code).toUpperCase()] = item;
+          if (item.country_name) countriesByName[String(item.country_name).toLowerCase()] = item;
         });
         if (worldLayer) worldLayer.setStyle(styleFor);
         var count = Object.keys(countriesByCode).length;
