@@ -298,12 +298,13 @@ export async function handleGlobalIntelRequest(request, env, headers) {
   const db = env.TIP_DB;
   try {
     if (url.pathname === "/api/global/summary") {
-      const [totals, sources, recent] = await Promise.all([
+      const [totals, sources, recent, enrichment] = await Promise.all([
         db.prepare("SELECT indicator_type, COUNT(*) AS count FROM global_intel_indicators WHERE expires_at IS NULL OR expires_at > ? GROUP BY indicator_type").bind(isoNow()).all(),
         db.prepare("SELECT source_key, source_name, source_kind, status, last_attempt_at, last_success_at, records_seen, records_upserted, error_code, status_note FROM global_intel_sources ORDER BY source_name").all(),
-        db.prepare("SELECT COUNT(*) AS count, MAX(last_seen) AS latest FROM global_intel_indicators WHERE last_seen >= ?").bind(new Date(Date.now() - 86400000).toISOString()).first()
+        db.prepare("SELECT COUNT(*) AS count, MAX(last_seen) AS latest FROM global_intel_indicators WHERE last_seen >= ?").bind(new Date(Date.now() - 86400000).toISOString()).first(),
+        db.prepare("SELECT COUNT(DISTINCT ip_address) AS resolved_ips, COUNT(DISTINCT CASE WHEN latitude IS NOT NULL AND longitude IS NOT NULL THEN ip_address END) AS geolocated_ips, COUNT(DISTINCT indicator_id) AS enriched_indicators, MAX(resolved_at) AS latest FROM global_intel_ip_enrichment WHERE ip_address <> '' AND expires_at > ?").bind(isoNow()).first()
       ]);
-      return Response.json({ status: "available", generated_at: isoNow(), totals: totals.results || [], last_24h: recent || { count: 0, latest: null }, sources: sources.results || [], note: "Counts are collected indicator records, not confirmed attacks. CVEs are vulnerability intelligence, not geolocated events." }, { headers });
+      return Response.json({ status: "available", generated_at: isoNow(), totals: totals.results || [], last_24h: recent || { count: 0, latest: null }, sources: sources.results || [], enrichment: enrichment || { resolved_ips: 0, geolocated_ips: 0, enriched_indicators: 0, latest: null }, note: "Counts are collected indicator records, not confirmed attacks. Geolocations describe resolved IP network infrastructure, not attacker physical locations. CVEs and hashes are not geolocated." }, { headers });
     }
     if (url.pathname === "/api/global/events") {
       const type = url.searchParams.get("type");
@@ -315,12 +316,19 @@ export async function handleGlobalIntelRequest(request, env, headers) {
       return Response.json({ status: "available", generated_at: isoNow(), events: rows.results || [] }, { headers });
     }
     if (url.pathname === "/api/global/countries") {
-      const rows = await db.prepare("SELECT country_code, country_name, COUNT(*) AS count FROM global_intel_indicators WHERE country_code IS NOT NULL AND country_code <> '' AND (expires_at IS NULL OR expires_at > ?) GROUP BY country_code, country_name ORDER BY count DESC").bind(isoNow()).all();
-      return Response.json({ status: "available", generated_at: isoNow(), countries: rows.results || [], note: "Only source-supplied country attribution is included. No inferred attacker locations." }, { headers });
+      const rows = await db.prepare("SELECT country_code, country_name, SUM(count) AS count FROM (SELECT country_code, country_name, COUNT(*) AS count FROM global_intel_indicators WHERE country_code IS NOT NULL AND country_code <> '' AND (expires_at IS NULL OR expires_at > ?) GROUP BY country_code, country_name UNION ALL SELECT country_code, country_name, COUNT(DISTINCT ip_address) AS count FROM global_intel_ip_enrichment WHERE country_code IS NOT NULL AND country_code <> '' AND ip_address <> '' AND expires_at > ? GROUP BY country_code, country_name) GROUP BY country_code, country_name ORDER BY count DESC").bind(isoNow(), isoNow()).all();
+      return Response.json({ status: "available", generated_at: isoNow(), countries: rows.results || [], note: "Country totals combine source-supplied attribution and public IP infrastructure geolocation. They do not identify attacker physical locations." }, { headers });
+    }
+    if (url.pathname === "/api/global/locations") {
+      const rows = await db.prepare("SELECT country_code, country_name, region, city, ROUND(latitude, 1) AS latitude, ROUND(longitude, 1) AS longitude, COUNT(DISTINCT ip_address) AS ip_count, COUNT(DISTINCT indicator_id) AS indicator_count, MAX(resolved_at) AS latest_seen, GROUP_CONCAT(DISTINCT source_key) AS sources FROM global_intel_ip_enrichment WHERE latitude IS NOT NULL AND longitude IS NOT NULL AND ip_address <> '' AND expires_at > ? GROUP BY country_code, country_name, region, city, ROUND(latitude, 1), ROUND(longitude, 1) ORDER BY indicator_count DESC LIMIT 150").bind(isoNow()).all();
+      return Response.json({ status: "available", generated_at: isoNow(), locations: rows.results || [], note: "Points represent approximate public IP infrastructure locations from DNS-resolved threat indicators, not attacker origins." }, { headers });
     }
     if (url.pathname === "/api/global/health") {
-      const row = await db.prepare("SELECT COUNT(*) AS records, MAX(updated_at) AS last_updated FROM global_intel_indicators").first();
-      return Response.json({ status: "available", database: "connected", records: row?.records || 0, last_updated: row?.last_updated || null }, { headers });
+      const [row, geo] = await Promise.all([
+        db.prepare("SELECT COUNT(*) AS records, MAX(updated_at) AS last_updated FROM global_intel_indicators").first(),
+        db.prepare("SELECT COUNT(DISTINCT ip_address) AS resolved_ips, COUNT(DISTINCT CASE WHEN latitude IS NOT NULL THEN ip_address END) AS geolocated_ips, MAX(resolved_at) AS last_enriched FROM global_intel_ip_enrichment WHERE ip_address <> '' AND expires_at > ?").bind(isoNow()).first()
+      ]);
+      return Response.json({ status: "available", database: "connected", records: row?.records || 0, last_updated: row?.last_updated || null, enrichment: geo || {} }, { headers });
     }
     return null;
   } catch {
