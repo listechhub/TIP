@@ -188,6 +188,9 @@
         }
       }).addTo(map);
       map.fitBounds(worldLayer.getBounds(), { padding: [16, 16] });
+      // Remove the static SVG placeholder once the interactive map is ready;
+      // otherwise both world maps appear stacked in the same frame.
+      if (mapNode.parentNode) mapNode.parentNode.classList.add('map-ready');
       status('Country boundaries loaded · selecting a country shows available attribution');
       window.setTimeout(function () { map.invalidateSize(); }, 80);
     })
