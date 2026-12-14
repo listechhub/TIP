@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - .github/workflows/provision-global-intel.yml
+      - worker/**
 
 permissions:
   contents: write
