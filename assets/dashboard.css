@@ -272,3 +272,24 @@ body.home-dashboard>footer{
 #global-map,#global-map.leaflet-container{background:transparent!important}
 #global-map .leaflet-overlay-pane svg{filter:drop-shadow(0 0 2px rgba(32,205,255,.2))}
 .global-map-status{backdrop-filter:blur(5px)}
+
+/* D1-powered Global Threat Map controls and real indicator feed */
+.global-map-tools{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:0 0 10px}
+.global-map-tools label{color:#a9c3d5;font-size:10px}
+.global-map-tools select,.global-map-tools button{border:1px solid rgba(103,232,249,.24);border-radius:7px;background:#0b1b2c;color:#ccebf4;padding:8px 10px;font:11px var(--sans)}
+.global-map-tools button{cursor:pointer;color:#8ce4f4;font-weight:700}
+.global-map-tools button:disabled{opacity:.55;cursor:wait}
+.global-country-summary{margin-top:10px;padding:10px 11px;border:1px solid rgba(103,232,249,.16);border-radius:8px;background:rgba(7,25,39,.6);color:#a9c8d8;font-size:10px;line-height:1.6}
+.global-event-feed{margin-top:12px;padding-top:12px;border-top:1px solid rgba(145,164,190,.13)}
+.global-event-feed h3{margin:0 0 8px;color:#a8dce9;font-size:11px}
+.global-event-row{padding:9px 0;border-top:1px solid rgba(145,164,190,.12)}
+.global-event-row:first-child{border-top:0}
+.global-event-top{display:flex;justify-content:space-between;gap:8px;color:#8ce4f4;font:600 9px var(--mono)}
+.global-event-top span{color:#91a9bd;text-align:right;font:10px var(--sans)}
+.global-event-row code{display:block;margin-top:5px;color:#e2f2fa;font-size:10px;overflow-wrap:anywhere;white-space:normal}
+.global-event-row small{display:block;margin-top:5px;color:#8ea5b8;font-size:9px;line-height:1.5}
+.global-event-row a{display:inline-block;margin-top:5px;color:#8ce4f4;font-size:9px;text-decoration:none}
+.global-events-empty{margin:0;color:#91a9bd;font-size:10px;line-height:1.6}
+.global-feed-updated{margin:8px 0 0;color:#8299ad;font-size:9px}
+.global-map-caption strong{color:#b5dce8}
+@media(max-width:620px){.global-map-tools{align-items:stretch}.global-map-tools label{display:grid;gap:5px;flex:1}.global-map-tools select{width:100%}}
