@@ -70,8 +70,8 @@
       </div>
       <div class="global-intel-grid">
         <div class="global-map-frame">
-          <div id="global-map" role="region" aria-label="Interactive world map showing country boundaries"></div>
-          <div class="map-overlay-label"><span class="map-pulse"></span> WORLD VIEW <small>Natural Earth boundaries</small></div>
+          <div id="global-map" role="region" aria-label="Interactive world map with source-attributed country intelligence"></div>
+          <div class="map-overlay-label"><span class="map-pulse"></span> WORLD VIEW <small>D1 intelligence layer</small></div>
           <div id="global-map-status" class="global-map-status" role="status" aria-live="polite">Loading geographic reference data…</div>
         </div>
         <aside class="global-feed-panel" aria-label="Global intelligence feed status">
@@ -79,6 +79,20 @@
           <div class="feed-empty-state" id="global-feed-summary"><span class="feed-empty-icon" aria-hidden="true">◎</span><strong id="global-feed-total">Checking intelligence database…</strong><p id="global-feed-detail">Live collection status will appear here when the D1 database is provisioned.</p></div>
           <div class="feed-integrity"><strong>Source health</strong><p id="global-feed-sources">Waiting for source diagnostics.</p></div>
           <div class="feed-integrity"><strong>Data integrity</strong><p>Counts represent collected indicators, not confirmed attacks. Country activity is shown only when a source supplies reliable country attribution.</p></div>
+          <div class="global-country-summary" id="global-country-summary" aria-live="polite">Checking source-supplied country attribution…</div>
+          <div class="global-event-feed">
+            <div class="global-map-tools">
+              <label for="global-event-filter">Recent indicator type
+                <select id="global-event-filter">
+                  <option value="">All types</option><option value="ip">IP addresses</option><option value="domain">Domains</option><option value="url">URLs</option><option value="hash">Hashes</option><option value="cve">CVEs</option>
+                </select>
+              </label>
+              <button type="button" id="global-refresh-button">Refresh data</button>
+            </div>
+            <h3>Recently updated intelligence</h3>
+            <div id="global-recent-events" aria-live="polite"><p class="global-events-empty">Loading stored indicators…</p></div>
+            <p class="global-feed-updated" id="global-feed-updated">Waiting for database response.</p>
+          </div>
           <a class="feed-action" href="analysis.html#indicator">Investigate an indicator <span>→</span></a>
         </aside>
       </div>
@@ -105,7 +119,7 @@
   <script src="config.js"></script>
   <script defer src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
-  <script defer src="assets/global-map.js?v=global-intel-feed-20261208-2"></script>
+  <script defer src="assets/global-map.js?v=d1-map-live-layer-20261214-1"></script>
   <script defer src="assets/dashboard-lookup.js?v=pattern-subdomains-20261205-1"></script>
   <script defer src="assets/theme.js?v=live-20261205-1"></script>
 </body>
