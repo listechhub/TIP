@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="assets/styles.css?v=unified-20261204-1">
-  <link rel="stylesheet" href="assets/dashboard.css?v=fast-map-placeholder-20261208-2">
+  <link rel="stylesheet" href="assets/dashboard.css?v=dns-ip-enrichment-20261214-1">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
   <link rel="stylesheet" href="assets/theme.css?v=live-20261205-1">
   <link rel="stylesheet" href="assets/assets_modern.css?v=nav-rail-20261208-1">
@@ -65,21 +65,21 @@
 
     <section class="global-intel-panel" aria-labelledby="global-intel-title">
       <div class="global-intel-heading">
-        <div><p class="eyebrow">GLOBAL VISIBILITY</p><h2 id="global-intel-title">Global threat landscape</h2><p>Explore geographic context for threat intelligence investigations.</p></div>
-        <span class="map-state"><i></i> Geographic reference map</span>
+        <div><p class="eyebrow">GLOBAL VISIBILITY</p><h2 id="global-intel-title">Global threat landscape</h2><p>Explore DNS-resolved threat infrastructure linked to collected threat indicators.</p></div>
+        <span class="map-state"><i></i> Infrastructure intelligence map</span>
       </div>
       <div class="global-intel-grid">
         <div class="global-map-frame">
           <div id="global-map" role="region" aria-label="Interactive world map with source-attributed country intelligence"></div>
-          <div class="map-overlay-label"><span class="map-pulse"></span> WORLD VIEW <small>D1 intelligence layer</small></div>
+          <div class="map-overlay-label"><span class="map-pulse"></span> WORLD VIEW <small>DNS + IP geolocation layer</small></div>
           <div id="global-map-status" class="global-map-status" role="status" aria-live="polite">Loading geographic reference data…</div>
         </div>
         <aside class="global-feed-panel" aria-label="Global intelligence feed status">
           <div class="feed-panel-head"><span class="feed-live-indicator"></span><span>INTELLIGENCE FEED</span><b>STATUS</b></div>
-          <div class="feed-empty-state" id="global-feed-summary"><span class="feed-empty-icon" aria-hidden="true">◎</span><strong id="global-feed-total">Checking intelligence database…</strong><p id="global-feed-detail">Live collection status will appear here when the D1 database is provisioned.</p></div>
+          <div class="feed-empty-state" id="global-feed-summary"><span class="feed-empty-icon" aria-hidden="true">◎</span><strong id="global-feed-total">Checking intelligence database…</strong><p id="global-feed-detail">Live collection and DNS/IP enrichment status from the D1 database.</p></div>
           <div class="feed-integrity"><strong>Source health</strong><p id="global-feed-sources">Waiting for source diagnostics.</p></div>
-          <div class="feed-integrity"><strong>Data integrity</strong><p>Counts represent collected indicators, not confirmed attacks. Country activity is shown only when a source supplies reliable country attribution.</p></div>
-          <div class="global-country-summary" id="global-country-summary" aria-live="polite">Checking source-supplied country attribution…</div>
+          <div class="feed-integrity"><strong>Data integrity</strong><p>Counts represent collected indicators, not confirmed attacks. Map points use public IP infrastructure geolocation. They do not identify attacker physical locations.</p></div>
+          <div class="global-country-summary" id="global-country-summary" aria-live="polite">Checking DNS-resolved IP infrastructure locations…</div>
           <div class="global-event-feed">
             <div class="global-map-tools">
               <label for="global-event-filter">Recent indicator type
@@ -96,7 +96,7 @@
           <a class="feed-action" href="analysis.html#indicator">Investigate an indicator <span>→</span></a>
         </aside>
       </div>
-      <p class="global-map-caption">Geographic reference only. Country boundaries are provided by Natural Earth via World Atlas. The map is not a live attack map and does not imply activity in any region.</p>
+      <p class="global-map-caption">Map points represent approximate hosting/network infrastructure locations derived from DNS-resolved threat indicators and public IP geolocation. They are not attacker origins or confirmed attack locations. Hashes and CVEs are not directly geolocated.</p>
     </section>
 
     <section class="simple-about" aria-labelledby="about-title">
