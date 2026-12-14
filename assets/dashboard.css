@@ -269,7 +269,30 @@ body.home-dashboard>footer{
   background-repeat:no-repeat;
   background-size:cover;
 }
+/* The SVG is a loading placeholder only. Hide it as soon as Leaflet draws
+   the live boundary layer so a second world map is never visible underneath. */
+.global-map-frame.map-ready{
+  background-image:radial-gradient(ellipse at 50% 48%,#102a42 0%,#091a2d 58%,#071321 100%);
+}
 #global-map,#global-map.leaflet-container{background:transparent!important}
+.global-map-frame{min-height:430px;border-color:rgba(82,184,211,.28);box-shadow:inset 0 0 38px rgba(15,112,150,.08)}
+#global-map{height:430px}
+.global-intel-grid{grid-template-columns:minmax(0,1.72fr) minmax(285px,.78fr);gap:18px}
+.global-feed-panel{max-height:430px;overflow:auto;scrollbar-width:thin;scrollbar-color:#28536a transparent}
+.global-event-feed{min-height:0}
+#global-recent-events{max-height:210px;overflow:auto;padding-right:4px;scrollbar-width:thin;scrollbar-color:#28536a transparent}
+.global-map-tools{position:sticky;top:0;z-index:2;padding:4px 0 8px;background:linear-gradient(180deg,#111b35 78%,transparent)}
+.global-intel-heading{align-items:center}
+.global-intel-heading>div>p:last-child{max-width:620px}
+@media(max-width:820px){
+  .global-intel-grid{grid-template-columns:1fr}
+  .global-feed-panel{max-height:none;overflow:visible}
+  #global-recent-events{max-height:260px}
+  .global-map-frame,#global-map{height:360px;min-height:360px}
+}
+@media(max-width:620px){
+  .global-map-frame,#global-map{height:300px;min-height:300px}
+}
 #global-map .leaflet-overlay-pane svg{filter:drop-shadow(0 0 2px rgba(32,205,255,.2))}
 .global-map-status{backdrop-filter:blur(5px)}
 
