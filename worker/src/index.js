@@ -1,4 +1,3 @@
-import { handleGlobalIntelRequest, runGlobalIntelCollection, runGlobalIntelEnrichment, storeOnDemandLookup } from "./global-intel.js";
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8" };
 const dnsRateBuckets = new Map();
 const apiRateBuckets = new Map();
@@ -8,12 +7,6 @@ let cisaKevCache = null;
 let cisaKevFetchedAt = 0;
 
 export default {
-  async scheduled(controller, env, ctx) {
-    ctx.waitUntil((async () => {
-      await runGlobalIntelCollection(env).catch(error => console.error("TIP global intelligence scheduled collection failed:", error?.message || "unknown error"));
-      await runGlobalIntelEnrichment(env).catch(error => console.error("TIP DNS/IP enrichment scheduled run failed:", error?.message || "unknown error"));
-    })());
-  },
   async fetch(request, env) {
     const origin = request.headers.get("Origin") || "";
     const allowed = env.ALLOWED_ORIGIN || "https://listechhub.github.io";
@@ -29,10 +22,6 @@ export default {
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
     const url = new URL(request.url);
 
-    if (url.pathname.startsWith("/api/global/") && request.method === "GET") {
-      const response = await handleGlobalIntelRequest(request, env, headers);
-      if (response) return response;
-    }
     if (url.pathname === "/api/health" && request.method === "GET") {
       return json({ ok: true, service: "tip-threat-api", version: "2026-12-08-archive-diagnostics-v19", time: new Date().toISOString() }, 200, headers);
     }
@@ -261,7 +250,6 @@ export default {
       const sources = await queryThreatProviders(type, lookupIndicator, env);
       const riskAssessment = calculateReputationRisk(sources);
       // Store only positive provider observations; the lookup response is not delayed by D1 write errors.
-      await storeOnDemandLookup(env, type, lookupIndicator, sources).catch(() => {});
       return json({
         indicator, type, canonicalDomain: canonicalDomain || undefined,
         hostname: type === "domain" ? rawHost : undefined,
