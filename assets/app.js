@@ -438,6 +438,13 @@
         : source.error ? "SOURCE ERROR"
         : countMetric !== undefined ? String(countMetric) + (source.name === "urlscan.io" ? " SCANS" : " RECORDS")
         : source.score == null ? (source.status || "NO DATA") : "Score: " + source.score;
+      const stateLabel = document.createElement("span");
+      stateLabel.className = "source-state-label";
+      stateLabel.textContent = row.classList.contains("source-hit") ? "THREAT EVIDENCE"
+        : row.classList.contains("source-records") ? "RECORDS FOUND"
+        : row.classList.contains("source-unavailable") ? "UNAVAILABLE"
+        : "NO MATCH";
+      right.prepend(stateLabel);
       row.append(left, right);
       if (source.name === "AbuseIPDB" && source.details) {
         const extra = document.createElement("div");
