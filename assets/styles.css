@@ -538,3 +538,17 @@ footer{padding-top:20px;color:#8499b5}
 #sources>.source-clear .source-state-label{color:#6ee7b7;background:rgba(6,95,70,.28)}
 #sources>.source-unavailable .source-state-label{color:#cbd5e1;background:rgba(71,85,105,.32)}
 #sources>.source .value{display:flex;flex-direction:column;align-items:flex-end;gap:5px}
+
+
+/* Dashboard provider verdicts: explicit, high-contrast state labels. */
+.dashboard-reputation-row.dashboard-source-hit{border:1px solid rgba(255,91,98,.62)!important;border-left:4px solid #ff5b62!important;background:linear-gradient(110deg,rgba(112,28,39,.3),rgba(17,31,49,.98) 72%)!important}
+.dashboard-reputation-row.dashboard-source-records{border:1px solid rgba(56,189,248,.45)!important;border-left:4px solid #38bdf8!important;background:linear-gradient(110deg,rgba(12,74,110,.25),rgba(17,31,49,.98) 72%)!important}
+.dashboard-reputation-row.dashboard-source-clear{border-left:4px solid #34d399!important}
+.dashboard-reputation-row.dashboard-source-unavailable{border-left:4px solid #94a3b8!important;opacity:.88}
+.dashboard-source-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.dashboard-source-state{display:inline-flex;padding:5px 8px;border:1px solid currentColor;border-radius:5px;font-size:9px;line-height:1.2;font-weight:850;letter-spacing:.08em;white-space:nowrap}
+.dashboard-source-hit .dashboard-source-state{color:#ff858b;background:rgba(127,29,39,.38)}
+.dashboard-source-records .dashboard-source-state{color:#7dd3fc;background:rgba(12,74,110,.38)}
+.dashboard-source-clear .dashboard-source-state{color:#6ee7b7;background:rgba(6,95,70,.28)}
+.dashboard-source-unavailable .dashboard-source-state{color:#cbd5e1;background:rgba(71,85,105,.32)}
+.dashboard-source-detail{display:block;margin-top:7px}
