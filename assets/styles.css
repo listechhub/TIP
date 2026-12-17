@@ -482,3 +482,36 @@ footer{padding-top:20px;color:#8499b5}
 @media(max-width:900px){.scope-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.scope-report-overview{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:620px){.topbar-nav{gap:9px}.topbar-nav .topbar-link{font-size:11px}.scope-directory{padding:17px}.scope-grid{grid-template-columns:1fr}.scope-card{min-height:140px}.scope-workflow{gap:8px}.scope-workflow i{width:12px}}
 @media print{.scope-directory,.topbar-nav,.scope-workflow{display:none!important}.scope-report-overview{break-inside:avoid}}
+
+
+/* Threat-source result visibility: distinguish returned records from clean or unavailable checks. */
+#sources>.source-hit{
+  border:1px solid rgba(255,91,91,.62)!important;
+  border-left:4px solid #ff5b62!important;
+  background:linear-gradient(110deg,rgba(112,28,39,.25),rgba(17,31,49,.98) 58%)!important;
+  box-shadow:inset 0 0 0 1px rgba(255,91,91,.06),0 5px 18px rgba(255,65,80,.08);
+}
+#sources>.source-hit>.value{
+  color:#ff777d!important;
+  background:rgba(255,75,85,.13);
+  border:1px solid rgba(255,91,91,.4);
+  border-radius:7px;
+  padding:6px 9px;
+  letter-spacing:.035em;
+}
+#sources>.source-records{
+  border-left:4px solid #38bdf8!important;
+  border-color:rgba(56,189,248,.38)!important;
+  background:linear-gradient(110deg,rgba(12,74,110,.18),rgba(17,31,49,.98) 58%)!important;
+}
+#sources>.source-records>.value{
+  color:#7dd3fc!important;
+  background:rgba(56,189,248,.1);
+  border:1px solid rgba(56,189,248,.32);
+  border-radius:7px;
+  padding:6px 9px;
+}
+#sources>.source-clear{border-left:4px solid #34d399!important}
+#sources>.source-clear>.value{color:#6ee7b7!important}
+#sources>.source-unavailable{border-left:4px solid #94a3b8!important;opacity:.82}
+#sources>.source-unavailable>.value{color:#cbd5e1!important}
