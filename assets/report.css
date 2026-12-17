@@ -424,3 +424,59 @@
   color: var(--muted,#aab7c8);
   background: rgba(5,13,25,.28);
 }
+
+
+/* Severity-first visual language for detailed Analysis Console modules. */
+.analysis-page .dns-report>.dns-result-section.is-module.module-alert{
+  border:1px solid rgba(255,91,98,.52)!important;
+  border-left:4px solid #ff5b62!important;
+  background:linear-gradient(115deg,rgba(111,27,39,.24),rgba(11,20,34,.96) 60%)!important;
+  box-shadow:inset 0 0 0 1px rgba(255,91,98,.06),0 7px 22px rgba(255,65,80,.07);
+}
+.analysis-page .dns-report>.dns-result-section.is-module.module-warning{
+  border:1px solid rgba(251,191,36,.42)!important;
+  border-left:4px solid #fbbf24!important;
+  background:linear-gradient(115deg,rgba(105,75,18,.2),rgba(11,20,34,.96) 60%)!important;
+}
+.analysis-page .dns-report>.dns-result-section.is-module.module-positive{
+  border-left:4px solid #34d399!important;
+}
+.analysis-page .dns-report>.dns-result-section.is-module.module-muted{
+  border-left:4px solid #94a3b8!important;
+  opacity:.9;
+}
+.analysis-page .dns-report>.dns-result-section.module-alert .sec-badge{
+  color:#ff9ba0!important;border-color:rgba(255,91,98,.52)!important;background:rgba(255,91,98,.12)!important;
+}
+.analysis-page .dns-report>.dns-result-section.module-warning .sec-badge{
+  color:#fcd34d!important;border-color:rgba(251,191,36,.48)!important;background:rgba(251,191,36,.1)!important;
+}
+.analysis-page .dns-report>.dns-result-section.module-positive .sec-badge{
+  color:#6ee7b7!important;border-color:rgba(52,211,153,.4)!important;background:rgba(52,211,153,.08)!important;
+}
+.analysis-page .dns-report>.dns-result-section.module-muted .sec-badge{
+  color:#cbd5e1!important;border-color:rgba(148,163,184,.35)!important;background:rgba(148,163,184,.08)!important;
+}
+.analysis-page .inspection-area-card[data-risk-card*="critical"],
+.analysis-page .inspection-area-card[data-risk-card*="warning"],
+.analysis-page .inspection-area-card[data-risk-card*="high"]{
+  background:linear-gradient(110deg,rgba(112,28,39,.2),rgba(17,31,49,.96) 65%);
+  border-color:rgba(255,91,98,.38);
+}
+.analysis-page .inspection-area-card[data-risk-card*="moderate"],
+.analysis-page .inspection-area-card[data-risk-card*="medium"]{
+  background:linear-gradient(110deg,rgba(105,75,18,.18),rgba(17,31,49,.96) 65%);
+  border-color:rgba(251,191,36,.32);
+}
+.analysis-page .inspection-area-card[data-risk-card*="secure"],
+.analysis-page .inspection-area-card[data-risk-card*="passed"]{
+  border-color:rgba(52,211,153,.28);
+}
+.analysis-page .inspection-area-card[data-risk-card*="not assessed"],
+.analysis-page .inspection-area-card[data-risk-card*="unavailable"],
+.analysis-page .inspection-area-card[data-risk-card*="error"]{
+  opacity:.86;
+}
+@media(prefers-reduced-motion:no-preference){
+  .analysis-page .dns-report>.dns-result-section.is-module{transition:border-color .18s ease,background .18s ease,box-shadow .18s ease}
+}
