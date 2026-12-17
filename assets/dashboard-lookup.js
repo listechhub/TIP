@@ -65,15 +65,27 @@
   function reputationRows(sources) {
     const rows = [];
     sources.forEach(source => {
-      if (source.error || source.status === "not_configured") return;
       const m = source.metrics || {};
-      let value = source.summary || source.status || "No reputation detail returned.";
+      const unavailable = !!source.error || source.status === "not_configured" || source.status === "unavailable";
+      const positive = !unavailable && (
+        (Number(m.malicious) || 0) > 0 ||
+        (Number(m.suspicious) || 0) > 0 ||
+        (Number(m.abuseConfidenceScore) || 0) > 0 ||
+        (Number(m.maliciousResults) || 0) > 0
+      );
+      const records = !unavailable && (
+        (Number(m.matches) || 0) > 0 ||
+        (Number(m.totalResults) || 0) > 0 ||
+        (Number(m.totalReports) || 0) > 0 ||
+        (Number(m.pulseCount) || 0) > 0
+      );
+      let value = source.error || (source.status === "not_configured" ? "Provider is not configured." : source.summary || source.status || "No reputation detail returned.");
       if (source.name === "VirusTotal" && Number.isFinite(m.malicious)) value = m.malicious + " malicious · " + (m.suspicious || 0) + " suspicious of " + (m.total || 0) + " engines";
       else if (source.name === "AbuseIPDB" && Number.isFinite(m.abuseConfidenceScore)) value = "Abuse confidence " + m.abuseConfidenceScore + "% · " + (m.totalReports || 0) + " reports";
       else if (source.name === "AlienVault OTX" && Number.isFinite(m.pulseCount)) value = m.pulseCount + " threat pulse(s)";
       else if (Number.isFinite(m.matches)) value = m.matches + " matching record(s)";
       else if (Number.isFinite(m.maliciousResults)) value = m.maliciousResults + " malicious result(s) in " + (m.totalResults || 0) + " scan(s)";
-      rows.push({ name: source.name || "Threat source", value });
+      rows.push({ name: source.name || "Threat source", value, state: unavailable ? "unavailable" : positive ? "hit" : records ? "records" : "clear", label: unavailable ? "UNAVAILABLE" : positive ? "THREAT EVIDENCE" : records ? "RECORDS FOUND" : "NO MATCH" });
     });
     return rows;
   }
@@ -126,8 +138,10 @@
     const list = el("div", "dashboard-reputation-list");
     if (!rows.length) list.append(el("p", "dashboard-result-note", "No configured provider returned reputation evidence."));
     rows.slice(0, 5).forEach(row => {
-      const line = el("div", "dashboard-reputation-row");
-      line.append(el("b", "", row.name), el("span", "", row.value));
+      const line = el("div", "dashboard-reputation-row dashboard-source-" + row.state);
+      const sourceHead = el("div", "dashboard-source-heading");
+      sourceHead.append(el("b", "", row.name), el("small", "dashboard-source-state", row.label));
+      line.append(sourceHead, el("span", "dashboard-source-detail", row.value));
       list.append(line);
     });
     panel.append(list);
