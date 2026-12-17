@@ -515,3 +515,26 @@ footer{padding-top:20px;color:#8499b5}
 #sources>.source-clear>.value{color:#6ee7b7!important}
 #sources>.source-unavailable{border-left:4px solid #94a3b8!important;opacity:.82}
 #sources>.source-unavailable>.value{color:#cbd5e1!important}
+
+
+/* High-contrast dashboard source status labels. */
+#sources>.source .source-state-label{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  margin:0 0 7px 0;
+  padding:5px 9px;
+  border-radius:5px;
+  border:1px solid currentColor;
+  font-size:10px;
+  line-height:1.2;
+  font-weight:800;
+  letter-spacing:.08em;
+  white-space:nowrap;
+  background:rgba(8,15,27,.78);
+}
+#sources>.source-hit .source-state-label{color:#ff737b;background:rgba(127,29,39,.35)}
+#sources>.source-records .source-state-label{color:#7dd3fc;background:rgba(12,74,110,.35)}
+#sources>.source-clear .source-state-label{color:#6ee7b7;background:rgba(6,95,70,.28)}
+#sources>.source-unavailable .source-state-label{color:#cbd5e1;background:rgba(71,85,105,.32)}
+#sources>.source .value{display:flex;flex-direction:column;align-items:flex-end;gap:5px}
