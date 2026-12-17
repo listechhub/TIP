@@ -162,13 +162,30 @@
       var title = parts.join(' · ').trim() || h3.textContent.trim();
       var btn = el('button', 'sec-toggle'); btn.type = 'button';
       btn.appendChild(el('span', 'sec-title', title));
-      if (status) { var b = el('span', 'sec-badge', status); b.setAttribute('data-s', status.toLowerCase()); btn.appendChild(b); }
+      if (status) {
+        var b = el('span', 'sec-badge', status);
+        b.setAttribute('data-s', status.toLowerCase());
+        btn.appendChild(b);
+        var statusKey = status.toLowerCase();
+        if (/critical|high|malicious|confirmed|vulnerable|exposed|failed/.test(statusKey)) sec.classList.add('module-alert');
+        else if (/warning|moderate|partial|suspicious|review/.test(statusKey)) sec.classList.add('module-warning');
+        else if (/secure|passed|available|found|present|healthy|complete/.test(statusKey)) sec.classList.add('module-positive');
+        else if (/error|unavailable|not assessed|not configured|unknown|timeout/.test(statusKey)) sec.classList.add('module-muted');
+      }
       btn.appendChild(el('span', 'sec-chev'));
       h3.textContent = ''; h3.appendChild(btn);
       var body = el('div', 'sec-body');
       var kids = Array.prototype.slice.call(sec.children).filter(function (c) { return c !== h3; });
       kids.forEach(function (k) { body.appendChild(k); });
       sec.appendChild(body);
+      /* Promote concrete findings inside each module without treating every
+         returned record or informational result as a confirmed threat. */
+      var bodyText = body.textContent.toLowerCase();
+      if (!sec.classList.contains('module-alert') && /\b(critical|confirmed malicious|actively exploited|known exploited|vulnerable|exposed publicly)\b/.test(bodyText)) {
+        sec.classList.add('module-alert');
+      } else if (!sec.classList.contains('module-alert') && /\b(warning|suspicious|needs review|partially protected|weak configuration)\b/.test(bodyText)) {
+        sec.classList.add('module-warning');
+      }
       var openByDefault = /coverage/i.test(title);
       btn.setAttribute('aria-controls', (body.id = 'sec-' + Math.random().toString(36).slice(2, 8)));
       btn.addEventListener('click', function () { toggle(sec, btn.getAttribute('aria-expanded') !== 'true'); });
