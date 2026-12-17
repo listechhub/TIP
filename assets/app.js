@@ -405,7 +405,24 @@
     }
     sources.forEach(source => {
       const row = document.createElement("div");
-      row.className = "source";
+      const metrics = source.metrics || {};
+      const returnedRecords = Math.max(
+        Number(metrics.matches) || 0,
+        Number(metrics.totalResults) || 0,
+        Number(metrics.totalReports) || 0,
+        Number(metrics.pulseCount) || 0,
+        Array.isArray(source.results) ? source.results.length : 0,
+        Array.isArray(source.reports) ? source.reports.length : 0
+      );
+      const hasPositiveEvidence = (Number(metrics.malicious) || 0) > 0 ||
+        (Number(metrics.suspicious) || 0) > 0 ||
+        (Number(metrics.abuseConfidenceScore) || 0) > 0 ||
+        (Array.isArray(source.results) && source.results.some(item => item.malicious === true ||
+          String(item.status || "").toLowerCase() === "online"));
+      const hasRecords = returnedRecords > 0 || hasPositiveEvidence;
+      row.className = "source " + (source.status === "not_configured" || source.error
+        ? "source-unavailable"
+        : hasPositiveEvidence ? "source-hit" : hasRecords ? "source-records" : "source-clear");
       const left = document.createElement("div");
       const name = document.createElement("b");
       name.textContent = source.name || "Threat intelligence source";
@@ -414,11 +431,13 @@
       left.append(name, detail);
       const right = document.createElement("div");
       right.className = "value";
-      const countMetric = source.metrics?.matches ?? source.metrics?.totalResults;
-      right.textContent = source.status === "not_configured" ? "Not configured"
-        : source.error ? "Error"
-        : countMetric !== undefined ? String(countMetric) + (source.name === "urlscan.io" ? " scans" : " matches")
-        : source.score == null ? (source.status || "No score") : "Score: " + source.score;
+      const countMetric = source.metrics?.matches ?? source.metrics?.totalResults ??
+        source.metrics?.totalReports ?? source.metrics?.pulseCount ??
+        (Array.isArray(source.results) ? source.results.length : undefined);
+      right.textContent = source.status === "not_configured" ? "NOT CONFIGURED"
+        : source.error ? "SOURCE ERROR"
+        : countMetric !== undefined ? String(countMetric) + (source.name === "urlscan.io" ? " SCANS" : " RECORDS")
+        : source.score == null ? (source.status || "NO DATA") : "Score: " + source.score;
       row.append(left, right);
       if (source.name === "AbuseIPDB" && source.details) {
         const extra = document.createElement("div");
