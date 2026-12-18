@@ -97,12 +97,18 @@
     var panel = document.querySelector(selector);
     if (!panel) return;
     new MutationObserver(function () {
-      if (!panel.hidden) {
-        finishScan();
-        panel.classList.add("p-motion-result");
-      }
+      if (!panel.hidden) panel.classList.add("p-motion-result");
     }).observe(panel, { attributes: true, attributeFilter: ["hidden"] });
   });
+  // The submit button is re-enabled only after its lookup handler finishes.
+  ["#lookup-button", "#dashboard-check-button", "#deep-search-button"].forEach(function (selector) {
+    var button = document.querySelector(selector);
+    if (!button) return;
+    new MutationObserver(function () {
+      if (!button.disabled) finishScan();
+    }).observe(button, { attributes: true, attributeFilter: ["disabled"] });
+  });
+
   ["#message", "#deep-message"].forEach(function (selector) {
     var message = document.querySelector(selector);
     if (!message) return;
