@@ -376,3 +376,17 @@ body.home-dashboard>footer{
   .home-simple .simple-hero,.dashboard-quick-results:not([hidden]){animation:none}
   .home-simple .workspace-rail-card,.home-simple .dashboard-quick-row button{transition:none}
 }
+
+/* Visible SOC redesign pass — Dashboard */
+.home-dashboard{background-color:#07111e;background-image:radial-gradient(ellipse at 50% -12%,rgba(23,104,145,.23),transparent 48%),linear-gradient(rgba(76,201,240,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(76,201,240,.035) 1px,transparent 1px);background-size:auto,38px 38px,38px 38px;background-position:center top}
+.home-dashboard .home-hero.simple-hero{position:relative;isolation:isolate;padding:clamp(48px,8vw,88px) 0 54px}
+.home-dashboard .home-hero.simple-hero:after{content:"";position:absolute;z-index:-1;right:2%;top:4%;width:min(42vw,430px);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,rgba(35,169,211,.18),rgba(35,169,211,.055) 42%,transparent 70%);filter:blur(5px);pointer-events:none;animation:tip-ambient-pulse 7s ease-in-out infinite}
+.home-dashboard .home-hero h1{letter-spacing:-.045em;text-shadow:0 5px 35px rgba(43,177,220,.13)}
+.home-dashboard .dashboard-quick-form{border-color:rgba(76,201,240,.42);border-radius:16px;background:linear-gradient(135deg,rgba(17,43,66,.98),rgba(9,23,39,.98));box-shadow:0 18px 55px rgba(0,0,0,.35),0 0 32px rgba(42,169,210,.09);padding:22px}
+.home-dashboard .dashboard-quick-row button{min-height:46px}
+.home-dashboard .workspace-rail-card{min-height:100px;border:1px solid rgba(76,201,240,.24);border-radius:14px;background:linear-gradient(135deg,rgba(18,42,64,.9),rgba(10,23,39,.94));box-shadow:inset 0 1px rgba(255,255,255,.035),0 12px 28px rgba(0,0,0,.2)}
+.home-dashboard .workspace-rail-card .workspace-rail-icon{display:grid;place-items:center;width:42px;height:42px;border:1px solid rgba(76,201,240,.32);border-radius:12px;background:rgba(76,201,240,.1);color:#71ddf5;font-size:23px}
+.home-dashboard .workspace-rail-card strong{color:#e8f6ff}
+.home-dashboard .workspace-rail-card:hover{transform:translateY(-4px);border-color:rgba(76,201,240,.72);box-shadow:0 16px 38px rgba(0,0,0,.3),0 0 24px rgba(76,201,240,.1)}
+@keyframes tip-ambient-pulse{0%,100%{opacity:.55;transform:scale(.94)}50%{opacity:1;transform:scale(1.06)}}
+@media(prefers-reduced-motion:reduce){.home-dashboard .home-hero.simple-hero:after{animation:none}}
