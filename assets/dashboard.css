@@ -325,3 +325,54 @@ body.home-dashboard>footer{
 #global-map .leaflet-popup-content strong{color:#8ce4f4;font-size:12px}
 #global-map .leaflet-popup-content p{margin:5px 0;color:#d9eaf3}
 #global-map .leaflet-popup-content small{color:#91a9bd}
+
+
+/* Visual refinement pass — dashboard */
+.home-dashboard .topbar-nav .topbar-link[aria-current="page"]{
+  color:#071522;background:rgba(76,201,240,.12);border-color:rgba(76,201,240,.55);
+  box-shadow:inset 0 -2px 0 var(--signal),0 0 18px rgba(76,201,240,.08)
+}
+.home-simple .simple-hero{animation:tip-enter .55s ease both}
+.home-simple .dashboard-quick-form{
+  position:relative;isolation:isolate;overflow:hidden;
+  box-shadow:0 16px 44px rgba(0,0,0,.22),0 0 0 1px rgba(76,201,240,.025)
+}
+.home-simple .dashboard-quick-form:before{
+  content:"";position:absolute;inset:0 0 auto;height:1px;
+  background:linear-gradient(90deg,transparent,rgba(76,201,240,.7),rgba(139,124,255,.5),transparent);
+  pointer-events:none
+}
+.home-simple .dashboard-quick-row input{transition:border-color .18s ease,box-shadow .18s ease}
+.home-simple .dashboard-quick-row input:focus{
+  border-color:var(--signal);box-shadow:0 0 0 3px rgba(76,201,240,.12)
+}
+.home-simple .dashboard-quick-row button{
+  transition:transform .18s ease,filter .18s ease,box-shadow .18s ease
+}
+.home-simple .dashboard-quick-row button:hover{
+  filter:brightness(1.08);transform:translateY(-1px);box-shadow:0 7px 20px rgba(76,201,240,.16)
+}
+.home-simple .workspace-rail-card{
+  transition:transform .2s ease,border-color .2s ease,background .2s ease,box-shadow .2s ease
+}
+.home-simple .workspace-rail-card:hover{
+  transform:translateX(3px);border-color:rgba(76,201,240,.58);
+  box-shadow:0 10px 26px rgba(0,0,0,.2)
+}
+.dashboard-quick-results:not([hidden]){animation:tip-result-in .32s ease both}
+.dashboard-result-meta>div{transition:border-color .18s ease,background .18s ease}
+.dashboard-result-meta>div:hover{border-color:rgba(76,201,240,.35);background:rgba(76,201,240,.045)}
+.dashboard-reputation-row{transition:background .16s ease,padding .16s ease}
+.dashboard-reputation-row:hover{padding-left:7px;background:rgba(255,255,255,.025)}
+.dashboard-source-hit,.dashboard-source-records,.dashboard-source-clear,.dashboard-source-unavailable{
+  transition:transform .16s ease,box-shadow .16s ease
+}
+.dashboard-source-hit:hover,.dashboard-source-records:hover,.dashboard-source-clear:hover,.dashboard-source-unavailable:hover{
+  transform:translateY(-1px);box-shadow:0 8px 22px rgba(0,0,0,.18)
+}
+@keyframes tip-enter{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+@keyframes tip-result-in{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){
+  .home-simple .simple-hero,.dashboard-quick-results:not([hidden]){animation:none}
+  .home-simple .workspace-rail-card,.home-simple .dashboard-quick-row button{transition:none}
+}
