@@ -480,3 +480,40 @@
 @media(prefers-reduced-motion:no-preference){
   .analysis-page .dns-report>.dns-result-section.is-module{transition:border-color .18s ease,background .18s ease,box-shadow .18s ease}
 }
+
+
+/* Visual refinement pass — Analysis Console */
+.analysis-page .topbar-nav .topbar-link[aria-current="page"]{
+  color:#071522;background:rgba(76,201,240,.12);border-color:rgba(76,201,240,.55);
+  box-shadow:inset 0 -2px 0 var(--signal),0 0 18px rgba(76,201,240,.08)
+}
+.analysis-page .analysis-console-banner{box-shadow:0 10px 30px rgba(0,0,0,.16)}
+.analysis-page .scope-report-card,.analysis-page .inspection-area-card,
+.analysis-page .dns-result-section.is-module{
+  transition:border-color .18s ease,box-shadow .18s ease,transform .18s ease
+}
+.analysis-page .scope-report-card:hover,.analysis-page .inspection-area-card:hover{
+  border-color:rgba(76,201,240,.42);box-shadow:0 10px 26px rgba(0,0,0,.18)
+}
+.analysis-page .sec-toggle{transition:background .16s ease,color .16s ease}
+.analysis-page .sec-toggle:hover{color:var(--signal)}
+.analysis-page .consolidated-remediation-guidance{
+  position:relative;overflow:hidden;
+  box-shadow:0 12px 34px rgba(0,0,0,.2),inset 0 1px 0 rgba(255,210,122,.08)
+}
+.analysis-page .consolidated-remediation-guidance:before{
+  content:"";position:absolute;inset:0 0 auto;height:1px;
+  background:linear-gradient(90deg,transparent,rgba(255,210,122,.6),transparent);
+  pointer-events:none
+}
+.analysis-page .remediation-action-card{
+  transition:border-color .18s ease,background .18s ease,transform .18s ease
+}
+.analysis-page .remediation-action-card:hover{
+  transform:translateY(-1px);border-color:rgba(245,183,72,.55);background:rgba(5,13,25,.62)
+}
+.analysis-page .evidence-risk-report{box-shadow:0 18px 48px rgba(0,0,0,.22),0 0 28px rgba(251,146,60,.035)}
+@media(prefers-reduced-motion:reduce){
+  .analysis-page .scope-report-card,.analysis-page .inspection-area-card,
+  .analysis-page .dns-result-section.is-module,.analysis-page .remediation-action-card{transition:none}
+}
