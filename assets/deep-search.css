@@ -125,3 +125,14 @@
   .deep-search-page .deep-section,.deep-search-page .deep-stat,.deep-search-page .deep-history-item,
   .deep-search-page #deep-search-button{transition:none}
 }
+
+/* Visible SOC redesign pass — Deep Search */
+.deep-search-page{background-color:#07111e;background-image:radial-gradient(ellipse at 50% -10%,rgba(23,104,145,.2),transparent 45%),linear-gradient(rgba(76,201,240,.03) 1px,transparent 1px),linear-gradient(90deg,rgba(76,201,240,.03) 1px,transparent 1px);background-size:auto,38px 38px,38px 38px}
+.deep-search-page .deep-hero{position:relative;isolation:isolate;padding:clamp(34px,6vw,64px) 28px;border:1px solid rgba(76,201,240,.24);border-radius:18px;background:linear-gradient(125deg,rgba(15,39,61,.96),rgba(8,20,35,.94));box-shadow:0 18px 48px rgba(0,0,0,.3),inset 0 1px rgba(255,255,255,.04)}
+.deep-search-page .deep-hero:after{content:"";position:absolute;z-index:-1;right:3%;top:0;width:320px;height:100%;background:radial-gradient(ellipse,rgba(42,169,210,.16),transparent 68%);pointer-events:none}
+.deep-search-page .deep-search-form{border:1px solid rgba(76,201,240,.42);border-radius:15px;background:linear-gradient(135deg,rgba(17,43,66,.97),rgba(9,23,39,.98));box-shadow:0 15px 42px rgba(0,0,0,.28);padding:22px}
+.deep-search-page .deep-search-row input{min-height:46px}
+.deep-search-page #deep-search-button{min-height:46px}
+.deep-search-page .deep-progress{border:1px solid rgba(76,201,240,.34);border-radius:13px;background:linear-gradient(135deg,rgba(14,39,58,.96),rgba(8,20,35,.96));box-shadow:0 12px 32px rgba(0,0,0,.24)}
+.deep-search-page .deep-stat{border:1px solid rgba(76,201,240,.24);border-radius:12px;background:linear-gradient(145deg,rgba(17,43,66,.82),rgba(8,20,35,.94))}
+.deep-search-page .deep-section{border:1px solid rgba(76,201,240,.2);border-radius:13px;background:linear-gradient(145deg,rgba(15,34,53,.88),rgba(8,19,33,.96))}
