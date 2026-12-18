@@ -1,71 +1,113 @@
-/* TIP motion layer: add with <script defer src="assets/motion.js"></script> */
+/* TIP motion layer: shared, page-aware motion for Dashboard, Analysis and Deep Search. */
 (function () {
   "use strict";
-  var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-  // 1. Scroll reveal with stagger
-  var targets = document.querySelectorAll(
-    ".dashboard-heading,.scope-card,.dashboard-card,.live-card,.info-grid article,.search-panel,.history-panel,.dns-workbench"
-  );
+  var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var targets = document.querySelectorAll([
+    ".home-simple .home-hero-copy", ".home-simple .dashboard-quick-form",
+    ".home-simple .dashboard-workspace-rail", ".home-simple .simple-about",
+    ".dashboard-heading", ".scope-card", ".dashboard-card", ".live-card",
+    ".info-grid article", ".search-panel", ".history-panel", ".dns-workbench",
+    ".analysis-page .hero", ".analysis-page .consolidated-remediation-guidance",
+    ".deep-search-page .deep-hero", ".deep-search-page .deep-history",
+    ".deep-search-page .deep-safety"
+  ].join(","));
   if (!reduce && "IntersectionObserver" in window) {
     var io = new IntersectionObserver(function (entries) {
-      entries.forEach(function (e) {
-        if (e.isIntersecting) { e.target.classList.add("p-in"); io.unobserve(e.target); }
+      entries.forEach(function (entry) {
+        if (entry.isIntersecting) {
+          entry.target.classList.add("p-in");
+          io.unobserve(entry.target);
+        }
       });
-    }, { threshold: 0.12, rootMargin: "0px 0px -40px 0px" });
+    }, { threshold: 0.08, rootMargin: "0px 0px -28px 0px" });
     targets.forEach(function (el) {
-      var i = Array.prototype.indexOf.call(el.parentElement.children, el);
-      el.style.setProperty("--d", Math.min(i, 6) * 0.08 + "s");
+      if (el.closest("[hidden]")) return;
+      var siblings = el.parentElement ? el.parentElement.children : [];
+      var index = Array.prototype.indexOf.call(siblings, el);
+      el.style.setProperty("--d", Math.min(Math.max(index, 0), 5) * 0.07 + "s");
       el.classList.add("p-reveal");
       io.observe(el);
     });
   }
 
-  // 2. Cursor-follow glow on cards
-  document.addEventListener("pointermove", function (e) {
-    var card = e.target.closest && e.target.closest(".scope-card,.dashboard-card,.live-card,.info-grid article");
-    if (!card) return;
-    var r = card.getBoundingClientRect();
-    card.style.setProperty("--mx", e.clientX - r.left + "px");
-    card.style.setProperty("--my", e.clientY - r.top + "px");
-  }, { passive: true });
-
-  // 3. Count-up for numbers written by app.js (no changes to app.js needed)
-  function animate(el) {
-    var text = el.textContent.trim();
-    if (text === el.dataset.shown) return;          // our own write
-    var end = parseFloat(text);
-    if (isNaN(end) || reduce) { el.dataset.shown = text; return; }
-    var dec = (text.split(".")[1] || "").length, t0 = performance.now(), dur = 1100;
-    (function step(t) {
-      var p = Math.min((t - t0) / dur, 1), v = end * (1 - Math.pow(1 - p, 4));
-      var s = v.toFixed(dec);
-      el.dataset.shown = s; el.textContent = s;
-      if (p < 1) requestAnimationFrame(step);
-    })(t0);
+  if (!reduce && window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches) {
+    document.addEventListener("pointermove", function (event) {
+      var card = event.target.closest && event.target.closest(
+        ".scope-card,.dashboard-card,.live-card,.info-grid article,.workspace-rail-card,.deep-stat,.deep-section,.deep-history-item"
+      );
+      if (!card) return;
+      var rect = card.getBoundingClientRect();
+      card.style.setProperty("--mx", event.clientX - rect.left + "px");
+      card.style.setProperty("--my", event.clientY - rect.top + "px");
+    }, { passive: true });
   }
-  var counters = document.querySelectorAll("#stat-scans,#stat-high,#stat-low,#stat-unique,#risk-score,#donut-total");
-  var mo = new MutationObserver(function (m) { m.forEach(function (x) { animate(x.target.nodeType === 3 ? x.target.parentNode : x.target); }); });
-  counters.forEach(function (el) { mo.observe(el, { childList: true, characterData: true, subtree: true }); });
 
-  // 4. Scanning state: progress bar while a lookup runs
-  var form = document.getElementById("lookup-form"), results = document.getElementById("results");
-  if (form) {
+  // Only plain numeric values are animated; labels and formatted scores stay intact.
+  function animateCounter(el) {
+    if (!el || reduce || el.dataset.motionAnimating === "true") return;
+    var raw = el.textContent.trim();
+    if (!/^\d+(?:\.\d+)?$/.test(raw) || raw === el.dataset.motionShown) return;
+    var end = Number(raw);
+    if (!Number.isFinite(end)) return;
+    var decimals = (raw.split(".")[1] || "").length;
+    var started = performance.now();
+    el.dataset.motionAnimating = "true";
+    function frame(now) {
+      var progress = Math.min((now - started) / 850, 1);
+      el.textContent = (end * (1 - Math.pow(1 - progress, 4))).toFixed(decimals);
+      if (progress < 1) requestAnimationFrame(frame);
+      else {
+        el.textContent = raw;
+        el.dataset.motionShown = raw;
+        el.dataset.motionAnimating = "false";
+      }
+    }
+    requestAnimationFrame(frame);
+  }
+  var counterSelector = "#stat-scans,#stat-high,#stat-low,#stat-unique,#risk-score,#donut-total";
+  var counterObserver = new MutationObserver(function (mutations) {
+    mutations.forEach(function (mutation) {
+      var el = mutation.target.nodeType === 3 ? mutation.target.parentElement : mutation.target;
+      if (el && el.matches && el.matches(counterSelector)) animateCounter(el);
+    });
+  });
+  document.querySelectorAll(counterSelector).forEach(function (el) {
+    counterObserver.observe(el, { childList: true, characterData: true, subtree: true });
+  });
+
+  // Shared scan indicator: each page is wired to its actual form and result panel.
+  var forms = document.querySelectorAll("#lookup-form,#dashboard-quick-form,#deep-search-form");
+  var fallbackTimer = null;
+  function finishScan() {
+    document.body.classList.remove("p-scanning");
+    if (fallbackTimer) {
+      window.clearTimeout(fallbackTimer);
+      fallbackTimer = null;
+    }
+  }
+  forms.forEach(function (form) {
     form.addEventListener("submit", function () {
       document.body.classList.add("p-scanning");
-      setTimeout(done, 45000);                       // safety fallback
+      if (fallbackTimer) window.clearTimeout(fallbackTimer);
+      fallbackTimer = window.setTimeout(finishScan, 90000);
     });
-  }
-  function done() { document.body.classList.remove("p-scanning"); }
-  if (results) {
+  });
+
+  ["#results", "#dashboard-quick-results", "#deep-report"].forEach(function (selector) {
+    var panel = document.querySelector(selector);
+    if (!panel) return;
     new MutationObserver(function () {
-      if (!results.hidden) {
-        done();
-        results.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+      if (!panel.hidden) {
+        finishScan();
+        panel.classList.add("p-motion-result");
       }
-    }).observe(results, { attributes: true, attributeFilter: ["hidden"] });
-  }
-  var msg = document.getElementById("message");
-  if (msg) new MutationObserver(function () { if (msg.textContent.trim()) done(); })
-    .observe(msg, { childList: true, characterData: true, subtree: true });
+    }).observe(panel, { attributes: true, attributeFilter: ["hidden"] });
+  });
+  ["#message", "#deep-message"].forEach(function (selector) {
+    var message = document.querySelector(selector);
+    if (!message) return;
+    new MutationObserver(function () {
+      if (message.textContent.trim()) finishScan();
+    }).observe(message, { childList: true, characterData: true, subtree: true });
+  });
 })();
