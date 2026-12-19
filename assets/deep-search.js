@@ -174,7 +174,61 @@
       diagnostics.append(diagnosticList);
       section.append(diagnostics);
     }
-    if (section.id === "public-disclosures") {
+
+    } else if (section.id === "breach-incident-intel") {
+      const panel = el("div", "deep-breach-intel");
+      const legend = el("p", "deep-breach-legend", "Evidence is grouped by source reliability. An advisory mention or media report is not, by itself, proof of a breach.");
+      panel.append(legend);
+      const sec = el("a", "deep-sec-search", "Search official SEC EDGAR 8-K filings for this exact domain ↗");
+      sec.href = data.sec_search_url || "https://www.sec.gov/edgar/search/";
+      sec.target = "_blank"; sec.rel = "noopener noreferrer";
+      panel.append(sec);
+      if (data.sec_search_note) panel.append(el("small", "deep-source", data.sec_search_note));
+      const sourceChecks = Array.isArray(data.source_status) ? data.source_status : [];
+      if (sourceChecks.length) {
+        const checks = el("div", "deep-news-provider-checks");
+        checks.append(el("strong", "deep-news-provider-heading", "Source verification"));
+        sourceChecks.forEach(provider => {
+          const row = el("div", "deep-news-provider-row");
+          const state = provider.status === "results" ? "RECORDS FOUND" : provider.status === "no_match" ? "NO MATCH" : provider.status === "unavailable" ? "UNAVAILABLE" : "PARTIAL";
+          const badge = el("span", "deep-news-provider-state", state);
+          badge.dataset.status = provider.status || "unavailable";
+          row.append(el("span", "deep-news-provider-name", provider.name || "Public source"), badge, el("small", "deep-news-provider-detail", provider.detail || ""));
+          checks.append(row);
+        });
+        panel.append(checks);
+      }
+      const records = Array.isArray(data.results) ? data.results : [];
+      if (records.length) {
+        const list = el("ul", "deep-breach-records");
+        records.forEach(item => {
+          const li = el("li");
+          const link = el("a", "", item.title || "Public incident reference");
+          link.href = item.url; link.target = "_blank"; link.rel = "noopener noreferrer";
+          li.append(link);
+          li.append(el("small", "deep-source", [item.publisher, item.published_at, item.verification, item.evidence_type === "government_advisory" ? "Advisory — not breach confirmation" : "Media lead — unverified"].filter(Boolean).join(" · ")));
+          if (item.assessment) li.append(el("p", "", item.assessment));
+          list.append(li);
+        });
+        panel.append(list);
+      } else {
+        panel.append(el("p", "", data.status === "unavailable" ? "Incident sources could not be checked. No conclusion can be drawn." : "No matching public incident references were returned by the responding sources. This is not proof that no breach occurred."));
+      }
+      const timeline = Array.isArray(data.timeline) ? data.timeline : [];
+      if (timeline.length) {
+        panel.append(el("strong", "deep-news-provider-heading", "Public incident reference timeline"));
+        const list = el("ol", "deep-breach-timeline");
+        timeline.forEach(item => {
+          const li = el("li");
+          const link = el("a", "", item.title);
+          link.href = item.url; link.target = "_blank"; link.rel = "noopener noreferrer";
+          li.append(el("time", "", new Date(item.date).toLocaleDateString()), link, el("small", "deep-source", item.verification));
+          list.append(li);
+        });
+        panel.append(list);
+      }
+      section.append(panel);
+    } else if (section.id === "public-disclosures") {
       const providerChecks = Array.isArray(data.provider_status) ? data.provider_status : [];
       if (providerChecks.length) {
         const checks = el("div", "deep-news-provider-checks");
