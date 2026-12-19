@@ -338,16 +338,20 @@
     let state = "unknown", title = "VERDICT UNAVAILABLE", message = "The connected file-intelligence sources could not provide enough information. Try again later or verify the hash with another trusted source.";
     if (malware.status === "available" || vtMalicious > 0) {
       state = "malicious"; title = "MALWARE EVIDENCE RETURNED";
-      message = malware.status === "available"
-        ? "MalwareBazaar returned a known malware-sample record for this hash. This is a strong threat-intelligence indicator; it does not prove that a device is infected."
-        : "VirusTotal reports " + vtMalicious + " malicious engine detection(s). Treat this hash as a significant threat indicator and investigate the file and affected systems.";
+      message = [
+        malware.status === "available" ? "MalwareBazaar returned a known malware-sample record." : "",
+        vtMalicious > 0 ? "VirusTotal reports " + vtMalicious + " malicious engine detection(s)." : ""
+      ].filter(Boolean).join(" ") + " Treat this hash as a significant threat-intelligence indicator; it does not prove that a device is infected.";
     } else if (vtSuspicious > 0) {
       state = "partial"; title = "SUSPICIOUS FILE DETECTIONS";
       message = "VirusTotal reports " + vtSuspicious + " suspicious engine detection(s), with no malicious detections reported. This warrants investigation but is not a confirmed malware verdict.";
     } else if (circl.status === "available") {
       state = "known"; title = "KNOWN FILE · NOT A MALWARE VERDICT";
-      message = "CIRCL identified this hash in a reference dataset. VirusTotal and MalwareBazaar did not return positive malicious detections; this is file identification/context only—not proof of safety.";
-    } else if (virusTotal.status === "available" && vtMalicious === 0 && vtSuspicious === 0) {
+      message = "CIRCL identified this hash in a reference dataset. The other sources returned no positive malicious detections; unavailable or unconfigured sources are not evidence of safety. This is file identification/context only.";
+    } else if (virusTotal.status === "available" && Number(vtMetrics.total) === 0) {
+      state = "partial"; title = "VIRUSTOTAL REPORT · NO ENGINE RESULTS";
+      message = "VirusTotal returned a file report, but it contains no completed engine results. Treat the reputation as inconclusive; no safety verdict can be made.";
+    } else if (virusTotal.status === "available" && vtMalicious === 0 && vtSuspicious === 0 && Number(vtMetrics.total) > 0) {
       state = "clear"; title = "NO MALICIOUS DETECTIONS IN RETURNED REPORT";
       message = "The available VirusTotal report shows no malicious or suspicious engine detections. Other sources may be unavailable or have no record; this is not a clean bill of health.";
     } else if ([virusTotal, malware, circl].filter(source => source.status === "no_match").length >= 2) {
