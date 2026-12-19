@@ -498,18 +498,26 @@
     if (riskPanel) riskPanel.hidden = isFileHash;
     if (infrastructurePanel) infrastructurePanel.hidden = isFileHash;
     if (hostingPanel) hostingPanel.hidden = isFileHash;
+    const overviewPanel = document.querySelector("#scope-report-overview");
+    if (overviewPanel) overviewPanel.hidden = isFileHash;
+    const discoveryPanel = document.querySelector("#scope-domain-discovery");
+    if (discoveryPanel) discoveryPanel.hidden = isFileHash;
     if (isFileHash) renderFileHashIntel(data);
     const summary = document.querySelector("#summary");
     summary.replaceChildren();
-    const sources = data.sources || [];
+    const allSources = data.sources || [];
+    const fileSourceNames = new Set(["VirusTotal", "MalwareBazaar", "CIRCL Hashlookup"]);
+    const sources = isFileHash ? allSources.filter(source => fileSourceNames.has(source.name)) : allSources;
     const responding = sources.filter(source => source.status !== "not_configured" && !source.error).length;
     const backendRisk = data.riskAssessment && data.riskAssessment.score !== null && data.riskAssessment.score !== undefined && Number.isFinite(Number(data.riskAssessment.score))
       ? data.riskAssessment : null;
     const scoreValue = backendRisk ? Number(backendRisk.score) : null;
     const derivedLevel = scoreValue === null ? null : scoreValue >= 70 ? "Critical" : scoreValue >= 40 ? "High" : scoreValue >= 20 ? "Moderate" : "Low";
-    const risk = backendRisk
-      ? { score: scoreValue, level: backendRisk.level || derivedLevel, count: Array.isArray(backendRisk.signals) ? backendRisk.signals.length : (backendRisk.candidatesAssessed || 1) }
-      : calculateRisk(sources);
+    const risk = isFileHash
+      ? { score: null, level: "File assessment", count: 0 }
+      : backendRisk
+        ? { score: scoreValue, level: backendRisk.level || derivedLevel, count: Array.isArray(backendRisk.signals) ? backendRisk.signals.length : (backendRisk.candidatesAssessed || 1) }
+        : calculateRisk(sources);
     const riskScore = document.querySelector("#risk-score");
     const riskLevel = document.querySelector("#risk-level");
     const riskNote = document.querySelector("#risk-note");
@@ -697,9 +705,10 @@
       level: risk.level,
       checkedAt: data.checkedAt || new Date().toISOString()
     });
-    message.textContent = risk.count === 0
-      ? "Lookup completed, but there is insufficient configured provider data for a risk estimate."
-      : "";
+    message.textContent = isFileHash ? ""
+      : risk.count === 0
+        ? "Lookup completed, but there is insufficient configured provider data for a risk estimate."
+        : "";
     results.hidden = false;
     renderDashboard();
   }
