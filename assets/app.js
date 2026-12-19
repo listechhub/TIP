@@ -234,20 +234,24 @@
     const isHash = type === "hash";
     const isDomain = type === "domain";
     const isUrl = type === "url";
+    const isIp = type === "ip";
     const show = (selector, visible) => {
       const node = document.querySelector(selector);
       if (node) node.hidden = !visible;
     };
-    // Each indicator type gets only the report areas that can produce relevant evidence.
+    // Explicit allow-list: each indicator sees only panels that can return
+    // evidence for that indicator. Unknown types fail closed.
     show("#scope-file-hash", isHash);
-    show("#risk-panel", !isHash);
-    show("#summary", !isHash);
-    show("#scope-report-overview", !isHash);
-    show("#scope-infrastructure", !isHash && (isDomain || isUrl));
-    show("#scope-hosting", !isHash);
-    show("#scope-domain-discovery", !isHash && isDomain);
-    show("#scope-provider-results", !isHash);
-    show("#scope-dns-evidence", !isHash && (isDomain || isUrl));
+    show("#risk-panel", isIp || isDomain || isUrl);
+    show("#summary", isIp || isDomain || isUrl);
+    show("#scope-report-overview", isDomain || isUrl);
+    show("#scope-infrastructure", isDomain || isUrl);
+    show("#scope-hosting", isIp || isDomain || isUrl);
+    show("#scope-domain-discovery", isDomain);
+    show("#scope-provider-results", isIp || isDomain || isUrl);
+    show("#scope-dns-evidence", isDomain || isUrl);
+    const remediation = document.querySelector("#consolidated-remediation-guidance");
+    if (remediation) remediation.hidden = isHash || isIp || !(isDomain || isUrl);
     results.dataset.indicatorType = type || "unknown";
   }
 
@@ -798,8 +802,12 @@
   function renderRemediationSummary() {
     const resultsRoot = document.querySelector("#results");
     if (!resultsRoot) return;
+    const indicatorType = String(activeLookupData?.type || resultsRoot.dataset.indicatorType || "").toLowerCase();
     const previous = document.querySelector("#consolidated-remediation-guidance");
     if (previous) previous.remove();
+    // This remediation panel is built from DNS/infrastructure modules only.
+    // Never show an empty or misleading version for IP/hash lookups.
+    if (!["domain", "url"].includes(indicatorType) || !primaryInfrastructureReport) return;
 
     const groups = new Map();
     const addModules = (modules, asset) => {
