@@ -329,23 +329,37 @@
   function renderFileHashVerdict(sources) {
     const panel = document.querySelector("#file-hash-verdict");
     if (!panel) return;
+    const virusTotal = sources.find(source => source.name === "VirusTotal") || {};
     const malware = sources.find(source => source.name === "MalwareBazaar") || {};
     const circl = sources.find(source => source.name === "CIRCL Hashlookup") || {};
+    const vtMetrics = virusTotal.metrics || {};
+    const vtMalicious = Number(vtMetrics.malicious) || 0;
+    const vtSuspicious = Number(vtMetrics.suspicious) || 0;
     let state = "unknown", title = "VERDICT UNAVAILABLE", message = "The connected file-intelligence sources could not provide enough information. Try again later or verify the hash with another trusted source.";
-    if (malware.status === "available") {
-      state = "malicious"; title = "KNOWN MALWARE SAMPLE";
-      message = "MalwareBazaar returned a matching malware-sample record for this hash. This is a strong threat-intelligence indicator about the file identity; it does not prove that a device is infected or that this exact file is present on a device.";
+    if (malware.status === "available" || vtMalicious > 0) {
+      state = "malicious"; title = "MALWARE EVIDENCE RETURNED";
+      message = [
+        malware.status === "available" ? "MalwareBazaar returned a known malware-sample record." : "",
+        vtMalicious > 0 ? "VirusTotal reports " + vtMalicious + " malicious engine detection(s)." : ""
+      ].filter(Boolean).join(" ") + " Treat this hash as a significant threat-intelligence indicator; it does not prove that a device is infected.";
+    } else if (vtSuspicious > 0) {
+      state = "partial"; title = "SUSPICIOUS FILE DETECTIONS";
+      message = "VirusTotal reports " + vtSuspicious + " suspicious engine detection(s), with no malicious detections reported. This warrants investigation but is not a confirmed malware verdict.";
     } else if (circl.status === "available") {
       state = "known"; title = "KNOWN FILE · NOT A MALWARE VERDICT";
-      message = malware.status === "no_match"
-        ? "CIRCL identified this hash in a reference dataset, while MalwareBazaar returned no malware-sample match. A known-file match and CIRCL trust context do not certify that a file is safe."
-        : "CIRCL identified this hash in a reference dataset. MalwareBazaar did not provide a usable malware verdict, so treat this as file identification only—not proof of safety.";
-    } else if (malware.status === "no_match" && circl.status === "no_match") {
-      state = "clear"; title = "NO MATCH IN CHECKED SOURCES";
-      message = "Neither MalwareBazaar nor CIRCL returned a matching record. This is not a clean bill of health: new, private, modified or unreported files may not appear in these datasets.";
-    } else if (malware.status === "no_match") {
-      state = "partial"; title = "NO MALWAREBAZAAR MATCH · PARTIAL CHECK";
-      message = "MalwareBazaar returned no malware-sample match, but CIRCL did not provide a complete result. The file cannot be declared safe from this partial check.";
+      message = "CIRCL identified this hash in a reference dataset. The other sources returned no positive malicious detections; unavailable or unconfigured sources are not evidence of safety. This is file identification/context only.";
+    } else if (virusTotal.status === "available" && Number(vtMetrics.total) === 0) {
+      state = "partial"; title = "VIRUSTOTAL REPORT · NO ENGINE RESULTS";
+      message = "VirusTotal returned a file report, but it contains no completed engine results. Treat the reputation as inconclusive; no safety verdict can be made.";
+    } else if (virusTotal.status === "available" && vtMalicious === 0 && vtSuspicious === 0 && Number(vtMetrics.total) > 0) {
+      state = "clear"; title = "NO MALICIOUS DETECTIONS IN RETURNED REPORT";
+      message = "The available VirusTotal report shows no malicious or suspicious engine detections. Other sources may be unavailable or have no record; this is not a clean bill of health.";
+    } else if ([virusTotal, malware, circl].filter(source => source.status === "no_match").length >= 2) {
+      state = "clear"; title = "NO MATCH IN RESPONDING SOURCES";
+      message = "No matching record was returned by the responding sources. New, private, modified or unreported files may not appear in these datasets; this does not prove the file is safe.";
+    } else if (malware.status === "no_match" || virusTotal.status === "no_match") {
+      state = "partial"; title = "NO MATCH · PARTIAL SOURCE COVERAGE";
+      message = "At least one source returned no match, but other sources did not provide a complete result. The file cannot be declared safe from this partial check.";
     }
     panel.dataset.state = state;
     const heading = panel.querySelector("[data-verdict-title]");
@@ -372,18 +386,18 @@
     const details = document.querySelector("#file-hash-details");
     if (!statusNode || !details) return;
     details.replaceChildren();
-    const sources = ["MalwareBazaar", "CIRCL Hashlookup"].map(name =>
+    const sources = ["VirusTotal", "MalwareBazaar", "CIRCL Hashlookup"].map(name =>
       (data.sources || []).find(item => item.name === name) || { name, status: "unavailable", error: "No response was returned by this source." }
     );
     renderFileHashVerdict(sources);
     const matched = sources.filter(source => source.status === "available").length;
     const checked = sources.filter(source => ["available", "no_match"].includes(source.status)).length;
-    statusNode.textContent = checked + "/2 SOURCES RESPONDED · " + matched + " MATCHES";
-    statusNode.dataset.status = matched ? "available" : checked === 2 ? "no_match" : "unavailable";
+    statusNode.textContent = checked + "/3 SOURCES RESPONDED · " + matched + " REPORTS / RECORDS FOUND";
+    statusNode.dataset.status = matched ? "available" : checked === 3 ? "no_match" : checked > 0 ? "partial" : "unavailable";
 
     sources.forEach(source => {
       const card = document.createElement("section");
-      card.className = "file-hash-source file-hash-source-" + (source.name === "CIRCL Hashlookup" ? "circl" : "malwarebazaar");
+      card.className = "file-hash-source file-hash-source-" + (source.name === "CIRCL Hashlookup" ? "circl" : source.name === "VirusTotal" ? "virustotal" : "malwarebazaar");
       const heading = document.createElement("div");
       heading.className = "file-hash-source-heading";
       const title = document.createElement("h4");
@@ -392,7 +406,7 @@
       badge.className = "file-hash-status";
       badge.dataset.status = source.status || "unavailable";
       badge.textContent = source.status === "available"
-        ? (source.name === "MalwareBazaar" ? "MALWARE SAMPLE MATCH" : "KNOWN-FILE MATCH")
+        ? (source.name === "MalwareBazaar" ? "MALWARE SAMPLE MATCH" : source.name === "VirusTotal" ? "REPORT FOUND" : "KNOWN-FILE MATCH")
         : source.status === "no_match" ? "NO MATCH"
         : source.status === "invalid_input" ? "INVALID HASH"
         : source.status === "not_configured" ? "NOT CONFIGURED" : "UNAVAILABLE";
@@ -413,6 +427,14 @@
         ["File name", record.fileName], ["File type", record.fileType], ["File size", record.fileSize],
         ["Malware family / signature", record.signature], ["First seen (UTC)", record.firstSeen],
         ["Last seen (UTC)", record.lastSeen], ["Reporter", record.reporter], ["Delivery method", record.deliveryMethod],
+        ["MD5", record.md5], ["SHA-1", record.sha1], ["SHA-256", record.sha256]
+      ] : source.name === "VirusTotal" ? [
+        ["File name", record.fileName], ["File type", record.typeDescription], ["File size", record.size],
+        ["Malicious detections", source.metrics?.malicious], ["Suspicious detections", source.metrics?.suspicious],
+        ["Harmless detections", source.metrics?.harmless], ["Undetected engines", source.metrics?.undetected],
+        ["Total engine results", source.metrics?.total], ["Community reputation", record.reputation],
+        ["First submitted (UTC)", record.firstSeen ? new Date(record.firstSeen * 1000).toISOString() : null],
+        ["Last analysed (UTC)", record.lastAnalysisDate ? new Date(record.lastAnalysisDate * 1000).toISOString() : null],
         ["MD5", record.md5], ["SHA-1", record.sha1], ["SHA-256", record.sha256]
       ] : [
         ["File name", record.fileName], ["File size", record.fileSize], ["MIME type", record.mimetype],
@@ -439,6 +461,20 @@
         const label = document.createElement("span"); label.textContent = "Malware tags"; tagLine.append(label);
         record.tags.forEach(tag => { const chip = document.createElement("span"); chip.className = "file-hash-tag"; chip.textContent = String(tag); tagLine.append(chip); });
         card.append(tagLine);
+      }
+      if (source.name === "VirusTotal" && record.detections?.length) {
+        const tagLine = document.createElement("div"); tagLine.className = "file-hash-tags";
+        const label = document.createElement("span"); label.textContent = "Malicious / suspicious engines"; tagLine.append(label);
+        record.detections.forEach(item => {
+          const chip = document.createElement("span"); chip.className = "file-hash-tag";
+          chip.textContent = item.engine + " · " + item.category + (item.result ? " · " + item.result : "");
+          tagLine.append(chip);
+        });
+        card.append(tagLine);
+      }
+      if (source.name === "VirusTotal" && record.reportUrl) {
+        const link = document.createElement("a"); link.href = record.reportUrl; link.target = "_blank"; link.rel = "noopener noreferrer";
+        link.className = "file-hash-source-note"; link.textContent = "Open VirusTotal file report ↗"; card.append(link);
       }
       if (source.name === "CIRCL Hashlookup") {
         const note = document.createElement("p");
