@@ -175,7 +175,7 @@
       section.append(diagnostics);
     }
 
-    } else if (section.id === "breach-incident-intel") {
+    if (section.id === "breach-incident-intel") {
       const panel = el("div", "deep-breach-intel");
       const legend = el("p", "deep-breach-legend", "Evidence is grouped by source reliability. An advisory mention or media report is not, by itself, proof of a breach.");
       panel.append(legend);
