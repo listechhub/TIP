@@ -245,7 +245,7 @@ export default {
 
       const rawHost = type === "url" ? new URL(indicator).hostname : indicator;
       const canonicalDomain = type === "domain" || type === "url" ? getRegistrableDomain(rawHost) : null;
-      const lookupIndicator = type === "domain" ? canonicalDomain : indicator;
+      const lookupIndicator = type === "domain" ? canonicalDomain : type === "hash" ? indicator.toLowerCase() : indicator;
       // Keep the primary reputation lookup independent from slower passive discovery.
       // The browser requests /api/domain-discovery after the primary report is rendered.
       const sources = await queryThreatProviders(type, lookupIndicator, env);
