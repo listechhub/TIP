@@ -47,7 +47,7 @@
     event.preventDefault();
     const value = input.value.trim();
     if (!value) {
-      message.textContent = "Enter an IP address, domain, or URL to analyze.";
+      message.textContent = "Enter an IP address, domain, URL or MD5 / SHA-1 / SHA-256 file hash to analyze.";
       results.hidden = true;
       return;
     }
@@ -99,7 +99,7 @@
       if (!inspectionHostname && indicatorType === "domain") inspectionHostname = data.indicator.replace(/^\*\./, "");
       const inspectionDomain = data.canonicalDomain || (indicatorType === "domain" ? data.indicator.replace(/^\*\./, "") : null);
       const enrichmentIndicator = inspectionDomain || data.indicator;
-      const tasks = data.inputMode === "tld_pattern" ? [] : [loadEnrichment(enrichmentIndicator)];
+      const tasks = data.inputMode === "tld_pattern" || indicatorType === "hash" ? [] : [loadEnrichment(enrichmentIndicator)];
       if (!inspectionDomain) {
         const dnsStatus = document.querySelector("#dns-api-status");
         const dnsMessage = document.querySelector("#dns-message");
@@ -326,9 +326,57 @@
 
   }
 
+  function renderFileHashIntel(data) {
+    const statusNode = document.querySelector("#file-hash-status");
+    const details = document.querySelector("#file-hash-details");
+    if (!statusNode || !details) return;
+    details.replaceChildren();
+    const source = (data.sources || []).find(item => item.name === "MalwareBazaar");
+    const status = source?.status || (source?.error ? "unavailable" : "unknown");
+    statusNode.textContent = status === "available" ? "KNOWN MALWARE RECORD" : status === "no_match" ? "NO MATCH FOUND" : status === "not_configured" ? "NOT CONFIGURED" : "SOURCE UNAVAILABLE";
+    statusNode.dataset.status = status;
+    const record = Array.isArray(source?.results) ? source.results[0] : null;
+    if (!record) {
+      const note = document.createElement("p");
+      note.className = "file-hash-empty";
+      note.textContent = source?.error || source?.summary || "No file metadata was returned by MalwareBazaar.";
+      details.append(note);
+      return;
+    }
+    const fields = [
+      ["File name", record.fileName], ["File type", record.fileType], ["File size", record.fileSize],
+      ["Malware family / signature", record.signature], ["First seen (UTC)", record.firstSeen],
+      ["Last seen (UTC)", record.lastSeen], ["Reporter", record.reporter], ["Delivery method", record.deliveryMethod],
+      ["MD5", record.md5], ["SHA-1", record.sha1], ["SHA-256", record.sha256]
+    ];
+    fields.forEach(([labelText, valueText]) => {
+      if (valueText === null || valueText === undefined || valueText === "") return;
+      const line = document.createElement("div"); line.className = "file-hash-field";
+      const label = document.createElement("span"); label.textContent = labelText;
+      const value = document.createElement("strong"); value.textContent = String(valueText);
+      line.append(label, value); details.append(line);
+    });
+    if (Array.isArray(record.tags) && record.tags.length) {
+      const tagLine = document.createElement("div"); tagLine.className = "file-hash-tags";
+      const label = document.createElement("span"); label.textContent = "Tags"; tagLine.append(label);
+      record.tags.forEach(tag => { const chip = document.createElement("span"); chip.className = "file-hash-tag"; chip.textContent = String(tag); tagLine.append(chip); });
+      details.append(tagLine);
+    }
+  }
+
   function render(data) {
     document.querySelector("#result-title").textContent = data.indicator;
-    document.querySelector("#result-kind").textContent = data.inputMode === "subdomain_wildcard" ? "Domain · wildcard scope" : data.inputMode === "tld_pattern" ? "Domain pattern · TLD candidates" : data.type;
+    const isFileHash = data.type === "hash";
+    document.querySelector("#result-kind").textContent = isFileHash ? "File hash · " + ({32:"MD5",40:"SHA-1",64:"SHA-256"}[String(data.indicator || "").length] || "Hash") : data.inputMode === "subdomain_wildcard" ? "Domain · wildcard scope" : data.inputMode === "tld_pattern" ? "Domain pattern · TLD candidates" : data.type;
+    const fileHashPanel = document.querySelector("#scope-file-hash");
+    const riskPanel = document.querySelector("#risk-panel");
+    const infrastructurePanel = document.querySelector("#scope-infrastructure");
+    const hostingPanel = document.querySelector("#scope-hosting");
+    if (fileHashPanel) fileHashPanel.hidden = !isFileHash;
+    if (riskPanel) riskPanel.hidden = isFileHash;
+    if (infrastructurePanel) infrastructurePanel.hidden = isFileHash;
+    if (hostingPanel) hostingPanel.hidden = isFileHash;
+    if (isFileHash) renderFileHashIntel(data);
     const summary = document.querySelector("#summary");
     summary.replaceChildren();
     const sources = data.sources || [];
@@ -414,7 +462,8 @@
         Array.isArray(source.results) ? source.results.length : 0,
         Array.isArray(source.reports) ? source.reports.length : 0
       );
-      const hasPositiveEvidence = (Number(metrics.malicious) || 0) > 0 ||
+      const hasPositiveEvidence = (source.name === "MalwareBazaar" && source.status === "available") ||
+        (Number(metrics.malicious) || 0) > 0 ||
         (Number(metrics.suspicious) || 0) > 0 ||
         (Number(metrics.abuseConfidenceScore) || 0) > 0 ||
         (Array.isArray(source.results) && source.results.some(item => item.malicious === true ||

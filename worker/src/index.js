@@ -3,6 +3,7 @@ const dnsRateBuckets = new Map();
 const apiRateBuckets = new Map();
 const nvdCandidateCache = new Map();
 const publicBreachDisclosureCache = new Map();
+const malwareBazaarCache = new Map();
 let cisaKevCache = null;
 let cisaKevFetchedAt = 0;
 
@@ -244,11 +245,13 @@ export default {
 
       const rawHost = type === "url" ? new URL(indicator).hostname : indicator;
       const canonicalDomain = type === "domain" || type === "url" ? getRegistrableDomain(rawHost) : null;
-      const lookupIndicator = type === "domain" ? canonicalDomain : indicator;
+      const lookupIndicator = type === "domain" ? canonicalDomain : type === "hash" ? indicator.toLowerCase() : indicator;
       // Keep the primary reputation lookup independent from slower passive discovery.
       // The browser requests /api/domain-discovery after the primary report is rendered.
       const sources = await queryThreatProviders(type, lookupIndicator, env);
-      const riskAssessment = calculateReputationRisk(sources);
+      const riskAssessment = type === "hash"
+        ? { score: null, level: sources[0]?.status === "available" ? "Known malware record" : sources[0]?.status === "no_match" ? "No match" : "Insufficient data", status: sources[0]?.status || "unavailable", confidence: "Single-source lookup", explanation: "MalwareBazaar file-hash intelligence is shown as source evidence; no numeric risk score is inferred from a single catalogue match." }
+        : calculateReputationRisk(sources);
       // Store only positive provider observations; the lookup response is not delayed by D1 write errors.
       return json({
         indicator, type, canonicalDomain: canonicalDomain || undefined,
@@ -1169,6 +1172,7 @@ function detectType(value) {
   if (/^https?:\/\//i.test(value)) {
     try { const u = new URL(value); return ["http:", "https:"].includes(u.protocol) ? "url" : null; } catch { return null; }
   }
+  if (/^(?:[a-f0-9]{32}|[a-f0-9]{40}|[a-f0-9]{64})$/i.test(value)) return "hash";
   if (parseIPv4(value)) return isPublicIPv4(value) ? "ip" : null;
   if (value.includes(":") && /^[0-9a-f:.]+$/i.test(value)) return isPublicIPv6(value) ? "ip" : null;
   if (isValidDomain(value)) return "domain";
@@ -1426,8 +1430,58 @@ function buildThreatCorrelation(domain, sources) {
   };
 }
 
+async function checkMalwareBazaar(hash, key) {
+  if (!key) return { name: "MalwareBazaar", status: "not_configured", summary: "The existing abuse.ch Auth-Key is not configured as a Cloudflare Worker secret." };
+  const cached = malwareBazaarCache.get(hash);
+  if (cached && cached.expiresAt > Date.now()) return cached.value;
+  try {
+    const response = await fetch("https://mb-api.abuse.ch/api/v1/", {
+      method: "POST",
+      headers: { "Auth-Key": key, "Content-Type": "application/x-www-form-urlencoded", "accept": "application/json" },
+      body: new URLSearchParams({ query: "get_info", hash }),
+      signal: AbortSignal.timeout(9000)
+    });
+    const payload = await response.json();
+    if (!response.ok) return { name: "MalwareBazaar", error: "MalwareBazaar returned HTTP " + response.status + ".", status: "unavailable" };
+    const queryStatus = String(payload.query_status || "").toLowerCase();
+    let result;
+    if (queryStatus === "hash_not_found") {
+      result = { name: "MalwareBazaar", status: "no_match", metrics: { matches: 0 }, results: [], summary: "No matching malware sample record was found in MalwareBazaar. This does not establish that the file is safe." };
+    } else if (queryStatus === "ok" && Array.isArray(payload.data) && payload.data.length) {
+      const item = payload.data[0] || {};
+      const cleanText = (value, max) => value == null ? null : String(value).slice(0, max);
+      const record = {
+        md5: cleanText(item.md5_hash, 64),
+        sha1: cleanText(item.sha1_hash, 64),
+        sha256: cleanText(item.sha256_hash, 64),
+        fileName: cleanText(item.file_name, 180),
+        fileType: cleanText(item.file_type, 100),
+        fileSize: cleanText(item.file_size, 40),
+        signature: cleanText(item.signature, 120),
+        firstSeen: cleanText(item.first_seen, 60),
+        lastSeen: cleanText(item.last_seen, 60),
+        reporter: cleanText(item.reporter, 100),
+        deliveryMethod: cleanText(item.delivery_method, 100),
+        tags: Array.isArray(item.tags) ? item.tags.slice(0, 12).map(tag => cleanText(tag, 80)).filter(Boolean) : []
+      };
+      result = { name: "MalwareBazaar", status: "available", score: 1, metrics: { matches: 1 }, results: [record], summary: "A matching malware sample record was found in MalwareBazaar. Review the sample metadata and corroborate with other evidence." };
+    } else {
+      const reason = queryStatus === "no_api_key" ? "MalwareBazaar did not accept an API key." : queryStatus === "user_blacklisted" ? "The abuse.ch key is blocked by the provider." : "MalwareBazaar returned an unexpected query status (" + (queryStatus || "empty") + ").";
+      return { name: "MalwareBazaar", status: "unavailable", error: reason };
+    }
+    if (result.status === "available" || result.status === "no_match") {
+      if (malwareBazaarCache.size > 300) malwareBazaarCache.clear();
+      malwareBazaarCache.set(hash, { value: result, expiresAt: Date.now() + 10 * 60 * 1000 });
+    }
+    return result;
+  } catch (error) {
+    return { name: "MalwareBazaar", status: "unavailable", error: error?.name === "TimeoutError" ? "MalwareBazaar lookup timed out." : "Could not contact MalwareBazaar." };
+  }
+}
+
 async function queryThreatProviders(type, indicator, env) {
   const abuseKey = env.ABUSECH_API_KEY || env.ABUSE_CH_API_KEY || env.ABUSECH_AUTH_KEY;
+  if (type === "hash") return [await checkMalwareBazaar(indicator, abuseKey)];
   return Promise.all([
     checkVirusTotal(type, indicator, env.VIRUSTOTAL_API_KEY),
     checkOTX(type, indicator, env.OTX_API_KEY),
