@@ -326,6 +326,47 @@
 
   }
 
+  function renderFileHashVerdict(sources) {
+    const panel = document.querySelector("#file-hash-verdict");
+    if (!panel) return;
+    const malware = sources.find(source => source.name === "MalwareBazaar") || {};
+    const circl = sources.find(source => source.name === "CIRCL Hashlookup") || {};
+    let state = "unknown", title = "VERDICT UNAVAILABLE", message = "The connected file-intelligence sources could not provide enough information. Try again later or verify the hash with another trusted source.";
+    if (malware.status === "available") {
+      state = "malicious"; title = "KNOWN MALWARE SAMPLE";
+      message = "MalwareBazaar returned a matching malware-sample record for this hash. This is a strong threat-intelligence indicator about the file identity; it does not prove that a device is infected or that this exact file is present on a device.";
+    } else if (circl.status === "available") {
+      state = "known"; title = "KNOWN FILE · NOT A MALWARE VERDICT";
+      message = malware.status === "no_match"
+        ? "CIRCL identified this hash in a reference dataset, while MalwareBazaar returned no malware-sample match. A known-file match and CIRCL trust context do not certify that a file is safe."
+        : "CIRCL identified this hash in a reference dataset. MalwareBazaar did not provide a usable malware verdict, so treat this as file identification only—not proof of safety.";
+    } else if (malware.status === "no_match" && circl.status === "no_match") {
+      state = "clear"; title = "NO MATCH IN CHECKED SOURCES";
+      message = "Neither MalwareBazaar nor CIRCL returned a matching record. This is not a clean bill of health: new, private, modified or unreported files may not appear in these datasets.";
+    } else if (malware.status === "no_match") {
+      state = "partial"; title = "NO MALWAREBAZAAR MATCH · PARTIAL CHECK";
+      message = "MalwareBazaar returned no malware-sample match, but CIRCL did not provide a complete result. The file cannot be declared safe from this partial check.";
+    }
+    panel.dataset.state = state;
+    const heading = panel.querySelector("[data-verdict-title]");
+    const detail = panel.querySelector("[data-verdict-message]");
+    if (heading) heading.textContent = title;
+    if (detail) detail.textContent = message;
+    panel.hidden = false;
+    panel.classList.remove("verdict-pop");
+    void panel.offsetWidth;
+    panel.classList.add("verdict-pop");
+  }
+
+  function formatFileSize(value) {
+    if (value === null || value === undefined || value === "") return value;
+    const bytes = Number(String(value).replace(/[^0-9.]/g, ""));
+    if (!Number.isFinite(bytes) || bytes <= 0) return String(value);
+    if (bytes >= 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(2) + " MB";
+    if (bytes >= 1024) return (bytes / 1024).toFixed(1) + " KB";
+    return bytes + " bytes";
+  }
+
   function renderFileHashIntel(data) {
     const statusNode = document.querySelector("#file-hash-status");
     const details = document.querySelector("#file-hash-details");
@@ -334,6 +375,7 @@
     const sources = ["MalwareBazaar", "CIRCL Hashlookup"].map(name =>
       (data.sources || []).find(item => item.name === name) || { name, status: "unavailable", error: "No response was returned by this source." }
     );
+    renderFileHashVerdict(sources);
     const matched = sources.filter(source => source.status === "available").length;
     const checked = sources.filter(source => ["available", "no_match"].includes(source.status)).length;
     statusNode.textContent = checked + "/2 SOURCES RESPONDED · " + matched + " MATCHES";
@@ -381,10 +423,15 @@
       ];
       fields.forEach(([labelText, valueText]) => {
         if (valueText === null || valueText === undefined || valueText === "") return;
-        const line = document.createElement("div"); line.className = "file-hash-field";
-        const label = document.createElement("span"); label.textContent = labelText;
-        const value = document.createElement("strong"); value.textContent = String(valueText);
-        line.append(label, value); grid.append(line);
+        if (labelText === "Operating system" && typeof valueText === "object") {
+          valueText = valueText.OpSystemName || valueText.Name || valueText.name || valueText.CodeName || valueText.Code || "";
+        if (labelText === "File size") valueText = formatFileSize(valueText);
+        if (typeof valueText === "object") return;
+          const line = document.createElement("div"); line.className = "file-hash-field";
+          const label = document.createElement("span"); label.textContent = labelText;
+          const value = document.createElement("strong"); value.textContent = String(valueText);
+          line.append(label, value); grid.append(line);
+        }
       });
       card.append(grid);
       if (source.name === "MalwareBazaar" && Array.isArray(record.tags) && record.tags.length) {
