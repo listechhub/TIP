@@ -165,3 +165,16 @@
 
 /* Keep the initial Deep Search screen focused on its domain input. */
 .deep-search-page.deep-idle .deep-copy{display:none!important}
+
+
+/* Explicit per-provider status for public breach disclosure searches. */
+.deep-news-provider-checks{display:grid;gap:8px;margin:12px 0;padding:12px;border:1px solid rgba(76,201,240,.2);border-radius:10px;background:rgba(7,19,32,.55)}
+.deep-news-provider-heading{font:600 11px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--signal)}
+.deep-news-provider-row{display:grid;grid-template-columns:minmax(110px,1fr) auto;gap:3px 12px;align-items:center;padding:8px 0;border-top:1px solid rgba(140,170,195,.12)}
+.deep-news-provider-name{font:600 12px var(--grotesk);color:var(--text)}
+.deep-news-provider-state{font:10px var(--mono);letter-spacing:.03em;color:var(--muted);text-align:right}
+.deep-news-provider-state[data-status="results"]{color:var(--crit)}
+.deep-news-provider-state[data-status="no_match"]{color:var(--ok)}
+.deep-news-provider-state[data-status="unavailable"]{color:var(--med)}
+.deep-news-provider-detail{grid-column:1/-1;color:var(--muted);font-size:11px;overflow-wrap:anywhere}
+@media(max-width:520px){.deep-news-provider-row{grid-template-columns:1fr}.deep-news-provider-state{text-align:left}}

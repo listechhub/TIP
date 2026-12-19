@@ -2366,7 +2366,7 @@ async function searchPublicBreachDisclosures(domain) {
           });
           if (!response.ok) throw new Error("HTTP " + response.status);
           const xml = await response.text();
-          if (!/<item\b/i.test(xml)) throw new Error("No RSS items");
+          if (!/<rss\b|<feed\b/i.test(xml)) throw new Error("Unexpected RSS response");
           return parseRss(xml);
         }
       },
@@ -2406,25 +2406,33 @@ async function searchPublicBreachDisclosures(domain) {
       if (!seen.has(item.url)) { seen.add(item.url); allResults.push(item); }
     }
     const diagnostics = outcomes.filter(item => !item.ok).map(item => item.name + " " + item.error);
+    const provider_status = outcomes.map(item => ({
+      name: item.name,
+      status: item.ok ? (item.results.length ? "results" : "no_match") : "unavailable",
+      result_count: item.results?.length || 0,
+      detail: item.ok
+        ? (item.results.length ? item.results.length + " reporting lead(s) returned" : "Provider responded; no matching reports returned")
+        : String(item.error || "Provider request failed").slice(0, 120)
+    }));
     const successful = outcomes.filter(item => item.ok);
     const sourceNames = successful.map(item => item.name);
     if (allResults.length) {
       return {
         status: "partial", source: sourceNames.join(" / ") + " public reporting",
-        query_window: "3 months", result_count: allResults.length, results: allResults.slice(0, 12), diagnostics,
+        query_window: "3 months", result_count: allResults.length, results: allResults.slice(0, 12), diagnostics, provider_status,
         note: "Public reporting leads mentioning the domain and breach-related terms. These are not proof of compromise; review and corroborate each publisher report."
       };
     }
     if (successful.length) {
       return {
         status: "no_match", source: sourceNames.join(" / ") + " public reporting",
-        query_window: "3 months", result_count: 0, results: [], diagnostics,
+        query_window: "3 months", result_count: 0, results: [], diagnostics, provider_status,
         note: "The responding public news indexes returned no matching reports. Coverage is incomplete; this does not prove that no breach occurred."
       };
     }
     return {
       status: "unavailable", source: "GDELT / Bing News / Google News public reporting",
-      results: [], query_window: "3 months", diagnostics,
+      results: [], query_window: "3 months", diagnostics, provider_status,
       note: "All public news indexes failed or returned unusable responses. Retry later; no breach conclusion can be drawn."
     };
   })();
