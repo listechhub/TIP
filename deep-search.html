@@ -19,9 +19,9 @@
   <script src="config.js"></script>
   <script defer src="assets/live.js?v=1"></script>
   <script defer src="assets/theme.js?v=live-20261205-1"></script>
-  <script defer src="assets/deep-search.js?v=live-progress-20261208-1"></script>
+  <script defer src="assets/deep-search.js?v=dynamic-workspaces-20261219-1"></script>
 </head>
-<body class="deep-search-page">
+<body class="deep-search-page deep-idle">
   <a class="skip-link" href="#main-content">Skip to main content</a>
   <header class="topbar">
     <a class="brand" href="./"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 64 64"><defs><linearGradient id="tg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#58d5f5"/><stop offset="1" stop-color="#8b6cff"/></linearGradient><radialGradient id="tw" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#58d5f5" stop-opacity="0"/><stop offset="1" stop-color="#58d5f5" stop-opacity=".55"/></radialGradient></defs><rect width="64" height="64" rx="16" fill="#07101d"/><circle cx="32" cy="32" r="26" fill="none" stroke="url(#tg)" stroke-width="1.6"/><circle cx="32" cy="32" r="17" fill="none" stroke="#58d5f5" stroke-width="1" opacity=".35"/><circle cx="32" cy="32" r="8" fill="none" stroke="#58d5f5" stroke-width="1" opacity=".25"/><path class="sweep" d="M32 32 L32 6 A26 26 0 0 1 56 22 Z" fill="url(#tw)"/><path d="M20 21h24M32 21v23" fill="none" stroke="url(#tg)" stroke-width="5" stroke-linecap="round"/><circle class="ping" cx="47" cy="17" r="2.6" fill="#ff5d6c"/><circle class="blip" cx="15" cy="44" r="2" fill="#5cf0b4"/></svg></span><span class="brand-text">THREAT<span class="brand-light"> INTELLIGENCE</span></span></a>
@@ -58,7 +58,7 @@
     <section id="deep-report" class="deep-report" hidden aria-labelledby="deep-report-title">
       <div class="deep-report-head">
         <div><p class="eyebrow">Independent investigation report</p><h2 id="deep-report-title">Domain exposure report</h2><p id="deep-report-meta" class="deep-report-meta"></p></div>
-        <div class="deep-report-actions"><button id="deep-export-json" type="button" class="deep-secondary">Export JSON</button><button id="deep-print" type="button" class="deep-secondary">Print report</button></div>
+        <div class="deep-report-actions"><button id="deep-new-investigation" type="button" class="deep-secondary">New investigation</button><button id="deep-export-json" type="button" class="deep-secondary">Export JSON</button><button id="deep-print" type="button" class="deep-secondary">Print report</button></div>
       </div>
       <div id="deep-summary" class="deep-summary"></div>
       <div class="deep-coverage-note"><strong>Coverage matters:</strong> Unavailable, not configured and not assessed sources are not clean results. A missing match does not prove that a domain has never been exposed.</div>

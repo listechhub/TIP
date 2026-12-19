@@ -10,14 +10,14 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="assets/styles.css?v=dashboard-source-labels-20261217-1">
-  <link rel="stylesheet" href="assets/dashboard.css?v=visible-soc-upgrade-20261218-2">
+  <link rel="stylesheet" href="assets/dashboard.css?v=dynamic-workspaces-20261219-1">
   <link rel="stylesheet" href="assets/theme.css?v=live-20261205-1">
   <link rel="stylesheet" href="assets/assets_modern.css?v=nav-rail-20261208-1">
   <link rel="icon" type="image/svg+xml" href="assets/assets_logo.svg">
   <link rel="stylesheet" href="assets/premium.css?v=shared-motion-20261218-2">
   <script defer src="assets/motion.js?v=shared-motion-20261218-3"></script>
 </head>
-<body class="home-dashboard home-simple">
+<body class="home-dashboard home-simple home-idle">
   <a class="skip-link" href="#main-content">Skip to main content</a>
   <header class="topbar">
     <a class="brand" href="./">
@@ -47,6 +47,14 @@
           </div>
           <p>Quick check queries configured reputation providers only. It does not run a full technical scan.</p>
         </form>
+        <section id="dashboard-inspection-progress" class="dashboard-inspection-progress" hidden role="status" aria-live="polite">
+          <div class="dashboard-inspection-orbit" aria-hidden="true"><span></span><i></i></div>
+          <p class="eyebrow">LIVE REPUTATION CHECK</p>
+          <h2>Inspecting indicator</h2>
+          <p id="dashboard-progress-label">Connecting to configured reputation providers…</p>
+          <div class="dashboard-inspection-track" aria-hidden="true"><span></span></div>
+          <small>Quick reputation lookup only · No file upload, DNS inspection or deep scan is performed here.</small>
+        </section>
         <section id="dashboard-quick-results" class="dashboard-quick-results" aria-live="polite" hidden></section>
       </div>
       <aside class="dashboard-workspace-rail" aria-label="Investigation workspaces">

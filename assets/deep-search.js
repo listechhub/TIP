@@ -18,6 +18,27 @@
   const TOTAL_REPORT_SECTIONS = 9;
   const elapsedNode = document.querySelector("#deep-progress-elapsed");
   const progressCountNode = document.querySelector("#deep-progress-count");
+  const setDeepWorkspaceState = state => {
+    document.body.classList.remove("deep-idle", "deep-inspecting", "deep-report-state");
+    document.body.classList.add("deep-" + state);
+  };
+  setDeepWorkspaceState("idle");
+  function resetDeepInvestigation() {
+    latestReport = null;
+    report.hidden = true;
+    progress.hidden = true;
+    message.textContent = "";
+    message.classList.remove("is-error");
+    input.value = "";
+    button.disabled = false;
+    button.textContent = "Start Deep Search →";
+    sectionsNode.replaceChildren();
+    summaryNode.replaceChildren();
+    stopProgressClock();
+    setDeepWorkspaceState("idle");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    window.setTimeout(() => input.focus({ preventScroll: true }), 80);
+  }
   function formatElapsed(ms) {
     const total = Math.floor(ms / 1000);
     const minutes = String(Math.floor(total / 60)).padStart(2, "0");
@@ -276,7 +297,7 @@
       sectionsNode.append(card);
     });
     document.querySelector("#deep-privacy-note").textContent = payload.privacy || "";
-    report.hidden=false;
+    // Keep the report hidden until the inspection flow has fully settled.
   }
 
   function updateStreamSummary(summary) {
@@ -327,7 +348,6 @@
     });
     latestReport.summary = counts;
     updateStreamSummary(counts);
-    report.hidden = false;
   }
   async function consumeDeepSearchStream(response, domain) {
     const reader = response.body?.getReader();
@@ -351,7 +371,6 @@
         document.querySelector("#deep-report-meta").textContent = "Investigation started " + new Date(latestReport.checked_at).toLocaleString() + " · Results appear as sources finish";
         sectionsNode.replaceChildren();
         updateStreamSummary({});
-        report.hidden = false;
       } else if (eventName === "progress") {
         progressLabel.textContent = data.label || "Collecting public-source evidence…";
       } else if (eventName === "section") {
@@ -364,6 +383,7 @@
         updateStreamSummary(data.summary);
         document.querySelector("#deep-privacy-note").textContent = data.privacy || "";
         document.querySelector("#deep-report-meta").textContent = "Checked " + new Date(data.checked_at).toLocaleString() + " · Independent Deep Search report";
+        report.hidden = false;
         completed = true;
       } else if (eventName === "fatal") {
         throw new Error(data.message || "Deep Search could not complete.");
@@ -388,7 +408,7 @@
     const domain=input.value.trim().toLowerCase().replace(/\.$/,"");
     if(!validRootDomain(domain)){message.textContent="Enter a valid root domain, such as example.com. URLs, IPs and wildcard patterns are not accepted.";message.classList.add("is-error");report.hidden=true;return;}
     if(!apiBase){message.textContent="The TIP API endpoint is not configured.";message.classList.add("is-error");return;}
-    button.disabled=true;button.textContent="Searching…";message.textContent="";message.classList.remove("is-error");report.hidden=true;progress.hidden=false;progressLabel.textContent="Connecting to public intelligence sources…";startProgressClock();
+    button.disabled=true;button.textContent="Searching…";message.textContent="";message.classList.remove("is-error");report.hidden=true;progress.hidden=false;progressLabel.textContent="Connecting to public intelligence sources…";latestReport=null;sectionsNode.replaceChildren();summaryNode.replaceChildren();setDeepWorkspaceState("inspecting");startProgressClock();
     try{
       const response=await fetch(apiBase+"/api/deepsearch",{method:"POST",headers:{"Content-Type":"application/json","Accept":"text/event-stream, application/json"},body:JSON.stringify({domain})});
       if(!response.ok) {
@@ -407,8 +427,21 @@
       }
       message.textContent="Deep Search completed. Review source coverage and unavailable checks before drawing conclusions.";
     }catch(error){message.textContent=error.message||"Deep Search could not be completed. Please try again.";message.classList.add("is-error");}
-    finally{stopProgressClock();button.disabled=false;button.textContent="Start Deep Search →";progress.hidden=true;}
+    finally{
+      stopProgressClock();
+      button.disabled=false;
+      button.textContent="Start Deep Search →";
+      progress.hidden=true;
+      if(latestReport && Array.isArray(latestReport.sections) && latestReport.sections.length){
+        report.hidden=false;
+        setDeepWorkspaceState("report-state");
+      }else{
+        report.hidden=true;
+        setDeepWorkspaceState("idle");
+      }
+    }
   });
+  document.querySelector("#deep-new-investigation").addEventListener("click",resetDeepInvestigation);
   document.querySelector("#deep-export-json").addEventListener("click",()=>{
     if(!latestReport)return;
     const blob=new Blob([JSON.stringify(latestReport,null,2)],{type:"application/json"});

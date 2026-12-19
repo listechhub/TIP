@@ -136,3 +136,29 @@
 .deep-search-page .deep-progress{border:1px solid rgba(76,201,240,.34);border-radius:13px;background:linear-gradient(135deg,rgba(14,39,58,.96),rgba(8,20,35,.96));box-shadow:0 12px 32px rgba(0,0,0,.24)}
 .deep-search-page .deep-stat{border:1px solid rgba(76,201,240,.24);border-radius:12px;background:linear-gradient(145deg,rgba(17,43,66,.82),rgba(8,20,35,.94))}
 .deep-search-page .deep-section{border:1px solid rgba(76,201,240,.2);border-radius:13px;background:linear-gradient(145deg,rgba(15,34,53,.88),rgba(8,19,33,.96))}
+
+
+/* Input-first Deep Search workspace states. Keep the report clean and focused. */
+.deep-search-page.deep-idle .deep-history,
+.deep-search-page.deep-idle .deep-safety,
+.deep-search-page.deep-idle footer,
+.deep-search-page.deep-inspecting .deep-hero,
+.deep-search-page.deep-inspecting .deep-history,
+.deep-search-page.deep-inspecting .deep-safety,
+.deep-search-page.deep-inspecting footer,
+.deep-search-page.deep-report-state .deep-hero,
+.deep-search-page.deep-report-state .deep-history,
+.deep-search-page.deep-report-state .deep-safety,
+.deep-search-page.deep-report-state footer{display:none!important}
+.deep-search-page.deep-idle .deep-shell{max-width:980px}
+.deep-search-page.deep-idle .deep-hero{min-height:66vh;display:flex;flex-direction:column;justify-content:center;padding-block:clamp(38px,8vh,76px)}
+.deep-search-page.deep-inspecting .deep-shell{max-width:980px;min-height:70vh;display:flex;flex-direction:column;justify-content:center}
+.deep-search-page.deep-inspecting .deep-progress{width:100%;margin:0}
+.deep-search-page.deep-report-state .deep-shell{max-width:1180px}
+.deep-search-page.deep-report-state .deep-report{margin-top:30px}
+.deep-search-page .deep-report-actions #deep-new-investigation{border-color:rgba(76,201,240,.42);color:#9be9fb;background:rgba(76,201,240,.08)}
+.deep-search-page .deep-report-actions #deep-new-investigation:hover{background:rgba(76,201,240,.16)}
+.deep-search-page .deep-progress{position:relative;overflow:hidden}
+.deep-search-page .deep-progress:before{content:"";position:absolute;inset:0 0 auto;height:1px;background:linear-gradient(90deg,transparent,rgba(76,201,240,.7),rgba(139,124,255,.55),transparent)}
+.deep-search-page.deep-report-state .deep-report:not([hidden]){animation:tip-result-in .35s ease both}
+@media(prefers-reduced-motion:reduce){.deep-search-page.deep-report-state .deep-report:not([hidden]){animation:none}}
