@@ -207,6 +207,37 @@
         });
         section.append(list);
       } else section.append(el("p", "", section.dataset.status === "unavailable" ? "No report references were returned because the news sources were unavailable." : "No matching public reporting references were returned by the responding news sources."));
+    } else if (section.id === "official-incidents") {
+      const checks = Array.isArray(data.provider_status) ? data.provider_status : [];
+      if (checks.length) {
+        const panel = el("div", "deep-news-provider-checks");
+        panel.append(el("strong", "deep-news-provider-heading", "Official source checks"));
+        checks.forEach(provider => {
+          const row = el("div", "deep-news-provider-row");
+          const state = provider.status === "results" ? "ADVISORY MENTIONS" : provider.status === "no_match" ? "RESPONDED · NO MATCH" : "UNAVAILABLE";
+          const name = el("span", "deep-news-provider-name", provider.name || "Official source");
+          const badge = el("span", "deep-news-provider-state", state);
+          badge.dataset.status = provider.status || "unavailable";
+          row.append(name, badge, el("small", "deep-news-provider-detail", provider.detail || ""));
+          panel.append(row);
+        });
+        section.append(panel);
+      }
+      const results = Array.isArray(data.results) ? data.results : [];
+      if (results.length) {
+        const list = el("ul");
+        results.forEach(item => {
+          const li = el("li");
+          const link = el("a", "", item.title || "Official advisory");
+          link.href = item.url; link.target = "_blank"; link.rel = "noopener noreferrer";
+          li.append(link);
+          li.append(el("small", "deep-source", [item.publisher, item.published_at, "Official government advisory", "Domain mention is not proof of compromise"].filter(Boolean).join(" · ")));
+          list.append(li);
+        });
+        section.append(list);
+      } else {
+        section.append(el("p", "", data.status === "unavailable" ? "The official advisory source could not be reached. This is not a clean result." : "No exact-domain mention was found in the current CISA advisory feed. This does not rule out a breach or other incident."));
+      }
     } else if (section.id === "ai-assessment") {
       if (data.summary) section.append(renderAssessmentMarkdown(data.summary));
       if (data.generated_at) section.append(el("small", "deep-source", "Generated " + new Date(data.generated_at).toLocaleString()));
