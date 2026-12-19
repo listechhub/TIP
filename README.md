@@ -158,3 +158,14 @@ Deep Search reports are stored only in the visitor's browser local storage, sepa
 Deep Search queries the GDELT DOC 2.0 public news index for the submitted exact domain combined with breach, ransomware, cyberattack, hacking and data-leak terms. It returns only article title, publisher domain, publication/seen date, language, country and the publisher URL. It does not fetch article bodies, leaked files, credential dumps or passwords. Results are **unverified public-reporting leads**, not confirmed breaches; users must review and corroborate the linked publisher report. The search covers GDELT's rolling three-month news window and can be rate-limited. No API key is required. Attribution: [The GDELT Project](https://www.gdeltproject.org/).
 
 No persistent server-side breach database is enabled. Deep Search returns metadata in the current report; its existing browser history stores the searched domain and timestamp, not a server-side copy of the report. No raw breach data or credentials are stored.
+
+
+## Public launch, privacy and analytics
+
+- Public pages: [About](https://listechhub.github.io/TIP/about.html), [Privacy Policy](https://listechhub.github.io/TIP/privacy.html), and [Terms of Use](https://listechhub.github.io/TIP/terms.html).
+- The public site does not require visitor accounts and does not identify anonymous visitors by name.
+- Optional website analytics use Cloudflare Web Analytics for aggregate page-view and performance reporting. To enable it, add `listechhub.github.io` under **Cloudflare Dashboard → Web Analytics → Add a site**, copy the site's beacon token, and place it in `CF_WEB_ANALYTICS_TOKEN` in `config.js`. The token is a public site identifier, not an API secret. Do not place provider API keys in frontend files.
+- Cloudflare Web Analytics is intended for aggregate usage/performance measurement, not individual visitor tracking. API request volume and errors should be reviewed separately in the Cloudflare Worker metrics dashboard; avoid retaining raw IP-address logs unless there is a documented security need and appropriate notice.
+- Never send passwords, access tokens, private keys, personal data or confidential indicators through public TIP lookups. Indicator values may be sent to configured third-party intelligence sources to fulfil a lookup.
+
+See [docs/PUBLIC_LAUNCH.md](docs/PUBLIC_LAUNCH.md) for the operator checklist.
