@@ -3,6 +3,7 @@ const dnsRateBuckets = new Map();
 const apiRateBuckets = new Map();
 const nvdCandidateCache = new Map();
 const publicBreachDisclosureCache = new Map();
+const officialIncidentIntelCache = new Map();
 const malwareBazaarCache = new Map();
 const circlHashlookupCache = new Map();
 const virusTotalHashCache = new Map();
@@ -2378,7 +2379,7 @@ function buildBreachIncidentIntelligence(domain, publicReports, officialIntel) {
 async function searchOfficialIncidentIntel(domain) {
   const cacheKey = "cisa:" + domain.toLowerCase();
   const now = Date.now();
-  const cached = publicBreachDisclosureCache.get(cacheKey);
+  const cached = officialIncidentIntelCache.get(cacheKey);
   if (cached?.promise) return cached.promise;
   if (cached && cached.expiresAt > now) return cached.value;
   const pending = (async () => {
@@ -2432,9 +2433,9 @@ async function searchOfficialIncidentIntel(domain) {
       };
     }
   })();
-  publicBreachDisclosureCache.set(cacheKey, { promise: pending, expiresAt: now + 20000 });
+  officialIncidentIntelCache.set(cacheKey, { promise: pending, expiresAt: now + 20000 });
   const result = await pending;
-  publicBreachDisclosureCache.set(cacheKey, { value: result, expiresAt: Date.now() + (result.status === "unavailable" ? 60000 : 15 * 60 * 1000) });
+  officialIncidentIntelCache.set(cacheKey, { value: result, expiresAt: Date.now() + (result.status === "unavailable" ? 60000 : 15 * 60 * 1000) });
   return result;
 }
 
