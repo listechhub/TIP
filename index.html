@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="A free, public-source Threat Intelligence Platform for checking IP addresses, domains and URLs.">
+  <meta name="description" content="A free, public-source Threat Intelligence Platform for checking IP addresses, domains, URLs and file hashes.">
   <meta name="theme-color" content="#080f1b">
   <title>TIP | Threat Intelligence Platform</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -37,15 +37,15 @@
       <div class="home-hero-copy">
         <p class="eyebrow">THREAT INTELLIGENCE PLATFORM</p>
         <h1>Check an indicator.<br><span>Understand the risk.</span></h1>
-        <p class="simple-intro">Look up an IP address, domain or URL using available threat intelligence sources. Start with a quick reputation check, or open a workspace for a deeper investigation.</p>
+        <p class="simple-intro">Look up an IP address, domain, URL or file hash using available threat intelligence sources. Start with a quick reputation check, or open a workspace for a deeper investigation.</p>
 
         <form class="dashboard-quick-form" id="dashboard-quick-form">
-          <label for="dashboard-indicator">Enter an IP address, domain or URL</label>
+          <label for="dashboard-indicator">IP address, domain, URL or file hash</label>
           <div class="dashboard-quick-row">
-            <input id="dashboard-indicator" name="indicator" type="text" autocomplete="off" placeholder="e.g. 8.8.8.8 or example.com" required>
+            <input id="dashboard-indicator" name="indicator" type="text" autocomplete="off" placeholder="IP, domain, URL, MD5, SHA-1 or SHA-256 hash" required>
             <button id="dashboard-check-button" type="submit">Check indicator <span>→</span></button>
           </div>
-          <p>Quick check queries configured reputation providers only. It does not run a full technical scan.</p>
+          <p>Supports IPv4/IPv6, domains, URLs, 32-character MD5, 40-character SHA-1 and 64-character SHA-256 hashes. Quick check queries reputation providers only; DNS, infrastructure and full technical checks run in Analysis Console.</p>
         </form>
         <section id="dashboard-inspection-progress" class="dashboard-inspection-progress" hidden role="status" aria-live="polite">
           <div class="dashboard-inspection-orbit" aria-hidden="true"><span></span><i></i></div>
