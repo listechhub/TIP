@@ -2366,7 +2366,7 @@ async function searchPublicBreachDisclosures(domain) {
           });
           if (!response.ok) throw new Error("HTTP " + response.status);
           const xml = await response.text();
-          if (!/<item\b/i.test(xml)) throw new Error("No RSS items");
+          if (!/<rss\b|<feed\b/i.test(xml)) throw new Error("Unexpected RSS response");
           return parseRss(xml);
         }
       },
