@@ -185,3 +185,17 @@
 .deep-search-page #official-incidents .deep-news-provider-state[data-status="results"]{color:var(--signal)}
 .deep-search-page #official-incidents li{padding:8px 0;border-bottom:1px solid rgba(140,170,195,.12)}
 .deep-search-page #official-incidents li a{font-weight:600}
+
+/* Verified breach and incident intelligence panel */
+.deep-breach-intel{display:grid;gap:12px;margin-top:10px}
+.deep-breach-legend{margin:0!important;padding:10px 12px;border-left:3px solid var(--signal);background:rgba(76,201,240,.06);border-radius:0 8px 8px 0}
+.deep-sec-search{display:inline-flex;width:fit-content;max-width:100%;padding:10px 13px;border:1px solid rgba(76,201,240,.38);border-radius:8px;background:rgba(76,201,240,.08);font-weight:650}
+.deep-breach-records{display:grid;gap:10px;padding-left:20px!important}
+.deep-breach-records li{padding:10px 12px!important;border:1px solid rgba(140,170,195,.16);border-radius:9px;background:rgba(5,16,28,.42)}
+.deep-breach-records li>a{font-weight:650}
+.deep-breach-records li p{margin:5px 0 0}
+.deep-breach-timeline{display:grid;gap:8px;padding-left:22px!important}
+.deep-breach-timeline li{padding:7px 0!important}
+.deep-breach-timeline time{display:block;color:var(--signal);font:11px var(--mono);margin-bottom:3px}
+.deep-breach-timeline a{font-weight:600}
+.deep-search-page #breach-incident-intel{border-color:rgba(139,124,255,.42)}
