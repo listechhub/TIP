@@ -261,7 +261,7 @@ export default {
       const riskAssessment = type === "hash"
         ? { score: null, level: malwareSource?.status === "available" || Number(virusTotalStats.malicious) > 0 ? "Malware evidence returned" : Number(virusTotalStats.suspicious) > 0 ? "Suspicious detections returned" : "Insufficient evidence for a safety verdict", status: "file_intelligence_only", confidence: "Source evidence only", explanation: "VirusTotal provides multi-engine file detections, MalwareBazaar identifies known malware samples, and CIRCL Hashlookup provides known-file context. No match or zero detections does not establish that a file is safe." }
         : calculateReputationRisk(sources);
-      // Store only positive provider observations; the lookup response is not delayed by D1 write errors.
+      // Reputation lookups are stateless; no D1/global collection write is performed.
       return json({
         indicator, type, canonicalDomain: canonicalDomain || undefined,
         hostname: type === "domain" ? rawHost : undefined,

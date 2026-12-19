@@ -1,1 +1,0 @@
--- Retired: Global Threat Map DNS/IP geolocation schema is no longer provisioned or used.
