@@ -2336,7 +2336,7 @@ async function searchOfficialIncidentIntel(domain) {
         .replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, "<")
         .replace(/&gt;/g, ">").replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
         .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)));
-      const escapedDomain = domain.toLowerCase().replace(/\./g, "\\\\.");
+      const escapedDomain = domain.toLowerCase().replace(/\./g, "\\.");
       const domainPattern = new RegExp("(^|[^a-z0-9.-])" + escapedDomain + "([^a-z0-9.-]|$)", "i");
       const results = [...xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi)].map(match => {
         const block = match[1];
