@@ -566,3 +566,49 @@
 @keyframes fileVerdictReveal{from{opacity:.35;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
 @keyframes malwarePulse{0%,100%{box-shadow:0 0 0 0 rgba(255,93,108,0)}50%{box-shadow:0 0 0 7px rgba(255,93,108,.12)}}
 @media(prefers-reduced-motion:reduce){.file-hash-verdict.verdict-pop,.file-hash-verdict[data-state="malicious"] .file-hash-verdict-icon{animation:none}}
+
+
+/* Indicator-aware, three-state investigation workspace. */
+.analysis-page.workspace-idle .analysis-console-banner,
+.analysis-page.workspace-idle .scope-directory,
+.analysis-page.workspace-idle .dns-workbench,
+.analysis-page.workspace-idle .dashboard,
+.analysis-page.workspace-idle .live-panel,
+.analysis-page.workspace-idle #analysis-progress,
+.analysis-page.workspace-idle #results,
+.analysis-page.workspace-idle .history-panel,
+.analysis-page.workspace-idle .info-grid,
+.analysis-page.workspace-idle footer { display:none!important; }
+.analysis-page.workspace-idle .hero { max-width:980px; margin:clamp(36px,9vh,100px) auto 0; padding:clamp(26px,5vw,52px); }
+.analysis-page.workspace-idle .hero .radar { opacity:.85; }
+.analysis-page.workspace-idle .hero h1 { max-width:14em; font-size:clamp(34px,5vw,58px); }
+.analysis-page.workspace-idle .hero-copy { max-width:660px; }
+.analysis-page.workspace-idle .search-panel { max-width:860px; margin-top:28px; }
+.analysis-page.workspace-inspecting .analysis-console-banner,
+.analysis-page.workspace-inspecting .hero,
+.analysis-page.workspace-inspecting .scope-directory,
+.analysis-page.workspace-inspecting .dns-workbench,
+.analysis-page.workspace-inspecting .dashboard,
+.analysis-page.workspace-inspecting .live-panel,
+.analysis-page.workspace-inspecting .history-panel,
+.analysis-page.workspace-inspecting .info-grid,
+.analysis-page.workspace-inspecting footer,
+.analysis-page.workspace-inspecting #results { display:none!important; }
+.analysis-page.workspace-inspecting #analysis-progress { display:block!important; min-height:58vh; align-content:center; }
+.analysis-page.workspace-report .analysis-console-banner,
+.analysis-page.workspace-report .hero,
+.analysis-page.workspace-report .scope-directory,
+.analysis-page.workspace-report .dns-workbench,
+.analysis-page.workspace-report .dashboard,
+.analysis-page.workspace-report .live-panel,
+.analysis-page.workspace-report .history-panel,
+.analysis-page.workspace-report .info-grid,
+.analysis-page.workspace-report footer,
+.analysis-page.workspace-report #analysis-progress { display:none!important; }
+.analysis-page.workspace-report #results { display:flex!important; margin-top:28px; }
+.analysis-page.workspace-report #results [hidden] { display:none!important; }
+.analysis-page #new-investigation { border-color:rgba(76,201,240,.45); color:#9be9fb; }
+.analysis-page #new-investigation:hover { background:rgba(76,201,240,.1); }
+@media(prefers-reduced-motion:reduce){
+  .analysis-page.workspace-idle .hero,.analysis-page.workspace-report #results { scroll-behavior:auto; }
+}
