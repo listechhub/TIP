@@ -4,6 +4,11 @@
   const button = document.querySelector("#lookup-button");
   const message = document.querySelector("#message");
   const results = document.querySelector("#results");
+  const setWorkspaceState = state => {
+    document.body.classList.remove("workspace-idle", "workspace-inspecting", "workspace-report");
+    document.body.classList.add("workspace-" + state);
+  };
+  setWorkspaceState("idle");
   const apiBase = (window.TIP_CONFIG?.API_BASE || "").replace(/\/$/, "");
   const HISTORY_KEY = "tip-phase2-history-v1";
   const MAX_HISTORY = 20;
@@ -33,6 +38,15 @@
   if (requestedIndicator) input.value = requestedIndicator.trim().slice(0, 2048);
 
   document.querySelector("#print-report").addEventListener("click", () => window.print());
+  document.querySelector("#new-investigation").addEventListener("click", () => {
+    results.hidden = true;
+    hideAnalysisProgress();
+    message.textContent = "";
+    input.value = "";
+    setWorkspaceState("idle");
+    input.focus({ preventScroll: true });
+    document.querySelector("#lookup-form").scrollIntoView({ behavior: "smooth", block: "center" });
+  });
   document.querySelector("#save-indicator").addEventListener("click", saveCurrentIndicator);
   document.querySelector("#saved-filter").addEventListener("input", renderSavedIndicators);
   document.querySelector("#export-json").addEventListener("click", () => exportSaved("json"));
@@ -65,6 +79,7 @@
     button.textContent = "Analyzing…";
     message.textContent = "";
     results.hidden = true;
+    setWorkspaceState("inspecting");
     showAnalysisProgress(value, "validation", "Validating the indicator and preparing connected checks…");
 
     try {
@@ -194,7 +209,9 @@
         await assessRelatedDomains(data);
       }
       setAnalysisProgress("report", "Finalizing the risk assessment and assembling the report…");
+      applyIndicatorLayout(data);
       results.hidden = false;
+      setWorkspaceState("report");
       // Refresh the top-level remediation panel after the report is visible and all checks have settled.
       renderRemediationSummary();
       hideAnalysisProgress();
@@ -202,6 +219,7 @@
     } catch (error) {
       hideAnalysisProgress();
       results.hidden = true;
+      setWorkspaceState("idle");
       message.textContent = error instanceof TypeError
         ? "Unable to reach the API. Check your internet connection and the Worker URL in config.js."
         : (error.message || "The lookup failed. Please try again.");
@@ -210,6 +228,28 @@
       button.innerHTML = 'Analyze indicator <span>→</span>';
     }
   });
+
+  function applyIndicatorLayout(data) {
+    const type = String(data?.type || "").toLowerCase();
+    const isHash = type === "hash";
+    const isDomain = type === "domain";
+    const isUrl = type === "url";
+    const show = (selector, visible) => {
+      const node = document.querySelector(selector);
+      if (node) node.hidden = !visible;
+    };
+    // Each indicator type gets only the report areas that can produce relevant evidence.
+    show("#scope-file-hash", isHash);
+    show("#risk-panel", !isHash);
+    show("#summary", !isHash);
+    show("#scope-report-overview", !isHash);
+    show("#scope-infrastructure", !isHash && (isDomain || isUrl));
+    show("#scope-hosting", !isHash);
+    show("#scope-domain-discovery", !isHash && isDomain);
+    show("#scope-provider-results", !isHash);
+    show("#scope-dns-evidence", !isHash && (isDomain || isUrl));
+    results.dataset.indicatorType = type || "unknown";
+  }
 
   function showAnalysisProgress(indicator, stage, detail) {
     const panel = document.querySelector("#analysis-progress");
