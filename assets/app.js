@@ -389,7 +389,7 @@
     const matched = sources.filter(source => source.status === "available").length;
     const checked = sources.filter(source => ["available", "no_match"].includes(source.status)).length;
     statusNode.textContent = checked + "/3 SOURCES RESPONDED · " + matched + " REPORTS / RECORDS FOUND";
-    statusNode.dataset.status = matched ? "available" : checked === 2 ? "no_match" : "unavailable";
+    statusNode.dataset.status = matched ? "available" : checked === 3 ? "no_match" : checked > 0 ? "partial" : "unavailable";
 
     sources.forEach(source => {
       const card = document.createElement("section");
