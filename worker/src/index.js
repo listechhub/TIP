@@ -2342,7 +2342,7 @@ async function searchOfficialIncidentIntel(domain) {
         const block = match[1];
         const field = name => {
           const found = block.match(new RegExp("<(?:[\\w.-]+:)?" + name + "\\b[^>]*>([\\s\\S]*?)<\\/(?:[\\w.-]+:)?" + name + "\\s*>", "i"));
-          return found ? decode(found[1].replace(/<[^>]+>/g, " ")).replace(/\\s+/g, " ").trim() : "";
+          return found ? decode(found[1].replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim() : "";
         };
         return { title: field("title"), url: field("link"), published_at: field("pubDate"), description: field("description") };
       }).filter(item => domainPattern.test([item.title, item.description].join(" "))).slice(0, 8)
