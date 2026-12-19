@@ -101,7 +101,10 @@
     if (risk && !risk.id) risk.id = 'report-risk';
 
     var chips = nav.querySelector('.report-nav-chips'), want = [];
-    TARGETS.forEach(function (t) { if (doc.getElementById(t[1])) want.push(t); });
+    TARGETS.forEach(function (t) {
+      var target = doc.getElementById(t[1]);
+      if (target && !target.hidden && !target.closest("[hidden]")) want.push(t);
+    });
     var sig = want.map(function (t) { return t[1]; }).join('|');
     if (chips.getAttribute('data-sig') !== sig) {
       chips.textContent = '';
