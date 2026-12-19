@@ -15,12 +15,12 @@
 <link rel="stylesheet" href="assets/theme.css?v=live-20261205-1">
   <link rel="icon" type="image/svg+xml" href="assets/assets_logo.svg">
   <link rel="stylesheet" href="assets/assets_modern.css?v=nav-rail-20261208-1">
-<link rel="stylesheet" href="assets/report.css?v=visible-soc-upgrade-20261218-2">
+<link rel="stylesheet" href="assets/report.css?v=malwarebazaar-hash-20261219-1">
   <link rel="stylesheet" href="assets/premium.css?v=shared-motion-20261218-2">
   <script defer src="assets/motion.js?v=shared-motion-20261218-3"></script>
   <script src="config.js"></script>
   <script defer src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-  <script defer src="assets/app.js?v=priority-report-order-20261206-1"></script>
+  <script defer src="assets/app.js?v=malwarebazaar-hash-20261219-1"></script>
   <script defer src="assets/live.js?v=1"></script>
   <script defer src="assets/dns.js?v=security-completion-20261206-1"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
@@ -51,12 +51,12 @@
       <h1>Run an investigation.<br><span>Inspect the evidence.</span></h1>
       <p class="hero-copy">This workspace runs connected threat-intelligence, DNS and registration checks, then presents detailed findings, source evidence, validation status and remediation guidance.</p>
       <form id="lookup-form" class="search-panel">
-        <label for="indicator">IP address, domain or URL</label>
+        <label for="indicator">IP address, domain, URL or file hash</label>
         <div class="search-row">
-          <input id="indicator" name="indicator" autocomplete="off" placeholder="e.g. 8.8.8.8, www.example.com, *.example.com or example.*" required>
+          <input id="indicator" name="indicator" autocomplete="off" placeholder="IP, domain, URL, MD5, SHA-1 or SHA-256 hash" required>
           <button id="lookup-button" type="submit">Run deep analysis</button>
         </div>
-        <p class="hint">Supports IPs, domains, URLs, *.example.com subdomain scopes and example.* TLD patterns. Pattern results are passive candidate discovery, not proof of ownership. Only investigate assets you are authorized to assess.</p>
+        <p class="hint">Supports IPs, domains, URLs, *.example.com subdomain scopes, example.* TLD patterns and 32 / 40 / 64-character hexadecimal file hashes. Hash lookups query MalwareBazaar metadata only; files are never uploaded.</p>
       </form>
     </section>
     <section id="scope-directory" hidden class="scope-directory" aria-labelledby="scope-directory-title">
@@ -134,7 +134,13 @@
         <p class="domain-discovery-intro">Exact-name TLD candidates and discovered subdomains are validated against public DNS. Provider and infrastructure evidence from every assessed DNS-active name is merged into the same inspection titles and categories. Each finding retains its observed hostname. Certificate Transparency results are discovery leads, not proof of common ownership or malicious activity.</p>
         <div id="domain-discovery-results" class="domain-discovery-results"></div>
       </section>
-      <div class="risk-panel">
+      <section id="scope-file-hash" class="file-hash-panel" hidden aria-live="polite">
+        <div class="dashboard-heading"><div><p class="eyebrow">MalwareBazaar · File intelligence</p><h3>File hash intelligence</h3></div><span id="file-hash-status" class="file-hash-status" data-status="unknown">Waiting for lookup</span></div>
+        <p class="file-hash-intro">Hash-only lookup against MalwareBazaar. TIP retrieves public sample metadata; it does not upload, download or execute files.</p>
+        <div id="file-hash-details" class="file-hash-details"></div>
+        <p class="file-hash-disclaimer">A match is evidence that MalwareBazaar catalogued the hash as a malware sample. A no-match result is not proof that a file is safe.</p>
+      </section>
+      <div class="risk-panel" id="risk-panel">
         <div><p class="eyebrow">Provider-only score component</p><div class="risk-line"><strong id="risk-score">—</strong><span id="risk-level" class="risk-pill">Insufficient data</span></div><p id="risk-note" class="risk-note">Risk scoring requires usable provider data.</p></div>
         <div class="risk-meter" role="img" aria-label="Provisional risk score"><span id="risk-meter-fill"></span></div>
       </div>
