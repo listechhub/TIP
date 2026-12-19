@@ -93,9 +93,8 @@
       nav.appendChild(tools);
       var heading = results.querySelector(':scope > .results-heading');
       if (heading && heading.nextSibling) results.insertBefore(nav, heading.nextSibling); else results.appendChild(nav);
-      /* keep Save / Print reachable: move the existing buttons (listeners stay attached) */
-      var actions = results.querySelector(':scope > .report-actions');
-      if (actions) tools.appendChild(actions);
+      /* Keep report actions in the report flow; New investigation is also
+         available beside the report title. */
     }
     var risk = results.querySelector(':scope > .risk-panel');
     if (risk && !risk.id) risk.id = 'report-risk';
