@@ -620,6 +620,26 @@
   display: none !important;
   visibility: hidden !important;
 }
+/* Legacy section selectors include an ID and can otherwise outrank the generic
+   [hidden] rule above. Keep the actual report sections hidden when the current
+   indicator type does not support them (notably hash-only investigations). */
+.analysis-page #results > #scope-infrastructure[hidden],
+.analysis-page #results > #scope-hosting[hidden],
+.analysis-page #results > #scope-dns-evidence[hidden],
+.analysis-page #results > #scope-provider-results[hidden],
+.analysis-page #results > #scope-domain-discovery[hidden],
+.analysis-page #results > #scope-file-hash[hidden],
+.analysis-page #results > #risk-panel[hidden],
+.analysis-page #results > #summary[hidden],
+.analysis-page #results > #scope-report-overview[hidden] {
+  display: none !important;
+  visibility: hidden !important;
+}
+.analysis-page.workspace-report #results > [hidden],
+.analysis-page #results > [hidden] {
+  display: none !important;
+  visibility: hidden !important;
+}
 .analysis-page .results-heading-actions {
   display: flex;
   align-items: center;
