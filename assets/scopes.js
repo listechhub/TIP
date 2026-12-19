@@ -44,8 +44,10 @@
 
   function summarize() {
     if (!report || !results || results.hidden) return;
-    const kind = document.querySelector("#result-kind")?.textContent?.toLowerCase() || "indicator";
-    if (kind.includes("file hash")) {
+    const type = String(results.dataset.indicatorType || "").toLowerCase();
+    // The overview currently contains domain/URL-oriented feed and DNS cards.
+    // Hide it for IP and file-hash reports rather than displaying unrelated checks.
+    if (type === "hash" || type === "ip" || !["domain", "url"].includes(type)) {
       report.hidden = true;
       report.replaceChildren();
       return;
