@@ -1,1 +1,0 @@
--- Retired: Global Threat Map D1 schema is no longer provisioned or used.
