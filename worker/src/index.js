@@ -1960,7 +1960,7 @@ function streamDeepSearchReport(domain, env, baseHeaders, checkedAt) {
         ];
         const sections = [];
         const groups = [
-          [definitions[1]],
+          [definitions[2]],
           [definitions[0], definitions[1], definitions[3]],
           [definitions[4], definitions[5], definitions[6]],
           [definitions[7]],
@@ -2336,7 +2336,7 @@ async function searchOfficialIncidentIntel(domain) {
         .replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, "<")
         .replace(/&gt;/g, ">").replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
         .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)));
-      const escapedDomain = domain.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\async function searchPublicBreachDisclosures(domain) {");
+      const escapedDomain = domain.toLowerCase().replace(/\./g, "\\\\.");
       const domainPattern = new RegExp("(^|[^a-z0-9.-])" + escapedDomain + "([^a-z0-9.-]|$)", "i");
       const results = [...xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi)].map(match => {
         const block = match[1];
