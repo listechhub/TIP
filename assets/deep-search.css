@@ -162,3 +162,6 @@
 .deep-search-page .deep-progress:before{content:"";position:absolute;inset:0 0 auto;height:1px;background:linear-gradient(90deg,transparent,rgba(76,201,240,.7),rgba(139,124,255,.55),transparent)}
 .deep-search-page.deep-report-state .deep-report:not([hidden]){animation:tip-result-in .35s ease both}
 @media(prefers-reduced-motion:reduce){.deep-search-page.deep-report-state .deep-report:not([hidden]){animation:none}}
+
+/* Keep the initial Deep Search screen focused on its domain input. */
+.deep-search-page.deep-idle .deep-copy{display:none!important}
