@@ -4,6 +4,7 @@ const apiRateBuckets = new Map();
 const nvdCandidateCache = new Map();
 const publicBreachDisclosureCache = new Map();
 const malwareBazaarCache = new Map();
+const circlHashlookupCache = new Map();
 let cisaKevCache = null;
 let cisaKevFetchedAt = 0;
 
@@ -249,8 +250,9 @@ export default {
       // Keep the primary reputation lookup independent from slower passive discovery.
       // The browser requests /api/domain-discovery after the primary report is rendered.
       const sources = await queryThreatProviders(type, lookupIndicator, env);
+      const malwareSource = type === "hash" ? sources.find(source => source.name === "MalwareBazaar") : null;
       const riskAssessment = type === "hash"
-        ? { score: null, level: sources[0]?.status === "available" ? "Known malware record" : sources[0]?.status === "no_match" ? "No match" : "Insufficient data", status: sources[0]?.status || "unavailable", confidence: "Single-source lookup", explanation: "MalwareBazaar file-hash intelligence is shown as source evidence; no numeric risk score is inferred from a single catalogue match." }
+        ? { score: null, level: malwareSource?.status === "available" ? "Known malware record" : malwareSource?.status === "no_match" ? "No MalwareBazaar match" : "Insufficient data", status: malwareSource?.status || "unavailable", confidence: "Source evidence only", explanation: "MalwareBazaar reports known malware samples; CIRCL Hashlookup provides known-file context. Neither a CIRCL match nor a missing record establishes that a file is safe or malicious." }
         : calculateReputationRisk(sources);
       // Store only positive provider observations; the lookup response is not delayed by D1 write errors.
       return json({
@@ -1479,9 +1481,64 @@ async function checkMalwareBazaar(hash, key) {
   }
 }
 
+async function checkCIRCLHashlookup(hash) {
+  const cached = circlHashlookupCache.get(hash);
+  if (cached && cached.expiresAt > Date.now()) return cached.value;
+  const algorithm = hash.length === 32 ? "md5" : hash.length === 40 ? "sha1" : hash.length === 64 ? "sha256" : null;
+  if (!algorithm || !/^[a-f0-9]+$/i.test(hash)) {
+    return { name: "CIRCL Hashlookup", status: "invalid_input", error: "The supplied hash format is not supported." };
+  }
+  try {
+    const response = await fetch("https://hashlookup.circl.lu/lookup/" + algorithm + "/" + encodeURIComponent(hash), {
+      method: "GET",
+      headers: { "accept": "application/json" },
+      signal: AbortSignal.timeout(8000)
+    });
+    if (response.status === 404) {
+      const result = { name: "CIRCL Hashlookup", status: "no_match", results: [], summary: "No matching known-file record was found in CIRCL Hashlookup. This does not establish that the file is malicious." };
+      if (circlHashlookupCache.size > 500) circlHashlookupCache.clear();
+      circlHashlookupCache.set(hash, { value: result, expiresAt: Date.now() + 30 * 60 * 1000 });
+      return result;
+    }
+    if (response.status === 400) return { name: "CIRCL Hashlookup", status: "invalid_input", error: "CIRCL Hashlookup rejected the hash format." };
+    if (!response.ok) return { name: "CIRCL Hashlookup", status: "unavailable", error: "CIRCL Hashlookup returned HTTP " + response.status + "." };
+    const item = await response.json();
+    const cleanText = (value, max = 180) => value == null ? null : String(value).slice(0, max);
+    const product = item.ProductCode && typeof item.ProductCode === "object" ? item.ProductCode : {};
+    const operatingSystem = item.OpSystemCode && typeof item.OpSystemCode === "object" ? item.OpSystemCode : {};
+    const record = {
+      fileName: cleanText(item.FileName),
+      fileSize: cleanText(item.FileSize, 40),
+      mimetype: cleanText(item.mimetype || item.MimeType, 100),
+      md5: cleanText(item.MD5, 64),
+      sha1: cleanText(item["SHA-1"], 64),
+      sha256: cleanText(item["SHA-256"], 64),
+      sha512: cleanText(item["SHA-512"], 128),
+      source: cleanText(item.source, 80),
+      database: cleanText(item.db, 80),
+      trust: cleanText(item["hashlookup:trust"], 20),
+      productName: cleanText(product.ProductName),
+      productVersion: cleanText(product.ProductVersion, 80),
+      operatingSystem: cleanText(operatingSystem.OpSystemName || operatingSystem, 100),
+      operatingSystemVersion: cleanText(operatingSystem.OpSystemVersion, 80),
+      insertedAt: cleanText(item["insert-timestamp"], 40),
+      sourceUrl: cleanText(item["source-url"], 240)
+    };
+    const result = { name: "CIRCL Hashlookup", status: "available", metrics: { matches: 1 }, results: [record], summary: "A known-file record was found in CIRCL Hashlookup. This is contextual identification, not a malware or safety verdict." };
+    if (circlHashlookupCache.size > 500) circlHashlookupCache.clear();
+    circlHashlookupCache.set(hash, { value: result, expiresAt: Date.now() + 60 * 60 * 1000 });
+    return result;
+  } catch (error) {
+    return { name: "CIRCL Hashlookup", status: "unavailable", error: error?.name === "TimeoutError" ? "CIRCL Hashlookup request timed out." : "Could not contact CIRCL Hashlookup." };
+  }
+}
+
 async function queryThreatProviders(type, indicator, env) {
   const abuseKey = env.ABUSECH_API_KEY || env.ABUSE_CH_API_KEY || env.ABUSECH_AUTH_KEY;
-  if (type === "hash") return [await checkMalwareBazaar(indicator, abuseKey)];
+  if (type === "hash") return Promise.all([
+    checkMalwareBazaar(indicator, abuseKey),
+    checkCIRCLHashlookup(indicator)
+  ]);
   return Promise.all([
     checkVirusTotal(type, indicator, env.VIRUSTOTAL_API_KEY),
     checkOTX(type, indicator, env.OTX_API_KEY),
