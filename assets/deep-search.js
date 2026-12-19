@@ -297,7 +297,7 @@
       sectionsNode.append(card);
     });
     document.querySelector("#deep-privacy-note").textContent = payload.privacy || "";
-    report.hidden=false;
+    // Keep the report hidden until the inspection flow has fully settled.
   }
 
   function updateStreamSummary(summary) {
