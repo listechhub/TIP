@@ -15,7 +15,7 @@
   let searchStartedAt = 0;
   let elapsedTimer = null;
   let receivedSections = new Set();
-  const TOTAL_REPORT_SECTIONS = 9;
+  const TOTAL_REPORT_SECTIONS = 10;
   const elapsedNode = document.querySelector("#deep-progress-elapsed");
   const progressCountNode = document.querySelector("#deep-progress-count");
   const setDeepWorkspaceState = state => {
