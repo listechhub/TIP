@@ -20,6 +20,11 @@ function providerScore(s){
 }
 function render(){
  if(root.hidden)return;
+ if(state.lookup&&String(state.lookup.type||"").toLowerCase()==="hash"){
+  var stale=document.getElementById("evidence-risk-report");
+  if(stale)stale.remove();
+  return;
+ }
  var box=document.getElementById("evidence-risk-report");
  if(!box){box=el("section","evidence-risk-report");box.id="evidence-risk-report";box.setAttribute("aria-live","polite");var risk=root.querySelector(":scope > .risk-panel");root.insertBefore(box,risk||root.firstChild);}
  var primaryModules=state.dns&&Array.isArray(state.dns.modules)?state.dns.modules.map(function(m){return Object.assign({},m,{_domain:state.dns.domain||state.lookup&&state.lookup.canonicalDomain||state.lookup&&state.lookup.indicator||"Primary indicator"});}):[];

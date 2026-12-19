@@ -45,6 +45,12 @@
   function summarize() {
     if (!report || !results || results.hidden) return;
     const kind = document.querySelector("#result-kind")?.textContent?.toLowerCase() || "indicator";
+    if (kind.includes("file hash")) {
+      report.hidden = true;
+      report.replaceChildren();
+      return;
+    }
+    report.hidden = false;
     const sourceRows = Array.from(document.querySelectorAll("#sources .source"));
     const rows = sourceRows.map(row => ({
       name: row.querySelector("b")?.textContent?.toLowerCase() || "",
