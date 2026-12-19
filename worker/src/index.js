@@ -45,9 +45,10 @@ export default {
       }
       // Group outbound lookups to stay within the Workers Free simultaneous-connection limit.
       const dns = await lookupDns(domain);
-      const [registration, publicBreachReports] = await Promise.all([
+      const [registration, publicBreachReports, officialIncidentIntel] = await Promise.all([
         lookupRdap(domain, "domain"),
-        searchPublicBreachDisclosures(domain)
+        searchPublicBreachDisclosures(domain),
+        searchOfficialIncidentIntel(domain)
       ]);
       const [certificates, webReferences, codeReferences] = await Promise.all([
         discoverSubdomains(domain),
@@ -60,6 +61,7 @@ export default {
       const threatCorrelation = buildThreatCorrelation(domain, threatSources);
       const sections = [
         { id: "public-disclosures", title: "Public breach disclosures & incident reports", status: publicBreachReports.status, source: publicBreachReports.source, data: publicBreachReports, note: publicBreachReports.note || null },
+        { id: "official-incidents", title: "Official government incident & advisory intelligence", status: officialIncidentIntel.status, source: officialIncidentIntel.source, data: officialIncidentIntel, note: officialIncidentIntel.note || null },
         { id: "infrastructure", title: "Domain infrastructure", status: dns.status, source: "Cloudflare DNS-over-HTTPS", data: dns },
         { id: "registration", title: "Domain registration", status: registration.status, source: registration.source || "IANA RDAP", data: registration },
         { id: "certificates", title: "Certificate & subdomain footprint", status: certificates.status, source: certificates.source, data: certificates },
@@ -1947,6 +1949,7 @@ function streamDeepSearchReport(domain, env, baseHeaders, checkedAt) {
         send("meta", { domain, checked_at: checkedAt, mode: "domain-exposure-intelligence" });
         const definitions = [
           ["public-disclosures", "Public breach disclosures & incident reports", () => searchPublicBreachDisclosures(domain)],
+          ["official-incidents", "Official government incident & advisory intelligence", () => searchOfficialIncidentIntel(domain)],
           ["infrastructure", "Domain infrastructure", () => lookupDns(domain)],
           ["registration", "Domain registration", () => lookupRdap(domain, "domain")],
           ["certificates", "Certificate & subdomain footprint", () => discoverSubdomains(domain)],
@@ -1957,11 +1960,11 @@ function streamDeepSearchReport(domain, env, baseHeaders, checkedAt) {
         ];
         const sections = [];
         const groups = [
-          [definitions[1]],
-          [definitions[0], definitions[2]],
-          [definitions[3], definitions[4], definitions[5]],
-          [definitions[6]],
-          [definitions[7]]
+          [definitions[2]],
+          [definitions[0], definitions[1], definitions[3]],
+          [definitions[4], definitions[5], definitions[6]],
+          [definitions[7]],
+          [definitions[8]]
         ];
         for (const [groupIndex, group] of groups.entries()) {
           send("progress", { label: "Collection stage " + (groupIndex + 1) + " of " + groups.length + "…" });
@@ -2310,6 +2313,69 @@ function safePublicHttpUrl(value) {
     const url = new URL(String(value || ""));
     return url.protocol === "https:" || url.protocol === "http:" ? url.toString().slice(0, 1500) : null;
   } catch { return null; }
+}
+
+async function searchOfficialIncidentIntel(domain) {
+  const cacheKey = "cisa:" + domain.toLowerCase();
+  const now = Date.now();
+  const cached = publicBreachDisclosureCache.get(cacheKey);
+  if (cached?.promise) return cached.promise;
+  if (cached && cached.expiresAt > now) return cached.value;
+  const pending = (async () => {
+    try {
+      const response = await fetch("https://www.cisa.gov/cybersecurity-advisories/all.xml", {
+        headers: { "accept": "application/rss+xml, application/xml, text/xml", "user-agent": "TIP-DeepSearch/1.2" },
+        signal: AbortSignal.timeout(12000)
+      });
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      const xml = await response.text();
+      if (!/<rss\b|<feed\b/i.test(xml)) throw new Error("Unexpected CISA feed response");
+      const decode = value => String(value || "")
+        .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
+        .replace(/&amp;/g, "&").replace(/&quot;/g, '"')
+        .replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, "<")
+        .replace(/&gt;/g, ">").replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
+        .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)));
+      const escapedDomain = domain.toLowerCase().replace(/\./g, "\\.");
+      const domainPattern = new RegExp("(^|[^a-z0-9.-])" + escapedDomain + "([^a-z0-9.-]|$)", "i");
+      const results = [...xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi)].map(match => {
+        const block = match[1];
+        const field = name => {
+          const found = block.match(new RegExp("<(?:[\\w.-]+:)?" + name + "\\b[^>]*>([\\s\\S]*?)<\\/(?:[\\w.-]+:)?" + name + "\\s*>", "i"));
+          return found ? decode(found[1].replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim() : "";
+        };
+        return { title: field("title"), url: field("link"), published_at: field("pubDate"), description: field("description") };
+      }).filter(item => domainPattern.test([item.title, item.description].join(" "))).slice(0, 8)
+        .map(item => ({
+          title: String(item.title || "CISA cybersecurity advisory").slice(0, 240),
+          url: safePublicHttpUrl(item.url),
+          publisher: "U.S. Cybersecurity and Infrastructure Security Agency (CISA)",
+          published_at: String(item.published_at || "").slice(0, 80),
+          evidence_type: "government_advisory",
+          verification: "Official government advisory; exact domain mention only",
+          assessment: "A domain mention in an advisory does not establish that this organization was breached or compromised."
+        })).filter(item => item.url);
+      return {
+        status: results.length ? "available" : "no_match",
+        source: "CISA official cybersecurity advisories RSS",
+        result_count: results.length,
+        results,
+        provider_status: [{ name: "CISA official advisories", status: results.length ? "results" : "no_match", result_count: results.length,
+          detail: results.length ? results.length + " advisory mention(s) matched the exact domain" : "Feed responded; no exact domain mention found in the current advisory feed" }],
+        note: "Government advisories are defensive alerts, not breach confirmations. A domain mention is shown as a lead only; it does not prove that the domain owner was affected."
+      };
+    } catch (error) {
+      return { status: "unavailable", source: "CISA official cybersecurity advisories RSS", result_count: 0, results: [],
+        provider_status: [{ name: "CISA official advisories", status: "unavailable", result_count: 0, detail: error?.name === "TimeoutError" ? "CISA feed timed out" : String(error?.message || "Feed unavailable").slice(0, 120) }],
+        diagnostics: ["CISA official advisory feed could not be checked."],
+        note: "The official advisory source was unavailable; no conclusion can be drawn."
+      };
+    }
+  })();
+  publicBreachDisclosureCache.set(cacheKey, { promise: pending, expiresAt: now + 20000 });
+  const result = await pending;
+  publicBreachDisclosureCache.set(cacheKey, { value: result, expiresAt: Date.now() + (result.status === "unavailable" ? 60000 : 15 * 60 * 1000) });
+  return result;
 }
 
 async function searchPublicBreachDisclosures(domain) {

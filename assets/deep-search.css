@@ -178,3 +178,10 @@
 .deep-news-provider-state[data-status="unavailable"]{color:var(--med)}
 .deep-news-provider-detail{grid-column:1/-1;color:var(--muted);font-size:11px;overflow-wrap:anywhere}
 @media(max-width:520px){.deep-news-provider-row{grid-template-columns:1fr}.deep-news-provider-state{text-align:left}}
+
+
+/* Official government incident/advisory evidence */
+.deep-search-page #official-incidents{border-color:rgba(76,201,240,.34)}
+.deep-search-page #official-incidents .deep-news-provider-state[data-status="results"]{color:var(--signal)}
+.deep-search-page #official-incidents li{padding:8px 0;border-bottom:1px solid rgba(140,170,195,.12)}
+.deep-search-page #official-incidents li a{font-weight:600}
