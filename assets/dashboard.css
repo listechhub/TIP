@@ -390,3 +390,43 @@ body.home-dashboard>footer{
 .home-dashboard .workspace-rail-card:hover{transform:translateY(-4px);border-color:rgba(76,201,240,.72);box-shadow:0 16px 38px rgba(0,0,0,.3),0 0 24px rgba(76,201,240,.1)}
 @keyframes tip-ambient-pulse{0%,100%{opacity:.55;transform:scale(.94)}50%{opacity:1;transform:scale(1.06)}}
 @media(prefers-reduced-motion:reduce){.home-dashboard .home-hero.simple-hero:after{animation:none}}
+
+
+/* Input-first workspace states shared by the home quick lookup. */
+.home-dashboard.home-idle .dashboard-workspace-rail,
+.home-dashboard.home-idle .simple-about,
+.home-dashboard.home-idle .simple-disclaimer,
+.home-dashboard.home-idle footer,
+.home-dashboard.home-inspecting .dashboard-workspace-rail,
+.home-dashboard.home-inspecting .simple-about,
+.home-dashboard.home-inspecting .simple-disclaimer,
+.home-dashboard.home-inspecting footer,
+.home-dashboard.home-report .dashboard-workspace-rail,
+.home-dashboard.home-report .simple-about,
+.home-dashboard.home-report .simple-disclaimer,
+.home-dashboard.home-report footer{display:none!important}
+.home-dashboard.home-idle .home-hero.simple-hero{grid-template-columns:minmax(0,1fr);max-width:900px;margin-inline:auto}
+.home-dashboard.home-idle .home-hero-copy{max-width:850px;margin-inline:auto}
+.home-dashboard.home-idle .simple-intro{display:none}
+.home-dashboard.home-inspecting .home-hero-copy>:not(#dashboard-inspection-progress){display:none!important}
+.home-dashboard.home-inspecting .home-hero.simple-hero{display:block;max-width:900px;margin-inline:auto;min-height:62vh;align-content:center}
+.home-dashboard.home-report .home-hero-copy>:not(#dashboard-quick-results){display:none!important}
+.home-dashboard.home-report .home-hero.simple-hero{display:block;max-width:1000px;margin-inline:auto;padding-top:34px}
+.home-dashboard.home-report .dashboard-quick-results{max-width:100%;margin-top:0}
+.dashboard-inspection-progress{max-width:760px;margin:24px auto;padding:30px 22px;text-align:center;border:1px solid rgba(76,201,240,.3);border-radius:18px;background:linear-gradient(145deg,rgba(15,39,61,.97),rgba(7,17,31,.98));box-shadow:0 20px 55px rgba(0,0,0,.3)}
+.dashboard-inspection-progress[hidden]{display:none!important}
+.dashboard-inspection-progress h2{margin:8px 0;color:var(--text);font-size:23px}
+.dashboard-inspection-progress>p:not(.eyebrow){color:var(--muted);font-size:13px}
+.dashboard-inspection-progress>small{display:block;margin-top:13px;color:var(--dim);font-size:10px}
+.dashboard-inspection-orbit{position:relative;width:76px;height:76px;margin:0 auto 15px;border:1px solid rgba(76,201,240,.35);border-radius:50%;background:radial-gradient(circle,rgba(76,201,240,.13),transparent 68%)}
+.dashboard-inspection-orbit:before,.dashboard-inspection-orbit:after{content:"";position:absolute;inset:10px;border:1px solid rgba(76,201,240,.24);border-radius:50%}
+.dashboard-inspection-orbit:after{inset:23px;border-color:rgba(139,124,255,.4)}
+.dashboard-inspection-orbit span{position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 0deg,transparent 0 72%,rgba(76,201,240,.38) 100%);animation:dashboard-orbit 1.8s linear infinite}
+.dashboard-inspection-orbit i{position:absolute;top:12px;right:15px;width:6px;height:6px;border-radius:50%;background:#5cf0b4;box-shadow:0 0 12px #5cf0b4}
+.dashboard-inspection-track{height:4px;max-width:420px;margin:17px auto 0;overflow:hidden;border-radius:9px;background:rgba(255,255,255,.08)}
+.dashboard-inspection-track span{display:block;width:38%;height:100%;border-radius:9px;background:linear-gradient(90deg,var(--signal),#8b7cff);animation:dashboard-scan 1.35s ease-in-out infinite alternate}
+.dashboard-new-lookup{padding:10px 13px;border:1px solid rgba(76,201,240,.42);border-radius:8px;background:rgba(76,201,240,.08);color:#9de9fa;font-size:12px;font-weight:700;cursor:pointer}
+.dashboard-new-lookup:hover{background:rgba(76,201,240,.16)}
+@keyframes dashboard-orbit{to{transform:rotate(360deg)}}
+@keyframes dashboard-scan{from{transform:translateX(-10%)}to{transform:translateX(180%)}}
+@media(prefers-reduced-motion:reduce){.dashboard-inspection-orbit span,.dashboard-inspection-track span{animation:none}}
