@@ -111,9 +111,11 @@ This is a community investigation tool, not a production-certified security serv
 
 ## Single-input unified analysis
 
-The main search accepts one IPv4/IPv6 address, domain, or HTTP/HTTPS URL. The Cloudflare Worker detects the indicator type and queries applicable configured threat-intelligence providers. The frontend also runs DNS and RDAP enrichment for the relevant host. For domain and URL indicators, it runs DNS, TLS, security-header and passive discovery checks through the same Cloudflare Worker and consolidates the evidence into one investigation report. IP indicators receive applicable IP reputation and infrastructure checks; domain DNS inspection is not run for IP-only indicators.
+The Dashboard is a quick-check workspace for public IPv4/IPv6 addresses, domains, HTTP/HTTPS URLs and MD5/SHA-1/SHA-256 file hashes. It queries the applicable reputation providers and shows a concise result; it does not run the full DNS or infrastructure inspection.
 
-Not configured, unavailable, no match, and not run are distinct outcomes and must not be treated as a clean verdict. MD5, SHA-1 and SHA-256 inputs query existing VirusTotal, MalwareBazaar and CIRCL Hashlookup metadata only; files are never uploaded, downloaded or executed. A hash match or no-match is not a safety verdict.
+The Analysis Console is the detailed investigation workspace. For applicable domain and URL indicators it runs DNS, RDAP, TLS, HTTP security-header and passive discovery checks, then organizes the returned evidence into the analysis report. IP indicators receive applicable IP reputation and infrastructure checks; domain-only DNS checks are not shown for IP-only indicators. File hashes use existing VirusTotal, MalwareBazaar and CIRCL Hashlookup metadata only; files are never uploaded, downloaded or executed.
+
+Not configured, unavailable, no match, not run and not applicable are distinct outcomes and must not be treated as a clean verdict. A hash match or no-match is not a safety verdict.
 
 
 ## Retired Global Threat Map
