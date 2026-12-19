@@ -15,21 +15,21 @@
 <link rel="stylesheet" href="assets/theme.css?v=live-20261205-1">
   <link rel="icon" type="image/svg+xml" href="assets/assets_logo.svg">
   <link rel="stylesheet" href="assets/assets_modern.css?v=nav-rail-20261208-1">
-<link rel="stylesheet" href="assets/report.css?v=dynamic-workspace-20261219-1">
+<link rel="stylesheet" href="assets/report.css?v=indicator-layout-20261219-2">
   <link rel="stylesheet" href="assets/premium.css?v=shared-motion-20261218-2">
   <script defer src="assets/motion.js?v=shared-motion-20261218-3"></script>
   <script src="config.js"></script>
   <script defer src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-  <script defer src="assets/app.js?v=dynamic-workspace-20261219-1"></script>
+  <script defer src="assets/app.js?v=indicator-layout-20261219-2"></script>
   <script defer src="assets/live.js?v=1"></script>
   <script defer src="assets/dns.js?v=security-completion-20261206-1"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
   <script defer src="assets/geomap.js?v=3"></script>
   
-  <script defer src="assets/scopes.js?v=file-scope-20261219-1"></script>
+  <script defer src="assets/scopes.js?v=indicator-layout-20261219-2"></script>
 <script defer src="assets/theme.js?v=live-20261205-1"></script>
-<script defer src="assets/report.js?v=file-scope-20261219-1"></script>
-<script defer src="assets/risk-score.js?v=file-scope-20261219-1"></script>
+<script defer src="assets/report.js?v=indicator-layout-20261219-2"></script>
+<script defer src="assets/risk-score.js?v=indicator-layout-20261219-2"></script>
 
 </head>
 <body class="analysis-page">
@@ -127,7 +127,7 @@
       </div>
     </section>
     <section id="results" class="results" hidden>
-      <div class="results-heading"><div><p class="eyebrow">Analysis report</p><h2 id="result-title">Indicator</h2></div><span id="result-kind" class="pill"></span></div>
+      <div class="results-heading"><div><p class="eyebrow">Analysis report</p><h2 id="result-title">Indicator</h2></div><div class="results-heading-actions"><span id="result-kind" class="pill"></span><button id="new-investigation-top" type="button" class="secondary-button">＋ New investigation</button></div></div>
       <div id="scope-report-overview" class="scope-report-overview" aria-live="polite"></div>
       <section id="scope-domain-discovery" class="domain-discovery-panel" hidden aria-live="polite">
         <div class="dashboard-heading"><div><p class="eyebrow">Passive asset correlation</p><h3>Domain discovery &amp; related names</h3></div><span class="local-note">Certificate Transparency leads</span></div>
