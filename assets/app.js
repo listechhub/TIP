@@ -331,37 +331,76 @@
     const details = document.querySelector("#file-hash-details");
     if (!statusNode || !details) return;
     details.replaceChildren();
-    const source = (data.sources || []).find(item => item.name === "MalwareBazaar");
-    const status = source?.status || (source?.error ? "unavailable" : "unknown");
-    statusNode.textContent = status === "available" ? "KNOWN MALWARE RECORD" : status === "no_match" ? "NO MATCH FOUND" : status === "not_configured" ? "NOT CONFIGURED" : "SOURCE UNAVAILABLE";
-    statusNode.dataset.status = status;
-    const record = Array.isArray(source?.results) ? source.results[0] : null;
-    if (!record) {
-      const note = document.createElement("p");
-      note.className = "file-hash-empty";
-      note.textContent = source?.error || source?.summary || "No file metadata was returned by MalwareBazaar.";
-      details.append(note);
-      return;
-    }
-    const fields = [
-      ["File name", record.fileName], ["File type", record.fileType], ["File size", record.fileSize],
-      ["Malware family / signature", record.signature], ["First seen (UTC)", record.firstSeen],
-      ["Last seen (UTC)", record.lastSeen], ["Reporter", record.reporter], ["Delivery method", record.deliveryMethod],
-      ["MD5", record.md5], ["SHA-1", record.sha1], ["SHA-256", record.sha256]
-    ];
-    fields.forEach(([labelText, valueText]) => {
-      if (valueText === null || valueText === undefined || valueText === "") return;
-      const line = document.createElement("div"); line.className = "file-hash-field";
-      const label = document.createElement("span"); label.textContent = labelText;
-      const value = document.createElement("strong"); value.textContent = String(valueText);
-      line.append(label, value); details.append(line);
+    const sources = ["MalwareBazaar", "CIRCL Hashlookup"].map(name =>
+      (data.sources || []).find(item => item.name === name) || { name, status: "unavailable", error: "No response was returned by this source." }
+    );
+    const matched = sources.filter(source => source.status === "available").length;
+    const checked = sources.filter(source => ["available", "no_match"].includes(source.status)).length;
+    statusNode.textContent = checked + "/2 SOURCES RESPONDED · " + matched + " MATCHES";
+    statusNode.dataset.status = matched ? "available" : checked === 2 ? "no_match" : "unavailable";
+
+    sources.forEach(source => {
+      const card = document.createElement("section");
+      card.className = "file-hash-source file-hash-source-" + (source.name === "CIRCL Hashlookup" ? "circl" : "malwarebazaar");
+      const heading = document.createElement("div");
+      heading.className = "file-hash-source-heading";
+      const title = document.createElement("h4");
+      title.textContent = source.name;
+      const badge = document.createElement("span");
+      badge.className = "file-hash-status";
+      badge.dataset.status = source.status || "unavailable";
+      badge.textContent = source.status === "available"
+        ? (source.name === "MalwareBazaar" ? "MALWARE SAMPLE MATCH" : "KNOWN-FILE MATCH")
+        : source.status === "no_match" ? "NO MATCH"
+        : source.status === "invalid_input" ? "INVALID HASH"
+        : source.status === "not_configured" ? "NOT CONFIGURED" : "UNAVAILABLE";
+      heading.append(title, badge);
+      card.append(heading);
+      const record = Array.isArray(source.results) ? source.results[0] : null;
+      if (!record) {
+        const note = document.createElement("p");
+        note.className = "file-hash-empty";
+        note.textContent = source.error || source.summary || "No file metadata was returned.";
+        card.append(note);
+        details.append(card);
+        return;
+      }
+      const grid = document.createElement("div");
+      grid.className = "file-hash-fields";
+      const fields = source.name === "MalwareBazaar" ? [
+        ["File name", record.fileName], ["File type", record.fileType], ["File size", record.fileSize],
+        ["Malware family / signature", record.signature], ["First seen (UTC)", record.firstSeen],
+        ["Last seen (UTC)", record.lastSeen], ["Reporter", record.reporter], ["Delivery method", record.deliveryMethod],
+        ["MD5", record.md5], ["SHA-1", record.sha1], ["SHA-256", record.sha256]
+      ] : [
+        ["File name", record.fileName], ["File size", record.fileSize], ["MIME type", record.mimetype],
+        ["Source dataset", record.source], ["Database", record.database], ["CIRCL trust context", record.trust],
+        ["Product", record.productName], ["Product version", record.productVersion],
+        ["Operating system", record.operatingSystem], ["OS version", record.operatingSystemVersion],
+        ["MD5", record.md5], ["SHA-1", record.sha1], ["SHA-256", record.sha256], ["SHA-512", record.sha512]
+      ];
+      fields.forEach(([labelText, valueText]) => {
+        if (valueText === null || valueText === undefined || valueText === "") return;
+        const line = document.createElement("div"); line.className = "file-hash-field";
+        const label = document.createElement("span"); label.textContent = labelText;
+        const value = document.createElement("strong"); value.textContent = String(valueText);
+        line.append(label, value); grid.append(line);
+      });
+      card.append(grid);
+      if (source.name === "MalwareBazaar" && Array.isArray(record.tags) && record.tags.length) {
+        const tagLine = document.createElement("div"); tagLine.className = "file-hash-tags";
+        const label = document.createElement("span"); label.textContent = "Malware tags"; tagLine.append(label);
+        record.tags.forEach(tag => { const chip = document.createElement("span"); chip.className = "file-hash-tag"; chip.textContent = String(tag); tagLine.append(chip); });
+        card.append(tagLine);
+      }
+      if (source.name === "CIRCL Hashlookup") {
+        const note = document.createElement("p");
+        note.className = "file-hash-source-note";
+        note.textContent = "CIRCL identifies files present in its reference datasets. A match or trust value is contextual metadata, not proof that a file is safe.";
+        card.append(note);
+      }
+      details.append(card);
     });
-    if (Array.isArray(record.tags) && record.tags.length) {
-      const tagLine = document.createElement("div"); tagLine.className = "file-hash-tags";
-      const label = document.createElement("span"); label.textContent = "Tags"; tagLine.append(label);
-      record.tags.forEach(tag => { const chip = document.createElement("span"); chip.className = "file-hash-tag"; chip.textContent = String(tag); tagLine.append(chip); });
-      details.append(tagLine);
-    }
   }
 
   function render(data) {
