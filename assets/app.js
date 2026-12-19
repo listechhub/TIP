@@ -425,13 +425,13 @@
         if (valueText === null || valueText === undefined || valueText === "") return;
         if (labelText === "Operating system" && typeof valueText === "object") {
           valueText = valueText.OpSystemName || valueText.Name || valueText.name || valueText.CodeName || valueText.Code || "";
+        }
         if (labelText === "File size") valueText = formatFileSize(valueText);
         if (typeof valueText === "object") return;
-          const line = document.createElement("div"); line.className = "file-hash-field";
-          const label = document.createElement("span"); label.textContent = labelText;
-          const value = document.createElement("strong"); value.textContent = String(valueText);
-          line.append(label, value); grid.append(line);
-        }
+        const line = document.createElement("div"); line.className = "file-hash-field";
+        const label = document.createElement("span"); label.textContent = labelText;
+        const value = document.createElement("strong"); value.textContent = String(valueText);
+        line.append(label, value); grid.append(line);
       });
       card.append(grid);
       if (source.name === "MalwareBazaar" && Array.isArray(record.tags) && record.tags.length) {
