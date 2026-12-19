@@ -38,15 +38,22 @@
   if (requestedIndicator) input.value = requestedIndicator.trim().slice(0, 2048);
 
   document.querySelector("#print-report").addEventListener("click", () => window.print());
-  document.querySelector("#new-investigation").addEventListener("click", () => {
+  function startNewInvestigation() {
     results.hidden = true;
     hideAnalysisProgress();
     message.textContent = "";
     input.value = "";
+    button.disabled = false;
+    button.innerHTML = 'Run deep analysis';
     setWorkspaceState("idle");
-    input.focus({ preventScroll: true });
-    document.querySelector("#lookup-form").scrollIntoView({ behavior: "smooth", block: "center" });
-  });
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    window.setTimeout(() => {
+      input.focus({ preventScroll: true });
+      form.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 80);
+  }
+  document.querySelector("#new-investigation").addEventListener("click", startNewInvestigation);
+  document.querySelector("#new-investigation-top").addEventListener("click", startNewInvestigation);
   document.querySelector("#save-indicator").addEventListener("click", saveCurrentIndicator);
   document.querySelector("#saved-filter").addEventListener("input", renderSavedIndicators);
   document.querySelector("#export-json").addEventListener("click", () => exportSaved("json"));
