@@ -8,7 +8,7 @@ A unified threat-intelligence investigation workspace. Each indicator is organiz
 
 ## Current capabilities
 
-- Indicator lookup for public IPv4/IPv6 addresses, domains and HTTP/HTTPS URLs.
+- Indicator lookup for public IPv4/IPv6 addresses, domains, HTTP/HTTPS URLs and MD5/SHA-1/SHA-256 file hashes (hash-only metadata lookups; no file uploads).
 - Reputation context from VirusTotal, AlienVault OTX, AbuseIPDB, urlscan.io, abuse.ch URLhaus and abuse.ch ThreatFox (where supported/configured; provider keys are optional and depend on each provider's current free-tier terms and quotas).
 - DNS A, AAAA, MX, NS, TXT, SOA, CAA, DS and DNSKEY lookups through Cloudflare DNS-over-HTTPS.
 - SPF and DMARC presence checks, plus DKIM TXT checks for selectors supplied by the operator.
@@ -24,6 +24,7 @@ A unified threat-intelligence investigation workspace. Each indicator is organiz
 
 - `index.html`, `analysis.html`, `config.js`, `assets/`: GitHub Pages frontend.
 - `worker/`: Cloudflare Worker API and DNS inspection engine.
+- `.github/workflows/`: Worker deployment, GitHub Pages deployment and root-site synchronization automation.
 
 ## Frontend deployment
 
@@ -41,7 +42,7 @@ window.TIP_CONFIG = {
 
 ## Cloudflare Worker deployment
 
-The Worker configuration is in `worker/wrangler.toml`; deployed Worker name is `tip`.
+The Worker configuration is in `worker/wrangler.toml`; the deployed Cloudflare Worker script name is `tip` (the API health response identifies the service as `tip-threat-api`).
 
 For Cloudflare Workers Builds:
 
@@ -112,8 +113,12 @@ This is a community investigation tool, not a production-certified security serv
 
 The main search accepts one IPv4/IPv6 address, domain, or HTTP/HTTPS URL. The Cloudflare Worker detects the indicator type and queries applicable configured threat-intelligence providers. The frontend also runs DNS and RDAP enrichment for the relevant host. For domain and URL indicators, it runs DNS, TLS, security-header and passive discovery checks through the same Cloudflare Worker and consolidates the evidence into one investigation report. IP indicators receive applicable IP reputation and infrastructure checks; domain DNS inspection is not run for IP-only indicators.
 
-Not configured, unavailable, no match, and not run are distinct outcomes and must not be treated as a clean verdict. File-hash analysis is not currently implemented.
+Not configured, unavailable, no match, and not run are distinct outcomes and must not be treated as a clean verdict. MD5, SHA-1 and SHA-256 inputs query existing VirusTotal, MalwareBazaar and CIRCL Hashlookup metadata only; files are never uploaded, downloaded or executed. A hash match or no-match is not a safety verdict.
 
+
+## Retired Global Threat Map
+
+The Global Threat Map, scheduled collector, D1 storage, migrations and related dashboard code have been retired. The current Worker has no D1 binding or Global Threat Map cron trigger. No global collection job is part of this deployment.
 
 ## Deep Search public-source integrations
 
