@@ -612,3 +612,22 @@
 @media(prefers-reduced-motion:reduce){
   .analysis-page.workspace-idle .hero,.analysis-page.workspace-report #results { scroll-behavior:auto; }
 }
+
+
+/* Indicator-specific visibility must win over legacy single-page display rules. */
+.analysis-page.workspace-report #results > [hidden],
+.analysis-page #results > [hidden] {
+  display: none !important;
+  visibility: hidden !important;
+}
+.analysis-page .results-heading-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.analysis-page #new-investigation-top { white-space: nowrap; }
+@media(max-width:640px) {
+  .analysis-page .results-heading-actions { width:100%; justify-content:space-between; }
+}
