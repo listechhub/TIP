@@ -175,6 +175,21 @@
       section.append(diagnostics);
     }
     if (section.id === "public-disclosures") {
+      const providerChecks = Array.isArray(data.provider_status) ? data.provider_status : [];
+      if (providerChecks.length) {
+        const checks = el("div", "deep-news-provider-checks");
+        checks.append(el("strong", "deep-news-provider-heading", "News source checks"));
+        providerChecks.forEach(provider => {
+          const row = el("div", "deep-news-provider-row");
+          const name = el("span", "deep-news-provider-name", provider.name || "News provider");
+          const state = el("span", "deep-news-provider-state", provider.status === "results" ? "LEADS FOUND" : provider.status === "no_match" ? "RESPONDED · NO MATCH" : "UNAVAILABLE");
+          state.dataset.status = provider.status || "unavailable";
+          const detail = el("small", "deep-news-provider-detail", provider.detail || "");
+          row.append(name, state, detail);
+          checks.append(row);
+        });
+        section.append(checks);
+      }
       const results = Array.isArray(data.results) ? data.results : [];
       section.append(el("p", "deep-source", "Public reporting leads: " + results.length + " · Search window: " + (data.query_window || "not specified")));
       if (results.length) {
