@@ -15,12 +15,12 @@
 <link rel="stylesheet" href="assets/theme.css?v=live-20261205-1">
   <link rel="icon" type="image/svg+xml" href="assets/assets_logo.svg">
   <link rel="stylesheet" href="assets/assets_modern.css?v=nav-rail-20261208-1">
-<link rel="stylesheet" href="assets/report.css?v=circl-dual-hash-20261219-1">
+<link rel="stylesheet" href="assets/report.css?v=file-verdict-20261219-1">
   <link rel="stylesheet" href="assets/premium.css?v=shared-motion-20261218-2">
   <script defer src="assets/motion.js?v=shared-motion-20261218-3"></script>
   <script src="config.js"></script>
   <script defer src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-  <script defer src="assets/app.js?v=circl-dual-hash-20261219-1"></script>
+  <script defer src="assets/app.js?v=file-verdict-20261219-1"></script>
   <script defer src="assets/live.js?v=1"></script>
   <script defer src="assets/dns.js?v=security-completion-20261206-1"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
@@ -137,6 +137,10 @@
       <section id="scope-file-hash" class="file-hash-panel" hidden aria-live="polite">
         <div class="dashboard-heading"><div><p class="eyebrow">MalwareBazaar · CIRCL Hashlookup</p><h3>File hash intelligence</h3></div><span id="file-hash-status" class="file-hash-status" data-status="unknown">Waiting for lookup</span></div>
         <p class="file-hash-intro">Hash-only intelligence from MalwareBazaar and CIRCL Hashlookup. TIP retrieves public metadata only; it does not upload, download or execute files.</p>
+        <section id="file-hash-verdict" class="file-hash-verdict" data-state="unknown" aria-live="polite" aria-atomic="true" hidden>
+          <span class="file-hash-verdict-icon" aria-hidden="true">!</span>
+          <div><strong data-verdict-title>VERDICT PENDING</strong><p data-verdict-message>Waiting for file-intelligence results.</p></div>
+        </section>
         <div id="file-hash-details" class="file-hash-details"></div>
         <p class="file-hash-disclaimer">A MalwareBazaar match indicates a known malware sample. A CIRCL match identifies a file in reference datasets; neither a CIRCL match nor a no-match result proves that a file is safe or malicious.</p>
       </section>
