@@ -546,3 +546,20 @@
 .file-hash-source-circl .file-hash-status[data-status="available"]{color:#8be1f5;border-color:rgba(76,201,240,.42);background:rgba(76,201,240,.09)}
 .file-hash-source .file-hash-empty{margin-top:8px}
 @media(max-width:700px){.file-hash-fields{grid-template-columns:1fr}}
+
+
+/* Unified file reputation verdict: distinct threat evidence and file identification states. */
+.file-hash-verdict{display:flex;align-items:flex-start;gap:14px;margin:16px 0 18px;padding:17px 18px;border:1px solid rgba(148,163,184,.28);border-left:4px solid #94a3b8;border-radius:13px;background:rgba(100,116,139,.09)}
+.file-hash-verdict-icon{display:grid;place-items:center;flex:0 0 34px;width:34px;height:34px;border:1px solid currentColor;border-radius:50%;font:800 18px var(--mono,monospace)}
+.file-hash-verdict strong{display:block;margin:1px 0 6px;font:800 13px var(--grotesk);letter-spacing:.075em}
+.file-hash-verdict p{margin:0;color:var(--muted);font-size:12px;line-height:1.65}
+.file-hash-verdict[data-state="malicious"]{color:#ff6878;border-color:rgba(255,93,108,.5);background:linear-gradient(105deg,rgba(255,55,78,.16),rgba(35,12,24,.32))}
+.file-hash-verdict[data-state="known"]{color:#67d9f3;border-color:rgba(76,201,240,.48);background:linear-gradient(105deg,rgba(76,201,240,.13),rgba(5,22,36,.36))}
+.file-hash-verdict[data-state="clear"]{color:#f4c56a;border-color:rgba(244,197,106,.45);background:linear-gradient(105deg,rgba(244,197,106,.12),rgba(34,25,10,.3))}
+.file-hash-verdict[data-state="partial"]{color:#f4c56a;border-color:rgba(244,197,106,.4);background:rgba(244,197,106,.08)}
+.file-hash-verdict[data-state="unknown"]{color:#aab7c8;border-color:rgba(148,163,184,.28);background:rgba(100,116,139,.08)}
+.file-hash-verdict.verdict-pop{animation:fileVerdictReveal .55s ease-out both}
+.file-hash-verdict[data-state="malicious"] .file-hash-verdict-icon{animation:malwarePulse 1.8s ease-in-out 2}
+@keyframes fileVerdictReveal{from{opacity:.35;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
+@keyframes malwarePulse{0%,100%{box-shadow:0 0 0 0 rgba(255,93,108,0)}50%{box-shadow:0 0 0 7px rgba(255,93,108,.12)}}
+@media(prefers-reduced-motion:reduce){.file-hash-verdict.verdict-pop,.file-hash-verdict[data-state="malicious"] .file-hash-verdict-icon{animation:none}}
