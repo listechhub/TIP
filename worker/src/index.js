@@ -5,6 +5,7 @@ const nvdCandidateCache = new Map();
 const publicBreachDisclosureCache = new Map();
 const malwareBazaarCache = new Map();
 const circlHashlookupCache = new Map();
+const virusTotalHashCache = new Map();
 let cisaKevCache = null;
 let cisaKevFetchedAt = 0;
 
@@ -25,7 +26,7 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname === "/api/health" && request.method === "GET") {
-      return json({ ok: true, service: "tip-threat-api", version: "2026-12-08-archive-diagnostics-v19", time: new Date().toISOString() }, 200, headers);
+      return json({ ok: true, service: "tip-threat-api", version: "2026-12-19-virustotal-hash-v1", time: new Date().toISOString() }, 200, headers);
     }
     if (url.pathname === "/api/deepsearch" && request.method === "POST") {
       if (origin !== allowed) return json({ error: "Origin not allowed" }, 403, headers);
@@ -251,8 +252,10 @@ export default {
       // The browser requests /api/domain-discovery after the primary report is rendered.
       const sources = await queryThreatProviders(type, lookupIndicator, env);
       const malwareSource = type === "hash" ? sources.find(source => source.name === "MalwareBazaar") : null;
+      const virusTotalHash = type === "hash" ? sources.find(source => source.name === "VirusTotal") : null;
+      const virusTotalStats = virusTotalHash?.metrics || {};
       const riskAssessment = type === "hash"
-        ? { score: null, level: malwareSource?.status === "available" ? "Known malware record" : malwareSource?.status === "no_match" ? "No MalwareBazaar match" : "Insufficient data", status: malwareSource?.status || "unavailable", confidence: "Source evidence only", explanation: "MalwareBazaar reports known malware samples; CIRCL Hashlookup provides known-file context. Neither a CIRCL match nor a missing record establishes that a file is safe or malicious." }
+        ? { score: null, level: malwareSource?.status === "available" || Number(virusTotalStats.malicious) > 0 ? "Malware evidence returned" : Number(virusTotalStats.suspicious) > 0 ? "Suspicious detections returned" : "Insufficient evidence for a safety verdict", status: "file_intelligence_only", confidence: "Source evidence only", explanation: "VirusTotal provides multi-engine file detections, MalwareBazaar identifies known malware samples, and CIRCL Hashlookup provides known-file context. No match or zero detections does not establish that a file is safe." }
         : calculateReputationRisk(sources);
       // Store only positive provider observations; the lookup response is not delayed by D1 write errors.
       return json({
@@ -1432,6 +1435,73 @@ function buildThreatCorrelation(domain, sources) {
   };
 }
 
+async function checkVirusTotalHash(hash, key) {
+  if (!key) return { name: "VirusTotal", status: "not_configured", summary: "Add VIRUSTOTAL_API_KEY as a Cloudflare Worker secret to enable hash report lookups." };
+  if (![32, 40, 64].includes(hash.length) || !/^[a-f0-9]+$/i.test(hash)) {
+    return { name: "VirusTotal", status: "invalid_input", error: "VirusTotal supports MD5, SHA-1 and SHA-256 hashes only." };
+  }
+  const cached = virusTotalHashCache.get(hash);
+  if (cached && cached.expiresAt > Date.now()) return cached.value;
+  try {
+    const response = await fetch("https://www.virustotal.com/api/v3/files/" + encodeURIComponent(hash), {
+      method: "GET",
+      headers: { "x-apikey": key, "accept": "application/json" },
+      signal: AbortSignal.timeout(9000)
+    });
+    let payload = {};
+    try { payload = await response.json(); } catch {}
+    if (response.status === 404 || (response.status === 400 && payload.error?.code === "NotAvailableYet")) {
+      const result = { name: "VirusTotal", status: "no_match", metrics: { malicious: 0, suspicious: 0, total: 0 }, results: [], summary: "VirusTotal has no existing file report for this hash. TIP does not upload or submit the file." };
+      if (virusTotalHashCache.size > 300) virusTotalHashCache.clear();
+      virusTotalHashCache.set(hash, { value: result, expiresAt: Date.now() + 5 * 60 * 1000 });
+      return result;
+    }
+    if (!response.ok) {
+      const message = response.status === 401 || response.status === 403 ? "VirusTotal rejected the API key or its permissions." :
+        response.status === 429 ? "VirusTotal API quota or rate limit was reached." :
+        "VirusTotal returned HTTP " + response.status + ".";
+      return { name: "VirusTotal", status: "unavailable", error: message };
+    }
+    const attributes = payload.data?.attributes;
+    if (!attributes || typeof attributes !== "object") {
+      return { name: "VirusTotal", status: "unavailable", error: "VirusTotal returned an incomplete file report." };
+    }
+    const stats = attributes.last_analysis_stats || {};
+    const count = key => Math.max(0, Number(stats[key]) || 0);
+    const total = ["malicious", "suspicious", "harmless", "undetected", "timeout", "confirmed-timeout", "failure", "type-unsupported"].reduce((sum, key) => sum + count(key), 0);
+    const engineResults = Object.entries(attributes.last_analysis_results || {})
+      .filter(([, item]) => item && ["malicious", "suspicious"].includes(String(item.category || "").toLowerCase()))
+      .slice(0, 15)
+      .map(([engine, item]) => ({
+        engine: String(engine).slice(0, 80),
+        category: String(item.category || "").slice(0, 30),
+        result: item.result == null ? null : String(item.result).slice(0, 120)
+      }));
+    const cleanText = (value, max = 180) => value == null ? null : String(value).slice(0, max);
+    const record = {
+      md5: cleanText(attributes.md5, 64), sha1: cleanText(attributes.sha1, 64), sha256: cleanText(attributes.sha256, 64),
+      fileName: cleanText(attributes.meaningful_name || (Array.isArray(attributes.names) ? attributes.names[0] : null)),
+      size: Number.isFinite(Number(attributes.size)) ? Number(attributes.size) : null,
+      typeDescription: cleanText(attributes.type_description, 100),
+      firstSeen: Number.isFinite(Number(attributes.first_submission_date)) ? Number(attributes.first_submission_date) : null,
+      lastAnalysisDate: Number.isFinite(Number(attributes.last_analysis_date)) ? Number(attributes.last_analysis_date) : null,
+      reputation: Number.isFinite(Number(attributes.reputation)) ? Number(attributes.reputation) : null,
+      detections: engineResults,
+      reportUrl: "https://www.virustotal.com/gui/file/" + encodeURIComponent(hash)
+    };
+    const metrics = { malicious: count("malicious"), suspicious: count("suspicious"), harmless: count("harmless"), undetected: count("undetected"), total, enginesWithDetections: engineResults.length };
+    const result = {
+      name: "VirusTotal", status: "available", metrics, results: [record],
+      summary: metrics.malicious + " malicious and " + metrics.suspicious + " suspicious detection(s) across " + total + " reported engine result(s)."
+    };
+    if (virusTotalHashCache.size > 300) virusTotalHashCache.clear();
+    virusTotalHashCache.set(hash, { value: result, expiresAt: Date.now() + 10 * 60 * 1000 });
+    return result;
+  } catch (error) {
+    return { name: "VirusTotal", status: "unavailable", error: error?.name === "TimeoutError" ? "VirusTotal hash lookup timed out." : "Could not contact VirusTotal." };
+  }
+}
+
 async function checkMalwareBazaar(hash, key) {
   if (!key) return { name: "MalwareBazaar", status: "not_configured", summary: "The existing abuse.ch Auth-Key is not configured as a Cloudflare Worker secret." };
   const cached = malwareBazaarCache.get(hash);
@@ -1536,6 +1606,7 @@ async function checkCIRCLHashlookup(hash) {
 async function queryThreatProviders(type, indicator, env) {
   const abuseKey = env.ABUSECH_API_KEY || env.ABUSE_CH_API_KEY || env.ABUSECH_AUTH_KEY;
   if (type === "hash") return Promise.all([
+    checkVirusTotalHash(indicator, env.VIRUSTOTAL_API_KEY),
     checkMalwareBazaar(indicator, abuseKey),
     checkCIRCLHashlookup(indicator)
   ]);
