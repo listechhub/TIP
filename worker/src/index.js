@@ -1519,7 +1519,7 @@ async function checkCIRCLHashlookup(hash) {
       trust: cleanText(item["hashlookup:trust"], 20),
       productName: cleanText(product.ProductName),
       productVersion: cleanText(product.ProductVersion, 80),
-      operatingSystem: cleanText(operatingSystem.OpSystemName || operatingSystem, 100),
+      operatingSystem: cleanText(operatingSystem.OpSystemName || operatingSystem.Name || operatingSystem.name || operatingSystem.CodeName || operatingSystem.Code || null, 100),
       operatingSystemVersion: cleanText(operatingSystem.OpSystemVersion, 80),
       insertedAt: cleanText(item["insert-timestamp"], 40),
       sourceUrl: cleanText(item["source-url"], 240)
