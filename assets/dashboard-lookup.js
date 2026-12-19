@@ -3,7 +3,27 @@
   const input = document.querySelector("#dashboard-indicator");
   const button = document.querySelector("#dashboard-check-button");
   const panel = document.querySelector("#dashboard-quick-results");
+  const progress = document.querySelector("#dashboard-inspection-progress");
+  const progressLabel = document.querySelector("#dashboard-progress-label");
   if (!form || !input || !button || !panel) return;
+
+  const setHomeState = state => {
+    document.body.classList.remove("home-idle", "home-inspecting", "home-report");
+    document.body.classList.add("home-" + state);
+  };
+  setHomeState("idle");
+  function resetHomeLookup() {
+    panel.hidden = true;
+    panel.replaceChildren();
+    if (progress) progress.hidden = true;
+    if (progressLabel) progressLabel.textContent = "Connecting to configured reputation providers…";
+    input.value = "";
+    button.disabled = false;
+    button.innerHTML = 'Check indicator <span>→</span>';
+    setHomeState("idle");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    window.setTimeout(() => input.focus({ preventScroll: true }), 80);
+  }
 
   const apiBase = String(window.TIP_CONFIG?.API_BASE || "").replace(/\/+$/, "");
   const el = (tag, className, value) => {
@@ -152,8 +172,14 @@
     const deep = el("a", "dashboard-deep-link", "Open full deep analysis →");
     deep.href = "analysis.html?indicator=" + encodeURIComponent(data.indicator) + "#lookup-form";
     actions.append(deep, el("span", "dashboard-result-note", "Optional · no additional inspection runs until you submit there."));
+    const again = el("button", "dashboard-new-lookup", "New lookup");
+    again.type = "button";
+    again.addEventListener("click", resetHomeLookup);
+    actions.append(again);
     panel.append(actions);
     panel.hidden = false;
+    if (progress) progress.hidden = true;
+    setHomeState("report");
   }
 
   form.addEventListener("submit", async event => {
@@ -166,9 +192,12 @@
       return;
     }
     button.disabled = true;
-    button.textContent = "Checking reputation…";
-    panel.replaceChildren(el("p", "dashboard-result-note", "Checking configured reputation providers. No DNS or deep inspection is running."));
-    panel.hidden = false;
+    button.textContent = "Checking…";
+    panel.hidden = true;
+    panel.replaceChildren();
+    if (progress) progress.hidden = false;
+    if (progressLabel) progressLabel.textContent = "Querying configured reputation providers for " + indicator + "…";
+    setHomeState("inspecting");
     try {
       const response = await fetch(apiBase + "/api/lookup", {
         method: "POST",
@@ -182,9 +211,11 @@
     } catch (error) {
       panel.replaceChildren(el("p", "dashboard-result-error", error.message || "The reputation lookup failed."));
       panel.hidden = false;
+      if (progress) progress.hidden = true;
+      setHomeState("idle");
     } finally {
       button.disabled = false;
-      button.innerHTML = 'Check reputation <span>→</span>';
+      button.innerHTML = 'Check indicator <span>→</span>';
     }
   });
 })();
