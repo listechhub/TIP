@@ -59,7 +59,9 @@ export default {
       const identityStatus = webReferences.status === "available" ? "partial" : webReferences.status;
       const threatSources = await queryThreatProviders("domain", domain, env);
       const threatCorrelation = buildThreatCorrelation(domain, threatSources);
+      const breachIncidentIntel = buildBreachIncidentIntelligence(domain, publicBreachReports, officialIncidentIntel);
       const sections = [
+        { id: "breach-incident-intel", title: "Breach & incident intelligence", status: breachIncidentIntel.status, source: breachIncidentIntel.source, data: breachIncidentIntel, note: breachIncidentIntel.note },
         { id: "public-disclosures", title: "Public breach disclosures & incident reports", status: publicBreachReports.status, source: publicBreachReports.source, data: publicBreachReports, note: publicBreachReports.note || null },
         { id: "official-incidents", title: "Official government incident & advisory intelligence", status: officialIncidentIntel.status, source: officialIncidentIntel.source, data: officialIncidentIntel, note: officialIncidentIntel.note || null },
         { id: "infrastructure", title: "Domain infrastructure", status: dns.status, source: "Cloudflare DNS-over-HTTPS", data: dns },
@@ -1990,6 +1992,10 @@ function streamDeepSearchReport(domain, env, baseHeaders, checkedAt) {
           }));
           sections.push(...groupSections);
         }
+        const breachIncidentIntel = buildBreachIncidentIntelligence(domain, sections.find(item => item.id === "public-disclosures")?.data, sections.find(item => item.id === "official-incidents")?.data);
+        const breachSection = { id: "breach-incident-intel", title: "Breach & incident intelligence", status: breachIncidentIntel.status, source: breachIncidentIntel.source, data: breachIncidentIntel, note: breachIncidentIntel.note };
+        sections.push(breachSection);
+        send("section", { section: breachSection });
         send("progress", { label: "Assessing collected public evidence with Workers AI…" });
         const aiAssessment = await analyzeDeepSearchWithAI(domain, sections, env);
         const aiSection = { id: "ai-assessment", title: "AI-assisted evidence assessment", status: aiAssessment.status, source: aiAssessment.source, data: aiAssessment, note: aiAssessment.note || null };
@@ -2313,6 +2319,60 @@ function safePublicHttpUrl(value) {
     const url = new URL(String(value || ""));
     return url.protocol === "https:" || url.protocol === "http:" ? url.toString().slice(0, 1500) : null;
   } catch { return null; }
+}
+
+
+function buildBreachIncidentIntelligence(domain, publicReports, officialIntel) {
+  const results = [];
+  for (const item of Array.isArray(officialIntel?.results) ? officialIntel.results : []) {
+    results.push({
+      title: String(item.title || "Government cybersecurity advisory").slice(0, 240),
+      url: safePublicHttpUrl(item.url),
+      publisher: String(item.publisher || "Government source").slice(0, 160),
+      published_at: String(item.published_at || "").slice(0, 80),
+      evidence_type: "government_advisory",
+      verification: "Official government publication",
+      assessment: "An advisory or exact-domain mention is not confirmation that this organization suffered a breach."
+    });
+  }
+  for (const item of Array.isArray(publicReports?.results) ? publicReports.results : []) {
+    results.push({
+      title: String(item.title || "Public incident reporting").slice(0, 240),
+      url: safePublicHttpUrl(item.url),
+      publisher: String(item.publisher || "Public news index").slice(0, 160),
+      published_at: String(item.published_at || "").slice(0, 80),
+      evidence_type: "media_report",
+      verification: "Unverified public reporting",
+      assessment: "Treat as a lead only; corroborate with an organization disclosure or regulator notice."
+    });
+  }
+  const unique = [];
+  const seen = new Set();
+  for (const item of results) if (item.url && !seen.has(item.url)) { seen.add(item.url); unique.push(item); }
+  const timeline = unique.filter(item => item.published_at && !Number.isNaN(Date.parse(item.published_at)))
+    .map(item => ({ date: new Date(item.published_at).toISOString(), title: item.title, url: item.url, verification: item.verification }))
+    .sort((a,b) => b.date.localeCompare(a.date)).slice(0, 12);
+  const officialStatus = officialIntel?.status || "unavailable";
+  const newsStatus = publicReports?.status || "unavailable";
+  const allUnavailable = ["unavailable", "not_configured", "not_available"].includes(officialStatus)
+    && ["unavailable", "not_configured", "not_available"].includes(newsStatus);
+  const hasResults = unique.length > 0;
+  const status = allUnavailable ? "unavailable" : hasResults ? "partial"
+    : (["no_match", "available", "partial"].includes(officialStatus) || ["no_match", "available", "partial"].includes(newsStatus)) ? "no_match" : "unavailable";
+  return {
+    status,
+    source: "CISA official advisories + public news indexes + SEC EDGAR search reference",
+    result_count: unique.length,
+    results: unique.slice(0, 16),
+    timeline,
+    source_status: [
+      { name: "CISA official advisories", status: officialIntel?.provider_status?.[0]?.status || "unavailable", detail: officialIntel?.provider_status?.[0]?.detail || "No provider status returned" },
+      ...(Array.isArray(publicReports?.provider_status) ? publicReports.provider_status.map(item => ({ name: item.name, status: item.status, detail: item.detail })) : [])
+    ],
+    sec_search_url: "https://www.sec.gov/edgar/search/#/q=" + encodeURIComponent('"' + domain + '"') + "&forms=8-K",
+    sec_search_note: "Manual exact-domain SEC EDGAR filing search (Form 8-K). Search results require review; a filing or domain mention is not automatically a breach confirmation.",
+    note: "This section separates official government advisories from unverified media leads. No company breach is labelled confirmed unless an authoritative disclosure explicitly confirms it. Missing public results do not prove that no incident occurred."
+  };
 }
 
 async function searchOfficialIncidentIntel(domain) {
