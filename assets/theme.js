@@ -95,7 +95,7 @@
     arrow: svg('<g class="arrow"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></g><circle class="dash" cx="12" cy="12" r="10" opacity=".5"/>')
   };
 
-  function put(el, key) { if (el && !el.querySelector('svg')) el.innerHTML = ICON[key]; }
+  function put(el, key) { if (el && !el.querySelector('svg, img')) el.innerHTML = ICON[key]; }
 
   function icons() {
     put(doc.querySelector('.brand-mark'), 'brand');
