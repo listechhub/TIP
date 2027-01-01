@@ -26,7 +26,7 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname === "/api/health" && request.method === "GET") {
-      return json({ ok: true, service: "tip-threat-api", version: "2026-12-19-virustotal-hash-v1", time: new Date().toISOString() }, 200, headers);
+      return json({ ok: true, service: "tip-threat-api", version: "2027-01-01-exact-subdomain-reputation-v1", time: new Date().toISOString() }, 200, headers);
     }
     if (url.pathname === "/api/deepsearch" && request.method === "POST") {
       if (origin !== allowed) return json({ error: "Origin not allowed" }, 403, headers);
@@ -1379,7 +1379,9 @@ async function validateActiveDomains(domains) {
 
 async function assessDiscoveredDomain(domain, category, env) {
   const selectors = [];
-  const providerDomain = getRegistrableDomain(domain);
+  // Query reputation providers with this exact discovered hostname. Do not collapse
+  // subdomains to the registrable root domain; each related host needs its own result.
+  const providerDomain = domain;
   const [sources, cloudflareResult, subdomainResult, tlsResult, headersResult] = await Promise.all([
     queryThreatProviders("domain", providerDomain, env), inspectWithCloudflareDns(domain),
     discoverSubdomains(domain), inspectSslTls(domain), inspectHttpSecurityHeaders(domain)
