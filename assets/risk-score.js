@@ -53,10 +53,26 @@ function render(){
  (state.related||[]).forEach(function(candidate){(candidate.sources||[]).forEach(function(p){allProviderRows.push({domain:candidate.domain||"Discovered asset",source:p});});});
  var providers=allProviderRows.filter(function(row){var p=row.source;return p&&!p.error&&p.status!=="not_configured";});
  var riskAssessment=state.lookup&&state.lookup.riskAssessment?state.lookup.riskAssessment:null;
- var providerScores=[];
- if(riskAssessment&&riskAssessment.score!==null&&riskAssessment.score!==undefined&&Number.isFinite(Number(riskAssessment.score)))providerScores.push(Number(riskAssessment.score));
- (state.related||[]).forEach(function(candidate){var raw=candidate.riskAssessment&&candidate.riskAssessment.score;var value=Number(raw);if(raw!==null&&raw!==undefined&&Number.isFinite(value))providerScores.push(value);});
- var providerRisk=providerScores.length?Math.max.apply(null,providerScores):null;
+ // Aggregate root and discovered-asset reputation; each provider counts once at its strongest hostname signal.
+ var signalsByProvider=new Map();
+ function collectAssetSignals(host,assessment){
+  if(!assessment)return;
+  var list=Array.isArray(assessment.contributingSources)?assessment.contributingSources:(Array.isArray(assessment.signals)?assessment.signals:[]);
+  list.forEach(function(item){
+   if(!item||!Number.isFinite(Number(item.score)))return;
+   var name=String(item.source||item.name||"Provider");
+   var row={source:name,score:cap(Number(item.score)),evidence:String(item.evidence||item.detail||"Threat signal returned."),domain:host};
+   var previous=signalsByProvider.get(name);
+   if(!previous||row.score>previous.score)signalsByProvider.set(name,row);
+  });
+ }
+ var primaryHost=state.lookup&&(state.lookup.canonicalDomain||state.lookup.hostname||state.lookup.indicator)||"Primary indicator";
+ collectAssetSignals(primaryHost,riskAssessment);
+ (state.related||[]).forEach(function(candidate){collectAssetSignals(candidate.domain||"Discovered asset",candidate.riskAssessment);});
+ var sourceSignals=Array.from(signalsByProvider.values()).sort(function(a,b){return b.score-a.score;});
+ var strongestProviderSignal=sourceSignals.length?sourceSignals[0].score:null;
+ var providerCorroborationBonus=sourceSignals.length?Math.min(15,(sourceSignals.length-1)*5):0;
+ var providerRisk=strongestProviderSignal===null?null:Math.min(100,Math.round(strongestProviderSignal+providerCorroborationBonus));
  var moduleWeight=moduleScores.reduce(function(sum,m){return sum+m.weight;},0);
  var infrastructureRisk=moduleWeight?moduleScores.reduce(function(sum,m){return sum+m.score*m.weight;},0)/moduleWeight:null;
  var components=[];
@@ -72,21 +88,19 @@ function render(){
  modules.forEach(function(m){var k=m.risk_level||"Not assessed";if(counts[k]!==undefined)counts[k]++;});
  var evidence=[];
  moduleScores.forEach(function(m){if(m.findings.length)m.findings.forEach(function(x){evidence.push({level:m.level,title:m.name,detail:String(x),source:m.source});});else if(m.summary)evidence.push({level:m.level,title:m.name,detail:m.summary,source:m.source});});
- var sourceSignals=riskAssessment&&Array.isArray(riskAssessment.signals)?riskAssessment.signals.map(function(x){return{source:x.source,score:x.score,evidence:x.evidence};}):[];
- (state.related||[]).forEach(function(candidate){var signals=candidate.riskAssessment&&Array.isArray(candidate.riskAssessment.signals)?candidate.riskAssessment.signals:[];signals.forEach(function(x){sourceSignals.push({source:(x.source||"Provider")+" · "+candidate.domain,score:x.score,evidence:x.evidence});});});
- sourceSignals.forEach(function(p){evidence.push({level:p.score>=70?"Critical":p.score>=40?"High":p.score>=20?"Moderate":"Low",title:p.source,detail:p.evidence,source:"Threat intelligence provider"});});
+ sourceSignals.forEach(function(p){evidence.push({level:p.score>=70?"Critical":p.score>=40?"High":p.score>=20?"Moderate":"Low",title:p.source+" · "+p.domain,detail:p.evidence,source:"Threat intelligence provider"});});
  evidence.sort(function(a,b){return(severity[b.level]||0)-(severity[a.level]||0);});
  var head=el("div","ers-head"),intro=el("div","");
- intro.append(el("p","eyebrow","EVIDENCE-BASED ASSESSMENT"),el("h3","","Composite security risk"),el("p","ers-subtitle","Combined assessment across the primary indicator and DNS-active discovered assets. Provider risk uses the strongest valid asset score; inspection areas are grouped by title and use the highest assessed severity across assets, with all host-specific evidence retained. A Critical finding applies a minimum overall score of 85/100."));
+ intro.append(el("p","eyebrow","EVIDENCE-BASED ASSESSMENT"),el("h3","","Composite security risk"),el("p","ers-subtitle","Combined assessment across the primary indicator and DNS-active discovered assets. Provider reputation aggregates the strongest signal from each unique provider across all assessed hostnames; inspection areas use the highest assessed severity across assets, with host-specific evidence retained. A Critical finding applies a minimum overall score of 85/100."));
  var badge=el("div","ers-score");badge.append(el("span","ers-score-label","RISK SCORE"),el("strong","",score===null?"—":score+"/100"),el("span","ers-level ers-"+level.toLowerCase().replace(/\s+/g,"-"),level));head.append(intro,badge);
  var metrics=el("div","ers-metrics"),coverage=modules.length?Math.round(assessed.length/modules.length*100):null;
  [[coverage===null?"—":coverage+"%","Module coverage"],[assessed.length+" / "+(modules.length||"—"),"Unique inspection areas assessed"],[new Set(providers.map(function(row){return row.source.name||"Provider";})).size,"Provider types responding"],[sourceSignals.length,"Threat signals"]].forEach(function(p){var c=el("div","ers-metric");c.append(el("strong","",p[0]),el("span","",p[1]));metrics.append(c);});
  var meter=el("div","ers-meter"),fill=el("span","");fill.style.width=score===null?"0%":score+"%";fill.dataset.level=level.toLowerCase();meter.append(fill);
- var note=el("p","ers-note",score===null?"No usable provider or inspection evidence is available to calculate an overall score.": "Overall risk combines the primary domain and discovered DNS-active assets. Provider risk uses the strongest valid asset signal; each inspection title is scored at its highest assessed severity across assets so duplicate hosts do not dilute risk. "+(criticalFinding?"Critical inspection override applied: overall score cannot fall below 85/100.":"Unavailable and not-assessed checks are excluded, not treated as secure."));
+ var note=el("p","ers-note",score===null?"No usable provider or inspection evidence is available to calculate an overall score.": "Overall risk combines the primary domain and discovered DNS-active assets. Reputation uses the strongest signal per unique provider across all hostnames, with up to 15 points for independent-provider corroboration; repeated findings from the same provider on multiple subdomains are not double-counted. Each inspection title uses its highest assessed severity across assets. "+(criticalFinding?"Critical inspection override applied: overall score cannot fall below 85/100.":"Unavailable and not-assessed checks are excluded, not treated as secure."));
  var countBox=el("div","ers-counts");Object.keys(counts).forEach(function(k){var b=el("button","ers-count ers-count-"+k.toLowerCase().replace(/\s+/g,"-"),k+": "+(modules.length?counts[k]:"—"));b.type="button";b.setAttribute("aria-pressed","false");b.addEventListener("click",function(){if(k==="Error"||k==="Not assessed")return;var section=document.getElementById("scope-dns-evidence");var cards=section?section.querySelectorAll(".inspection-area-card"):[];if(!section||!cards.length){var pending=root.querySelector(".severity-filter-note");if(!pending){pending=el("p","severity-filter-note");box.append(pending);}pending.textContent="Inspection areas are still loading. Wait for DNS discovery and validation to finish, then select "+k+" again.";return;}var shown=0;Array.prototype.forEach.call(cards,function(card){var risk=card.getAttribute("data-risk-card");if(!risk){var label=card.querySelector(".inspection-area-risk");risk=label?label.textContent.trim().toLowerCase():"not assessed";}var match=risk===k.toLowerCase();card.hidden=!match;if(match)shown++;});if(section){section.scrollIntoView({behavior:"smooth",block:"start"});var filterNote=section.querySelector(".severity-filter-note");if(!filterNote){filterNote=el("p","severity-filter-note");section.insertBefore(filterNote,section.children[1]||null);}filterNote.textContent="Showing "+shown+" inspection area(s) classified as "+k+". Use the All filter below to restore every area.";var allButton=section.querySelector(".area-filter button");if(allButton)allButton.setAttribute("aria-pressed","false");}else{var results=document.getElementById("results");if(results)results.scrollIntoView({behavior:"smooth",block:"start"});}});countBox.append(b);});
  if(!modules.length)countBox.append(el("p","ers-note","Inspection severity totals appear here after DNS and module inspection completes on this page."));
  var overallBox=el("div","ers-source-breakdown");
- overallBox.append(el("h4","","Overall risk calculation"),el("p","ers-note","Provider reputation contributes 60% and infrastructure risk contributes 40% when both are available. If one component is unavailable, the available component is shown with its weight rebalanced to 100%."));
+ overallBox.append(el("h4","","Overall risk calculation"),el("p","ers-note","Provider reputation contributes 60% and infrastructure risk contributes 40% when both are available. Reputation aggregates each unique provider once across the root domain and discovered hostnames, adding up to 15 points for independent-provider corroboration. If one component is unavailable, the available component is shown with its weight rebalanced to 100%."));
  appliedWeights.forEach(function(c){var row=el("div","ers-source-row");row.append(el("strong","",c.name),el("span","",Math.round(c.score)+"/100"));row.append(el("p","",c.weight+"% effective weight · "+c.contribution.toFixed(1)+" points contributed"));overallBox.append(row);});
  if(criticalFinding)overallBox.append(el("p","ers-score-override","Critical inspection finding detected: severity override enforces a minimum overall score of 85/100."));
  var breakdown=el("div","ers-source-breakdown");
