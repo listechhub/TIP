@@ -72,7 +72,7 @@ function render(){
  var sourceSignals=Array.from(signalsByProvider.values()).sort(function(a,b){return b.score-a.score;});
  var strongestProviderSignal=sourceSignals.length?sourceSignals[0].score:null;
  var providerCorroborationBonus=sourceSignals.length?Math.min(15,(sourceSignals.length-1)*5):0;
- var providerRisk=strongestProviderSignal===null?null:Math.min(100,Math.round(strongestProviderSignal+providerCorroborationBonus));
+ var providerRisk=strongestProviderSignal===null?(providers.length?0:null):Math.min(100,Math.round(strongestProviderSignal+providerCorroborationBonus));
  var assessedRelatedHosts=(state.related||[]).filter(function(candidate){return candidate&&candidate.riskAssessment&&candidate.riskAssessment.status!=="insufficient_data";}).length;
  var moduleWeight=moduleScores.reduce(function(sum,m){return sum+m.weight;},0);
  var infrastructureRisk=moduleWeight?moduleScores.reduce(function(sum,m){return sum+m.score*m.weight;},0)/moduleWeight:null;
