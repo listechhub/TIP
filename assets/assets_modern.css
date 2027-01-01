@@ -109,3 +109,22 @@ h1,h2,h3,h4,h5,h6,p,li,label,small,strong,b,a,button,
 .workspace-rail-deep>b{color:#c4b5fd}
 @media(max-width:900px){.home-simple .simple-hero{grid-template-columns:minmax(0,1fr);gap:24px}.dashboard-workspace-rail{grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch}.dashboard-workspace-rail>.eyebrow{grid-column:1/-1}.workspace-rail-card{min-height:92px}}
 @media(max-width:560px){.dashboard-workspace-rail{grid-template-columns:1fr;padding:13px}.dashboard-workspace-rail>.eyebrow{grid-column:auto}.workspace-rail-card{min-height:84px}}
+
+
+/* Animated TIP radar mark: rotating sweep and softly pulsing center. */
+.brand-mark{position:relative!important;isolation:isolate}
+.brand-mark::after{
+  content:"";position:absolute;z-index:2;left:50%;top:49%;width:23px;height:23px;
+  border-radius:50%;pointer-events:none;transform:translate(-50%,-50%);
+  background:conic-gradient(from 0deg,rgba(54,231,255,0) 0deg 292deg,rgba(54,231,255,.08) 315deg,rgba(54,231,255,.72) 355deg,rgba(54,231,255,0) 360deg);
+  mix-blend-mode:screen;animation:tipLogoRadarSweep 3.2s linear infinite;
+}
+.brand-mark::before{
+  content:"";position:absolute;z-index:3;left:50%;top:49%;width:4px;height:4px;
+  border-radius:50%;pointer-events:none;transform:translate(-50%,-50%);
+  background:#eaffff;box-shadow:0 0 5px 2px rgba(54,231,255,.75),0 0 11px 4px rgba(54,231,255,.28);
+  animation:tipLogoPulse 1.9s ease-in-out infinite;
+}
+@keyframes tipLogoRadarSweep{to{transform:translate(-50%,-50%) rotate(360deg)}}
+@keyframes tipLogoPulse{0%,100%{opacity:.72;scale:.85}50%{opacity:1;scale:1.35}}
+@media(prefers-reduced-motion:reduce){.brand-mark::before,.brand-mark::after{animation:none!important}}
